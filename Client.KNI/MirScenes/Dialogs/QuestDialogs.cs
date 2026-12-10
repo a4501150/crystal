@@ -34,19 +34,12 @@ namespace Client.MirScenes.Dialogs
 
         public QuestListDialog()
         {
-            Index = 950;
-            Library = Libraries.Prguse;
+            // code-drawn ornate container (shared visual language with the
+            // world overview) — replaces the Prguse#950 texture frame
+            Size = new Size(315, 466);
             Movable = true;
             Sort = true;
             Location = new Point(GameScene.Scene.NPCDialog.Size.Width + 47, 0);
-
-            MirImageControl TitleLabel = new MirImageControl
-            {
-                Index = 14,
-                Library = Libraries.Title,
-                Location = new Point(18, 9), //Y = 9
-                Parent = this
-            };
 
             #region QuestSelection
 
@@ -228,10 +221,13 @@ namespace Client.MirScenes.Dialogs
 
             _availableQuestLabel = new MirLabel
             {
-                Font = new Font(Settings.FontName, 8F),
+                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 222, 184, 116),
+                NotControl = true,
+                OutLine = true,
                 Parent = this,
                 AutoSize = true,
-                Location = new Point(210, 8)
+                Location = new Point(18, OrnateFrame.HeaderInset)
             };
 
             MirButton closeButton = new MirButton
@@ -258,6 +254,13 @@ namespace Client.MirScenes.Dialogs
             };
             helpButton.Click += (o, e) => GameScene.Scene.HelpDialog.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Quests));
 
+        }
+
+        protected internal override void DrawControl()
+        {
+            // shared code-drawn container: ornate frame + footer band that
+            // hosts the ACCEPT/FINISH/CLOSE buttons
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
         }
 
         public override void Show()
@@ -464,6 +467,7 @@ namespace Client.MirScenes.Dialogs
     public sealed class QuestDetailDialog : MirImageControl
     {
         private readonly MirButton _shareButton, _pauseButton, _cancelButton;
+        private MirLabel _titleLabel;
 
         public ClientQuestProgress Quest;
         public QuestMessage Message;
@@ -471,18 +475,21 @@ namespace Client.MirScenes.Dialogs
 
         public QuestDetailDialog()
         {
-            Index = 960;
-            Library = Libraries.Prguse;
+            // code-drawn ornate container — replaces the Prguse#960 texture frame
+            Size = new Size(315, 466);
             Movable = true;
             Sort = true;
             Location = new Point(Settings.ScreenWidth / 2 + 20, 60);
 
-            MirImageControl TitleLabel = new MirImageControl
+            _titleLabel = new MirLabel
             {
-                Index = 16,
-                Library = Libraries.Title,
-                Location = new Point(18, 9),
-                Parent = this
+                AutoSize = true,
+                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 222, 184, 116),
+                NotControl = true,
+                OutLine = true,
+                Parent = this,
+                Location = new Point(18, OrnateFrame.HeaderInset),
             };
 
             #region Message Area
@@ -628,6 +635,13 @@ namespace Client.MirScenes.Dialogs
 
         }
 
+        protected internal override void DrawControl()
+        {
+            // shared code-drawn container: ornate frame + footer band that
+            // hosts the SHARE/CANCEL buttons
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
+        }
+
         public void DisplayQuestDetails(ClientQuestProgress quest)
         {
             if (quest == null) return;
@@ -635,6 +649,8 @@ namespace Client.MirScenes.Dialogs
             Quest = quest;
             Reward.UpdateRewards(Quest);
             Message.UpdateQuest(Quest);
+            if (_titleLabel != null)
+                _titleLabel.Text = Quest.QuestInfo.Name;
 
             Show();
         }
@@ -652,26 +668,21 @@ namespace Client.MirScenes.Dialogs
 
         public QuestDiaryDialog()
         {
-            Index = 961;
-            Library = Libraries.Prguse;
+            // code-drawn ornate container — replaces the Prguse#961 texture frame
+            Size = new Size(315, 466);
             Movable = true;
             Sort = true;
             Location = new Point(Settings.ScreenWidth / 2 - 300 - 20, 60);
 
-            MirImageControl TitleLabel = new MirImageControl
-            {
-                Index = 15,
-                Library = Libraries.Title,
-                Location = new Point(18, 9),
-                Parent = this
-            };
-
             _takenQuestsLabel = new MirLabel
             {
-                Font = new Font(Settings.FontName, 8F),
+                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 222, 184, 116),
+                NotControl = true,
+                OutLine = true,
                 Parent = this,
                 AutoSize = true,
-                Location = new Point(210, 7)
+                Location = new Point(18, OrnateFrame.HeaderInset)
             };
 
             _closeButton = new MirButton
@@ -770,6 +781,13 @@ namespace Client.MirScenes.Dialogs
             }
             TaskGroups.Clear();
         }
+        protected internal override void DrawControl()
+        {
+            // shared code-drawn container: ornate frame + footer band that
+            // hosts the CLOSE button
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
+        }
+
         public override void Show()
         {
             if (Visible) return;
