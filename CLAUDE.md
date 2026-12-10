@@ -6,16 +6,22 @@ iOS/Android/web. Suprcode/Crystal clone at commit `82ddafd5`.
 
 ## Data layout
 
+Repo = https://github.com/a4501150/crystal (origin; upstream = Suprcode/Crystal).
+A clean machine needs only: `git clone` + `scripts/setup.sh` (builds, then
+downloads the big data from the repo's GitHub releases: server-data.zip
+~1 GB, client-data-NN.zip ~8.6 GB split under the 2 GiB/asset limit).
+
 ALL shared data lives in `GameData/` (both `Settings.cs` files locate it by
 walking up from the executable dir and expose `Settings.GameDataPath`):
 
 - `GameData/Assets/` — client assets: `Data/` (Lib sprites), `Map/` (.map
-  files), `Sound/` (wav + SoundList.lst), `Skins/` (our art overrides).
-  Source: the 9 GB pack from mirfiles.com/mir2/cmir/patch/.
+  files), `Sound/` (wav + SoundList.lst), `Skins/` (our art overrides; the
+  only part in git — rest comes from the release).
 - `GameData/Server/English/` + `GameData/Server/Chinese/` — server templates
   per language: `Envir/` + `Server.MirDB`. `GameData/Server/Configs/` — shared
   Configs (incl. Setup.ini with the Language switch). `GameData/Maps/` —
-  shared server-side map files.
+  shared server-side map files. (In git: only Configs; Envir/Maps/MirDB come
+  from server-data.zip.)
 - `GameData/Text/Client|Server/` — Localization JSONs (`<Language>.json`).
 - `GameData/Translations/` — small JSON inputs for the DB build chain
   (zh_strings.json, zh_han_names.json, matches.json, zh_magics.json,
