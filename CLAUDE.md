@@ -67,8 +67,11 @@ Client: `cd ClientRun && DOTNET_ROOT=/Users/jinyangli/.dotnet nohup ./MirClient 
 Debug builds read `Mir2Test.ini` (NOT `Mir2Config.ini`), windowed 1024x768
 logical (2048x1536 physical on 2x Retina), server 127.0.0.1:7000.
 After a build you MUST stop any running client, then `rm -f` BEFORE `cp` of
-`Build/ClientKNI/Debug/{MirClient,MirClient.dll,MirClient.pdb}` into `ClientRun/`
+`Build/ClientKNI/Debug/{MirClient,MirClient.dll,MirClient.pdb,Shared.dll,Shared.pdb,Client.Core.dll,Client.Core.pdb}` into `ClientRun/`
 — overwriting an existing macOS apphost inode triggers SIGKILL on later execs.
+The client loads `ClientRun/Shared.dll` from its own directory (app-dir probing),
+NOT the freshly built copy under `Build/`; a stale `Shared.dll` there silently
+reverts packet formats and shows up as decode crashes that look like server bugs.
 Find the client window by owner PID via `CGWindowList`.
 
 ## Protocol / server gotchas
