@@ -382,3 +382,6 @@ Run/*
 ClientRun/*
 !ClientRun/Mir2Test.ini
 !ClientRun/Mir2Config.ini
+
+# local release zip staging
+.release-staging/
