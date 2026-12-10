@@ -1215,7 +1215,7 @@ namespace Client.MirScenes.Dialogs
             StartIndex -= count;
             Update();
         }
-        private void Update()
+        public void Update()
         {
             if (StartIndex > DisplayGoods.Count - 8) StartIndex = DisplayGoods.Count - 8;
             if (StartIndex <= 0) StartIndex = 0;

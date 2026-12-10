@@ -617,7 +617,7 @@ namespace Client.MirScenes.Dialogs
             SkillButton.Index = -1;
         }
 
-        private void ShowStatusPage()
+        public void ShowStatusPage()
         {
             CharacterPage.Visible = false;
             StatusPage.Visible = true;
@@ -629,7 +629,7 @@ namespace Client.MirScenes.Dialogs
             SkillButton.Index = -1;
         }
 
-        private void ShowStatePage()
+        public void ShowStatePage()
         {
             CharacterPage.Visible = false;
             StatusPage.Visible = false;

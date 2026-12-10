@@ -80,9 +80,9 @@ namespace Client.MirControls
                     case MirGridType.GuestTrade:
                         return GuestTradeDialog.GuestItems;
                     case MirGridType.Mount:
-                        return MapObject.User.Equipment[(int)EquipmentSlot.Mount].Slots;
+                        return MapObject.User.Equipment[(int)EquipmentSlot.Mount]?.Slots;
                     case MirGridType.Fishing:
-                        return MapObject.User.Equipment[(int)EquipmentSlot.Weapon].Slots;
+                        return MapObject.User.Equipment[(int)EquipmentSlot.Weapon]?.Slots;
                     case MirGridType.QuestInventory:
                         return MapObject.User.QuestInventory;
                     case MirGridType.AwakenItem:

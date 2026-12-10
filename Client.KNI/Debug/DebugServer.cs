@@ -107,6 +107,15 @@ namespace Client.Debug
                             response = BuildUiPage();
                             responseType = "html";
                             break;
+                        case "GET /ui/preset":
+                            response = HandleUiPreset(path);
+                            break;
+                        case "GET /ui/data":
+                            response = HandleUiDataGet(path);
+                            break;
+                        case "POST /ui/data":
+                            response = HandleUiDataPost(path, body);
+                            break;
                         case "POST /language":
                             response = HandleLanguage(path);
                             break;
@@ -1029,6 +1038,23 @@ namespace Client.Debug
             return png ?? Encoding.UTF8.GetBytes("error: " + error);
         }
 
+        // error text with the first game-side stack frame so preview failures
+        // are debuggable straight from the /ui page
+        static string UiErrorText(Exception ex)
+        {
+            string frame = null;
+            foreach (var line in (ex.StackTrace ?? "").Split('\n'))
+            {
+                string t = line.Trim();
+                if (t.StartsWith("at Client.") || t.Contains(".MirScenes.") || t.Contains(".MirControls."))
+                {
+                    frame = t;
+                    break;
+                }
+            }
+            return frame != null ? $"{ex.Message} [{frame}]" : ex.Message;
+        }
+
         static byte[] RenderUiToPng(string name, int scale, out string error)
         {
             error = null;
@@ -1045,51 +1071,71 @@ namespace Client.Debug
                     MirControl dialog = ResolveUiDialog(scene, name);
                     if (dialog == null) { err = $"unknown dialog '{name}'"; return; }
 
-                    // Refresh dynamic layouts before drawing.
-                    if (dialog is QuestTrackingDialog tracking) tracking.DisplayQuests();
-                    if (dialog is BigMapDialog bigMap && name.Equals("overview", StringComparison.OrdinalIgnoreCase))
-                        bigMap.OpenWorldOverview();
-                    if (dialog is BigMapDialog bigMap2 && name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
-                        bigMap2.SetTargetMap(GameScene.Scene.MapControl.Index);
-
-                    Point savedLocation = dialog.Location;
-                    bool savedVisible = dialog.Visible;
-                    dialog.Location = new Point(40, 40);
-                    dialog.Visible = true;
-
-                    var gd = DXManager.GraphicsDevice;
-                    var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
-                        gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
-                        false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
-                        Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
-                        Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
+                    // Inject demo data (custom JSON or built-in preset) before
+                    // any layout refresh runs, so the refreshed layouts see it.
+                    Action undoData = null;
                     try
                     {
-                        var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
-                        DXManager.SetSurface(uiSurface);
-                        gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
-                        dialog.Draw();
-                        DXManager.SetSurface(DXManager.MainSurface);
-
-                        using (var fs = new System.IO.MemoryStream())
-                        {
-                            rt.SaveAsPng(fs, rt.Width, rt.Height);
-                            png = fs.ToArray();
-                        }
+                        undoData = UiDemoData.Apply(scene, name, dialog, GetCustomUiData(name));
                     }
                     catch (Exception ex)
                     {
-                        err = ex.Message;
-                        DXManager.SetSurface(DXManager.MainSurface);
+                        err = "data: " + ex.Message;
+                        return;
+                    }
+
+                    try
+                    {
+                        // Refresh dynamic layouts before drawing.
+                        if (dialog is QuestTrackingDialog tracking) tracking.DisplayQuests();
+                        if (dialog is BigMapDialog bigMap && name.Equals("overview", StringComparison.OrdinalIgnoreCase))
+                            bigMap.OpenWorldOverview();
+                        if (dialog is BigMapDialog bigMap2 && name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
+                            bigMap2.SetTargetMap(GameScene.Scene.MapControl.Index);
+
+                        Point savedLocation = dialog.Location;
+                        bool savedVisible = dialog.Visible;
+                        dialog.Location = new Point(40, 40);
+                        dialog.Visible = true;
+
+                        var gd = DXManager.GraphicsDevice;
+                        var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
+                            gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
+                            false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
+                            Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
+                            Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
+                        try
+                        {
+                            var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
+                            DXManager.SetSurface(uiSurface);
+                            gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
+                            dialog.Draw();
+                            DXManager.SetSurface(DXManager.MainSurface);
+
+                            using (var fs = new System.IO.MemoryStream())
+                            {
+                                rt.SaveAsPng(fs, rt.Width, rt.Height);
+                                png = fs.ToArray();
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            err = UiErrorText(ex);
+                            DXManager.SetSurface(DXManager.MainSurface);
+                        }
+                        finally
+                        {
+                            rt.Dispose();
+                            dialog.Location = savedLocation;
+                            dialog.Visible = savedVisible;
+                        }
                     }
                     finally
                     {
-                        rt.Dispose();
-                        dialog.Location = savedLocation;
-                        dialog.Visible = savedVisible;
+                        undoData?.Invoke();
                     }
                 }
-                catch (Exception ex) { err = ex.Message; }
+                catch (Exception ex) { err = UiErrorText(ex); }
                 finally { done.Set(); }
             });
             done.Wait(5000);
@@ -1098,20 +1144,25 @@ namespace Client.Debug
         }
 
         // WYSIWYG preview page: every dialog rendered by the real renderer,
-        // with per-dialog scale buttons (PNGs are generated on demand).
+        // with per-dialog scale buttons (PNGs are generated on demand) and a
+        // per-dialog JSON editor for injecting demo data (POST /ui/data).
         static string BuildUiPage()
         {
-            string[] dialogs = { "tracking", "targets", "bigmap", "overview", "questlist" };
+            string[] dialogs = UiCatalog();
             var sb = new System.Text.StringBuilder();
             sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Crystal UI Preview</title><style>");
             sb.Append("body{background:#0d0f15;color:#d8cba6;font-family:monospace;margin:16px}");
-            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220}");
-            sb.Append("img{image-rendering:auto;display:block;max-width:none}");
+            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220;width:640px}");
+            sb.Append("img{image-rendering:auto;display:block;max-width:620px;height:auto;background:#0d0f15}");
             sb.Append("button{background:#26201a;color:#e2b48a;border:1px solid #6a5a34;margin-right:4px;cursor:pointer}");
             sb.Append("button.on{background:#5a4a24;color:#ffe8b0}");
+            sb.Append("textarea{width:600px;height:110px;background:#0d0f15;color:#c8e0a8;border:1px solid #3a3220;font-family:monospace;font-size:11px}");
+            sb.Append(".data{display:none;margin-top:8px} .err{color:#e08a8a;font-size:12px}");
+            sb.Append("details{margin-top:6px} summary{cursor:pointer;color:#8fa8c8}");
             sb.Append("</style></head><body>");
             sb.Append("<h1>Crystal UI Preview (WYSIWYG &mdash; rendered by the game renderer)</h1>");
-            sb.Append("<p>Scale: <span id='scales'></span> &nbsp; <button onclick='renderAll()'>Re-render all</button></p>");
+            sb.Append("<p>Scale: <span id='scales'></span> &nbsp; <button onclick='renderAll()'>Re-render all</button> &nbsp; ");
+            sb.Append("<span style='color:#7a7460'>需客户端已进入游戏；图片随滚动懒加载。每个对话框可展开“数据”注入自定义 JSON。</span></p>");
             sb.Append("<div id='cards'></div>");
             sb.Append(@"<script>
 var dialogs = " + System.Text.Json.JsonSerializer.Serialize(dialogs) + @";
@@ -1126,14 +1177,53 @@ function renderScales() {
         el.appendChild(b);
     });
 }
+function renderOne(card, d) {
+    var img = card.querySelector('img');
+    img.onerror = function () {
+        img.style.display = 'none';
+        var e = card.querySelector('.err');
+        fetch('/ui/preview?dialog=' + d + '&scale=' + scale)
+            .then(function (r) { return r.text(); })
+            .then(function (t) { e.textContent = t; e.style.display = 'block'; });
+    };
+    img.onload = function () { img.style.display = 'block'; card.querySelector('.err').style.display = 'none'; };
+    img.src = '/ui/preview?dialog=' + d + '&scale=' + scale + '&t=' + Date.now();
+}
 function renderAll() {
     var cards = document.getElementById('cards'); cards.innerHTML = '';
     dialogs.forEach(function (d) {
         var card = document.createElement('div'); card.className = 'card';
         var t = document.createElement('div'); t.textContent = d + ' (x' + scale + ')'; t.style.marginBottom = '6px';
-        var img = document.createElement('img');
-        img.src = '/ui/preview?dialog=' + d + '&scale=' + scale + '&t=' + Date.now();
-        card.appendChild(t); card.appendChild(img); cards.appendChild(card);
+        var err = document.createElement('div'); err.className = 'err'; err.style.display = 'none';
+        var img = document.createElement('img'); img.loading = 'lazy';
+        card.appendChild(t); card.appendChild(img); card.appendChild(err);
+
+        var det = document.createElement('details');
+        var sum = document.createElement('summary'); sum.textContent = '数据 / custom data';
+        det.appendChild(sum);
+        var ta = document.createElement('textarea');
+        ta.placeholder = '留空 = 内置演示数据；填写 JSON 覆盖（user/stats/inventory/equipment/trade/storage/goods/npctext/magics/labels/page...）';
+        var row = document.createElement('div'); row.style.marginTop = '4px';
+        var bLoad = document.createElement('button'); bLoad.textContent = '载入内置';
+        bLoad.onclick = function () {
+            fetch('/ui/preset?dialog=' + d).then(function (r) { return r.text(); }).then(function (t) { ta.value = t; });
+        };
+        var bApply = document.createElement('button'); bApply.textContent = '应用并渲染';
+        bApply.onclick = function () {
+            fetch('/ui/data?dialog=' + d, { method: 'POST', body: ta.value })
+                .then(function (r) { return r.text(); })
+                .then(function (t) { renderOne(card, d); });
+        };
+        var bClear = document.createElement('button'); bClear.textContent = '恢复客户端数据';
+        bClear.onclick = function () {
+            fetch('/ui/data?dialog=' + d + '&reset=1', { method: 'POST' })
+                .then(function () { ta.value = ''; renderOne(card, d); });
+        };
+        row.appendChild(bLoad); row.appendChild(bApply); row.appendChild(bClear);
+        det.appendChild(ta); det.appendChild(row);
+        card.appendChild(det);
+        cards.appendChild(card);
+        renderOne(card, d);
     });
 }
 renderScales(); renderAll();
@@ -1141,21 +1231,133 @@ renderScales(); renderAll();
             return sb.ToString();
         }
 
+        // Every public MirControl-typed dialog field on GameScene, plus the
+        // named special views. Names are the /ui/preview&data dialog keys.
+        static string[] UiCatalog()
+        {
+            var names = new List<string>
+            {
+                "bigmap", "overview", "tracking", "targets", "questlist", "questdetail",
+                "character", "character-status", "character-skill", "character-state",
+                "inventory", "trade", "guesttrade", "storage", "npcdialog", "npcgoods",
+                "npcsubgoods", "npccraftgoods", "refine", "craft", "socket", "inspect",
+            };
+
+            var seen = new HashSet<string>(names.Select(UiDemoData.Canonicalize));
+            foreach (var f in typeof(GameScene).GetFields(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                if (!typeof(MirControl).IsAssignableFrom(f.FieldType)) continue;
+                string tn = f.FieldType.Name;
+                if (!tn.Contains("Dialog") &&
+                    f.Name != "DuraStatusPanel" && f.Name != "TimerControl" &&
+                    f.Name != "CompassControl" && f.Name != "RollControl")
+                    continue;
+
+                // prefer the short name when the special list already covers
+                // this dialog ("npcdialog" vs NPCDialogDialog? -> same control)
+                string lower = f.Name.ToLowerInvariant();
+                string stripped = lower.EndsWith("dialog") ? lower.Substring(0, lower.Length - 6) : lower;
+                if (!seen.Add(UiDemoData.Canonicalize(lower))) continue;
+                if (seen.Contains(UiDemoData.Canonicalize(stripped))) continue;
+                seen.Add(UiDemoData.Canonicalize(stripped));
+                names.Add(lower);
+            }
+
+            return names.ToArray();
+        }
+
         static MirControl ResolveUiDialog(GameScene scene, string name)
         {
-            switch (name.ToLowerInvariant())
+            string lower = UiDemoData.Canonicalize(name);
+
+            switch (lower)
             {
                 case "tracking": case "questtracking": return scene.QuestTrackingDialog;
                 case "targets": case "targetselector": return scene.TargetSelectorDialog;
                 case "bigmap": case "overview": return scene.BigMapDialog;
                 case "questdetail": return scene.QuestDetailDialog;
                 case "questlist": return scene.QuestListDialog;
+                case "character": case "characterstatus": case "characterskill": case "characterstate":
+                    return scene.CharacterDialog;
             }
 
-            // Generic fallback: any public MirControl-typed field on GameScene.
-            var field = scene.GetType().GetField(name,
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase);
-            return field?.GetValue(scene) as MirControl;
+            // Generic fallback: any public MirControl-typed field on GameScene,
+            // matched by full field name or by name without the Dialog suffix
+            // ("inventory" -> InventoryDialog).
+            var fields = scene.GetType().GetFields(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            foreach (var f in fields)
+            {
+                if (!typeof(MirControl).IsAssignableFrom(f.FieldType)) continue;
+                string stripped = f.Name.EndsWith("Dialog", StringComparison.OrdinalIgnoreCase)
+                    ? UiDemoData.Canonicalize(f.Name.Substring(0, f.Name.Length - 6))
+                    : UiDemoData.Canonicalize(f.Name);
+                if (UiDemoData.Canonicalize(f.Name) != lower && stripped != lower) continue;
+                return f.GetValue(scene) as MirControl
+                    ?? throw new Exception($"field {f.Name} is null (hero-only dialogs need a character with a hero)");
+            }
+            return null;
+        }
+
+        // ---- custom per-dialog data (POST /ui/data) -------------------------
+
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> UiCustomData =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+
+        static string GetCustomUiData(string name)
+        {
+            UiCustomData.TryGetValue(UiDemoData.Canonicalize(name), out string json);
+            return json;
+        }
+
+        static string HandleUiPreset(string path)
+        {
+            string name = GetQuery(path, "dialog");
+            if (string.IsNullOrEmpty(name)) return "need dialog";
+            return UiDemoData.PresetFor(UiDemoData.Canonicalize(name)) ?? "{}";
+        }
+
+        static string HandleUiDataGet(string path)
+        {
+            string name = GetQuery(path, "dialog");
+            if (string.IsNullOrEmpty(name)) return "need dialog";
+            var payload = new Dictionary<string, string>
+            {
+                { "preset", HandleUiPreset(path) },
+                { "custom", GetCustomUiData(name) ?? "" },
+            };
+            return System.Text.Json.JsonSerializer.Serialize(payload);
+        }
+
+        static string HandleUiDataPost(string path, string body)
+        {
+            string name = GetQuery(path, "dialog");
+            if (string.IsNullOrEmpty(name)) return "need dialog";
+            string key = UiDemoData.Canonicalize(name);
+
+            if (!string.IsNullOrEmpty(GetQuery(path, "reset")))
+            {
+                UiCustomData.TryRemove(key, out _);
+                return "reset";
+            }
+
+            if (string.IsNullOrWhiteSpace(body)) return "need json body (or reset=1)";
+
+            // validate JSON before storing so typos fail fast
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    return "error: json body must be an object";
+            }
+            catch (Exception ex)
+            {
+                return "error: invalid json - " + ex.Message;
+            }
+
+            UiCustomData[key] = body;
+            return "stored";
         }
 
         // Synthesize a game KeyDown (e.g. /key?key=B opens/closes the big map,
