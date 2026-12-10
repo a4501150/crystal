@@ -1,0 +1,67 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+欢迎，有什么可以帮您的吗？
+我看到你穿着： 
+{L: <$RING_L> R: <$RING_R>/CORAL}
+{L: <$BRACELET_L> R: <$BRACELET_R>/CORAL}
+{<$NECKLACE>/CORAL}
+
+
+<查看/@BuySell> 商店
+<修理/@Repair> 首饰.
+ 
+<关闭/@exit>
+
+[@BuySell]
+#SAY
+您想购买或出售哪个物品？
+<回购/@BuyBack>
+ 
+<返回/@main>
+
+[@BuyBack]
+#SAY
+以下是仍可回购的物品。
+ 
+<返回/@main>
+
+[@Repair]
+#SAY
+你可以在我这里修理各种首饰.
+  
+<返回/@main>
+
+[Types]
+5
+6
+7
+
+[Trade]
+魔鬼项链
+凤凰明珠
+琥珀项链
+灯笼项链
+角戒指
+铁戒指
+白玉戒指
+蓝戒指
+黑戒指
+蛇眼戒指
+珍珠戒指
+金戒指
+钢制手链
+大手镯
+张力手镯
+武僧手镯
+乌木手镯

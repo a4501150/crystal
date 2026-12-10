@@ -1,0 +1,46 @@
+[@MAIN]
+#IF
+GROUPLEADER
+#ACT
+GROUPGOTO @grouphere
+break
+#ELSESAY
+(*你听到风中传来轻微的低语：*)
+“只有带队的小队长才能通过这里。”
+
+[@grouphere]
+#IF
+GROUPCOUNT > 4
+CHECKMAP FOX02
+CHECKRANGE 223 304 5
+#ACT
+goto @checkorb
+break
+#ELSESAY
+(*你听到风中传来轻微的低语：*)
+“你是小队长，但你的队员不在。
+你不能通过。所有人都必须站在 NPC 周围 5 格以内。”
+
+[@checkorb]
+#IF
+CHECKITEM 入场宝珠 1
+#SAY
+(*你听到风中传来轻微的低语：*)
+“你是小队长，你的队员也在，
+你持有禁断宝珠……”
+你可以通过了，猎手！
+<通过/@pass>                          <不通过/@exit>
+#ELSESAY
+(*你听到风中传来轻微的低语：*)
+"只有持有禁断宝珠的队伍才能通过这里。"
+
+[@pass]
+#IF
+CHECKITEM 入场宝珠 1
+#ACT
+TAKEITEM 入场宝珠 1
+GROUPTELEPORT FOX03 47 21
+break
+#ELSESAY
+(*你听到风中传来轻微的低语：*)
+"只有持有禁断宝珠的队伍才能通过这里。"

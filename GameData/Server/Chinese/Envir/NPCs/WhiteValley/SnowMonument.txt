@@ -1,0 +1,17 @@
+[@MAIN]
+#SAY
+一座纪念碑，上面写着： 
+  
+"擅入者死"
+<进入/@move1>
+ 
+<关闭/@exit>
+
+[@move1]
+#IF
+CHECKEXACTMON 新石矿工 >= 1 SnowCave_BOSS
+#ACT
+MOVE SnowCave_BOSS 30 37
+LocalMessage "[神石矿工] 谁敢闯我的巢穴，就让他痛苦地死去！" Shout
+#ELSEACT
+MOVE SnowCave_BOSS 30 37

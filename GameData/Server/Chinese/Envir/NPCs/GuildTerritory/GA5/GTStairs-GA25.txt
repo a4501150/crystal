@@ -1,0 +1,13 @@
+[@main]
+<移动/@move3nd> 前往3层。
+<移动/@move1st> 前往1层。
+<关闭/@exit>
+
+
+[@move3nd]
+#ACT
+move GA35 7 31
+
+[@move1st]
+#ACT
+move GA15 18 42

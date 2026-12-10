@@ -1,0 +1,38 @@
+[@MAIN]
+#IF
+CHECK [539] 1
+#ACT
+GOTO @MAIN-1
+#ELSEACT
+GOTO @MAIN-2
+
+[@MAIN-1]
+#SAY
+很高兴再见到你旅行者，今天过得怎么样? 
+ 
+<关闭/@exit>
+
+[@MAIN-2]
+#IF
+CHECKQUEST 155 1
+#SAY
+你已经向我证明了自己。 
+我会把所知告诉愿意<聆听/@listen>的人。
+<关闭/@exit>
+#ELSESAY
+我怎么相信你?现在我连你是谁都不知道...
+也许你能先帮我做些事？ 
+ 
+<关闭/@exit>
+
+[@listen]
+#ACT
+SET [539] 1
+#SAY
+再会，旅行者.
+ 
+<关闭/@exit>
+
+[Quests]
+155
+-155

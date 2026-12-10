@@ -1,0 +1,11 @@
+[@MAIN]
+#SAY
+<搜索/@next1> 这些骨头。
+<关闭/@exit>
+
+[@next1]
+#ACT
+MOVE EBEEBOSS
+LocalMessage "你掉进了一个隐蔽的洞口！" Hint
+BREAK
+CLOSE

@@ -1,0 +1,49 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好 {<$USERNAME>/KHAKI}，我叫 {<$NPCNAME>/KHAKI}。
+<购买/@Buy> 钓鱼用具
+<出售/@Sell> 钓鱼装备
+
+#ELSEACT
+MOVE 0 300 300
+
+[@Sell]
+#SAY
+出售。
+ 
+<返回/@Main>
+
+[@Buy]
+#SAY
+购买。
+ 
+<返回/@Main>
+
+
+[Types]
+1
+28
+29
+30
+31
+32
+33
+
+[Trade]
+蓝色鱼竿
+红色鱼竿[6M]
+鱼钩
+鱼漂
+高级鱼漂
+鱼饵
+高级鱼饵
+探鱼器
+高级探鱼器
+鱼轮
+高级鱼轮
+长眼梭鲈
+剑鱼
+岩鲈
+鳟鱼

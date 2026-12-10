@@ -1,0 +1,37 @@
+;; Guard Rental
+[@_CUSTOMCOMMAND(GuardsHelp)]
+#INCLUDE [SystemScripts\00Default\GuardsHelp.txt] @Main
+
+;;Mysterious Stone: the stone grants +30% experience by itself while it is
+;;carried (CarryEffect on 神秘石[3d]), so no command is needed.
+
+;;PKPoint Command.
+[@_CUSTOMCOMMAND(PKPOINT)]
+#ACT
+LocalMessage "你当前拥有 <$PKPOINT> 点PK值。" Hint
+
+;;Home Command.
+[@_CUSTOMCOMMAND(HOME)]
+#IF
+ISADMIN
+#ACT
+MOVE 0 328 264
+
+//Use MOVE 0 328 264 if using the old BW map.
+
+
+;;Kill Pets Command
+[@_CustomCommand(KillPets)]
+#ACT
+CLEARPETS
+LocalMessage "您的宠物已被成功杀死。"
+
+
+[@_CUSTOMCOMMAND(GM)]
+#IF
+ISADMIN
+#ACT
+MOVE r001 100 100
+LocalMessage "Moved to Gamemaster Map" Hint
+#ELSEACT
+LocalMessage "You are not a Gamemaster" Hint

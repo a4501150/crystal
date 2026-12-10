@@ -1,0 +1,79 @@
+ 
+;;SET: [539]
+
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好！你是来买怪物蛋的吧？
+ 
+<列出/@Buy> 可购买的蛋。
+ 
+<关闭/@Exit>
+
+[@Buy]
+#SAY
+请选择你想买的蛋。
+ 
+ 
+<返回/@Main>
+
+
+[Types]
+36
+
+
+[Trade]
+小猪蛋
+小猫蛋
+
+[@talk]
+#IF
+CHECK [539] 1
+#ACT
+GOTO @MAIN1-1
+#ELSEACT
+GOTO @CHECK2
+
+[@CHECK2]
+#IF
+CHECK [541] 1
+#ACT
+GOTO @MAIN1-2
+#ELSEACT
+GOTO @MAIN1-3
+
+[@MAIN1-1]
+#ACT
+SET [539] 0
+#SAY
+啊，你就是那个旅行者……我最近一直有所耳闻。
+但我绝不会向任何人透露关于皇帝的事！
+ 
+<关闭/exit>
+
+[@MAIN1-2]
+#ACT
+SET [541] 0
+#SAY
+啊，你就是那个旅行者……我最近一直有所耳闻。
+但我绝不会向任何人透露关于皇帝的事！
+ 
+<关闭/exit>
+
+[@MAIN1-3]
+#SAY
+你可曾听闻过那位皇帝？
+他真是个懒惰无用的蠢货。我们越早将他赶下王座越好。
+现在是自由民众治理这片土地的时候了。
+ 
+<关闭/@exit>

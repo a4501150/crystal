@@ -1,0 +1,31 @@
+[@MAIN]
+<使用/@main-1> 传送到村庄商店
+
+[@main-1]
+#SAY
+我可以把你传送到附近的房屋中.
+
+<铁匠铺/@weapon>   <盔甲店/@armour>
+<饰品店/@access>   <旅店/@store>
+
+一会再 <使用/@Exit>
+
+[@weapon]
+#ACT
+Move 0159
+
+[@armour]
+#ACT
+Move 0149
+
+[@access]
+#ACT
+Move 0158
+
+[@store]
+#ACT
+Move 0145
+
+[Quests]
+142
+-142

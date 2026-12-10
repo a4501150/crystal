@@ -1,0 +1,246 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好{<$USERNAME>/KHAKI}，我叫{<$NPCNAME>/KHAKI}。
+<购买/@Buy> 书籍
+<出售/@Sell> 书籍
+ 
+学习所有<战士/@Warrior>、<法师/@Wizard>、<道士/@Taoist>、<弓箭手/@Archer>、<刺客/@Assassin>技能。
+
+#ELSEACT
+MOVE 0 300 300
+ 
+[@Sell]
+#SAY
+出售.
+ 
+<返回/@Main>
+
+[@Buy]
+#SAY
+购买.
+ 
+<返回/@Main>
+
+[@Warrior]
+#Act
+GIVESKILL Fencing 3
+GIVESKILL Slaying 3
+GIVESKILL Thrusting 3
+GIVESKILL HalfMoon 3
+GIVESKILL ShoulderDash 3
+GIVESKILL TwinDrakeBlade 3
+GIVESKILL Entrapment 3
+GIVESKILL FlamingSword 3
+GIVESKILL LionRoar 3
+GIVESKILL CrossHalfMoon 3
+GIVESKILL BladeAvalanche 3
+GIVESKILL ProtectionField 3
+GIVESKILL Rage 3
+GIVESKILL CounterAttack 3
+GIVESKILL SlashingBurst 3
+GIVESKILL Fury 3
+GIVESKILL ImmortalSkin 3
+[@Wizard]
+#ACT
+GIVESKILL FireBall 3
+GIVESKILL Repulsion 3
+GIVESKILL ElectricShock 3
+GIVESKILL GreatFireBall 3
+GIVESKILL HellFire 3
+GIVESKILL ThunderBolt 3
+GIVESKILL Teleport 3
+GIVESKILL FireBang 3
+GIVESKILL FireWall 3
+GIVESKILL Lightning 3
+GIVESKILL FrostCrunch 3
+GIVESKILL ThunderStorm 3
+GIVESKILL MagicShield 3
+GIVESKILL TurnUndead 3
+GIVESKILL Vampirism 3
+GIVESKILL IceStorm 3
+GIVESKILL FlameDisruptor 3
+GIVESKILL Mirroring 3
+GIVESKILL FlameField 3
+GIVESKILL Blizzard 3
+GIVESKILL MagicBooster 3
+GIVESKILL MeteorStrike 3
+GIVESKILL IceThrust 3
+GIVESKILL StormEscape 3
+GIVESKILL FastMove 3
+[@Taoist]
+#ACT
+GIVESKILL Healing 3
+GIVESKILL SpiritSword 3
+GIVESKILL Poisoning 3
+GIVESKILL SoulFireBall 3
+GIVESKILL SummonSkeleton 3
+GIVESKILL Hiding 3
+GIVESKILL MassHiding 3
+GIVESKILL SoulShield 3
+GIVESKILL Revelation 3
+GIVESKILL BlessedArmour 3
+GIVESKILL EnergyRepulsor 3
+GIVESKILL TrapHexagon 3
+GIVESKILL Purification 3
+GIVESKILL MassHealing 3
+GIVESKILL Hallucination 3
+GIVESKILL UltimateEnhancer 3
+GIVESKILL SummonShinsu 3
+GIVESKILL Reincarnation 3
+GIVESKILL SummonHolyDeva 3
+GIVESKILL Curse 3
+GIVESKILL Plague 3
+GIVESKILL PoisonCloud 3
+GIVESKILL EnergyShield 3
+GIVESKILL HealingCircle 3
+[@Assassin]
+#ACT
+GIVESKILL FatalSword 3
+GIVESKILL DoubleSlash 3
+GIVESKILL Haste 3
+GIVESKILL FlashDash 3
+GIVESKILL LightBody 3
+GIVESKILL HeavenlySword 3
+GIVESKILL FireBurst 3
+GIVESKILL Trap 3
+GIVESKILL PoisonSword 3
+GIVESKILL MoonLight 3
+GIVESKILL MPEater 3
+GIVESKILL SwiftFeet 3
+GIVESKILL DarkBody 3
+GIVESKILL Hemorrhage 3
+GIVESKILL CrescentSlash 3
+GIVESKILL MoonMist 3
+GIVESKILL CatTongue 3
+[@Archer]
+#ACT
+GIVESKILL Focus 3
+GIVESKILL StraightShot 3
+GIVESKILL DoubleShot 3
+GIVESKILL ExplosiveTrap 3
+GIVESKILL DelayedExplosion 3
+GIVESKILL Meditation 3
+GIVESKILL BackStep 3
+GIVESKILL ElementalShot 3
+GIVESKILL Concentration 3
+GIVESKILL ElementalBarrier 3
+GIVESKILL SummonVampire 3
+GIVESKILL VampireShot 3
+GIVESKILL SummonToad 3
+GIVESKILL PoisonShot 3
+GIVESKILL CrippleShot 3
+GIVESKILL SummonSnakes 3
+GIVESKILL NapalmShot 3
+GIVESKILL OneWithNature 3
+GIVESKILL StoneTrap 3
+GIVESKILL Portal 3
+
+[Types]
+20
+
+[Trade]
+基本剑术
+攻杀剑术
+刺杀剑术
+半月弯刀
+野蛮冲撞
+双龙斩
+困陷之术
+烈火剑法
+狮子吼
+穿心半月
+刀锋雪崩
+护身气幕
+狂战
+反击
+破空斩
+暴怒
+不灭金身
+火球术
+抗拒火环
+诱惑之光
+大火球术
+地狱火
+雷电术
+瞬息移动
+爆裂火焰
+火墙
+疾光电影
+霜鸣碎裂
+地狱雷光
+魔法盾
+圣言术
+吸血术
+冰咆哮
+焰光冲击
+镜像术
+烈焰领域
+暴风雪
+魔力强化
+陨石术
+冰刺术
+风暴逃脱
+疾行术
+治愈术
+精神力战法
+施毒术
+灵魂火符
+召唤骷髅
+隐身术
+集体隐身术
+幽灵盾
+心灵启示
+神圣战甲术
+气功波
+困魔咒
+净化术
+群体治愈术
+迷魂术
+无极真气
+召唤神兽
+复活术
+召唤圣灵
+诅咒术
+疫病术
+毒雾术
+能量护盾
+治疗结界
+致命剑法
+双重斩
+急速术
+闪影冲
+轻身术
+天剑诀
+火焰爆裂
+陷阱术
+毒剑术
+月影剑法
+吞魔术
+迅足术
+暗身术
+流血术
+弯月斩
+月雾术
+猫舌功
+凝神术
+直射术
+双重射术
+爆裂陷阱
+延迟爆炸
+冥想术
+后撤步
+元素射击
+专注术
+元素屏障
+召唤吸血鬼
+吸血箭术
+召唤蟾蜍
+毒箭术
+致残箭
+召唤毒蛇
+凝固汽油弹
+天人合一
+石化陷阱
+传送门

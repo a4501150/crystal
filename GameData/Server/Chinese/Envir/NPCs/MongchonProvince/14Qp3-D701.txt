@@ -1,0 +1,11 @@
+[@MAIN]
+#IF
+CHECKQUEST 110 0
+#SAY
+好神秘的柱子。
+#ELSESAY
+触碰这根柱子时，你有一种诡异的感觉..
+#ELSEACT
+SET [523] 1
+LOCALMESSAGE "已找到神秘石柱！" Hint
+BREAK

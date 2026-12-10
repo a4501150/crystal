@@ -1,0 +1,50 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好，旅行者。有什么可以帮你的？
+ 
+<打开/@Storage> 仓库
+<购买/@Buy>
+您有 <$PARCELAMOUNT> 个包裹待取件。
+<发送/@SendParcel> 包裹
+<收取/@CollectParcel> 包裹
+
+
+[@Storage]
+#SAY
+您想要存储或提取什么物品？
+ 
+<返回/@Main> - <关闭/@exit>
+
+[@Buy]
+#SAY
+您想购买什么？
+ 
+<返回/@Main> - <关闭/@exit>
+
+[Types]
+1
+
+[Trade]
+印章
+金条
+一捆金条
+一箱金条
+
+[@SendParcel]
+#SAY
+
+
+[@CollectParcel]
+#SAY
+

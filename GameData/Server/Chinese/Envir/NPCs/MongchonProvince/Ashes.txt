@@ -1,0 +1,11 @@
+[@MAIN]
+#IF
+CHECKQUEST 105 0
+#SAY
+某人的遗骸。
+#ELSESAY
+迷失灵魂的遗骸。
+#ELSEACT
+SET [524] 1
+LOCALMESSAGE "回去找失落灵魂" Hint
+BREAK

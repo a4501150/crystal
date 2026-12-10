@@ -1,0 +1,77 @@
+;Gold
+1/1 Gold 1000
+
+
+;Pots + Other
+1/1 生命药剂(中)
+1/1 魔力药剂(中)
+1/1 (HP)Druglarge
+1/1 (MP)Druglarge
+1/1 生命药剂(中)
+1/1 魔力药剂(中)
+1/1 (HP)Druglarge
+1/1 (MP)Druglarge
+1/1 太阳药水
+1/2 太阳药水
+1/1 太阳药水(中)
+1/2 太阳药水(中)
+1/15 风暴合剂(小)
+1/15 冲击合剂(小)
+1/15 魔法合剂(小)
+1/15 道术合剂(小)
+1/20 祝福油 
+
+
+;Weapons
+
+
+;Armour
+
+
+;Helmets
+
+
+;Necklace
+
+
+;Bracelets
+
+
+;Rings
+
+
+;Shoes
+
+
+;Belts
+
+
+;Medals
+
+
+;Medals Rare
+
+
+;Shields
+
+
+;Shields Rare
+
+
+;Pads
+
+
+;Stone
+
+
+;Books
+
+
+;CraftingMaterials
+
+
+;Quests
+1/1 沃玛之心 Q
+1/10 HeartLocket Q
+1/2 GuardianBlades Q
+

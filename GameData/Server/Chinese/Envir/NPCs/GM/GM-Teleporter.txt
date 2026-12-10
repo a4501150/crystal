@@ -1,0 +1,1119 @@
+//////////////////////////////////////////////////////////////////// MAIN MENUS
+[@Main]
+#IF
+ISADMIN
+#SAY
+要传送回本地图：{@MOVE R001 100 100/LimeGreen} / 或使用 {@GM/LimeGreen}
+提示：想对其他玩家隐身就用 {@observer/LIMEGREEN}。
+ 
+传送至 <城镇/@TeleTownMain> ， <地牢/@Dungeons> ， <地牢首领/@DungeonBoss>
+<远古地牢/@Ancient>
+ 
+ 
+<离开/@Exit>
+#ELSEACT
+MOVE 0 300 300
+[@TeleTownMain]
+
+<比奇省/@TeleBichonProvince> , <边境村/@TeleBorderVillage> , <沃玛森林/@TeleWoomyonWoods> , <蛇谷/@TeleSerpentValley>
+<盟重省/@TeleMongconProvince> , <沙巴克城墙/@TeleSabukWall> , <封魔谷/@TeleCastleGiRyoong> , <般若岛/@TelePrajnaIsland>
+<比奇古城/@TelePastBichon> , <道士村/@TeleTaoVillage> , <荒原/@TeleWasteLand> , <石礁山谷/@TeleSeokchoValley> , <雪谷/@TeleWhiteVillage>
+<遗忘之城/@ForgotenCity> , <林间小道/@TreePath>
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@Ancient]
+
+<远古天然洞穴/@ANC> , <古代沃玛寺庙/@AWT> , <远古石墓/@AST> , 
+<远古祖玛神殿/@AZT> , <远古般若寺庙/@APC>
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@Dungeons]
+
+<半兽古墓/@OmaCave> , <天然洞穴/@NaturalCave> , <沃玛寺庙/@WoomaTemple> , <死亡矿井/@DeadMine> , <虫洞/@InsectCave> ,
+<神狐洞/@FoxCave> , <祖玛神殿/@ZumaTemple> , <虫巢/@BugCave> , <石庙/@StoneTemple> , 
+<冰之地狱/@IceHell> , <矿石矿区/@MineralMine> , <地狱洞穴/@HellCavern> , <地狱火焰/@HellFire> , 
+<赤炎洞穴/@RedCavern> , <般若寺庙/@PrajnaTemple> , <般若石窟/@PrajnaStoneCave> , 
+<黑龙洞穴/@BlackDragonDungeon> , <尸王殿/@GhoulCave> , <迷雾洞窟/@MysteryCave> , 
+<沼泽/@Swamp> , <赤月峡谷/@RedValley> , <月影洞窟/@Lunar> , <毒蛇小径/@ViperPath> , <白龙通道/@WDP> , 
+<雪域洞穴/@SnowCavern>
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@DungeonBoss]
+提示：移动前先用 {@gamemaster/LimeGreen}。
+ 
+<半兽统领之灵/@OmaKingSpirit> , <邪恶蜈蚣/@EvilCentipede> , <邪恶之蛇/@EvilSnake> , <祖玛教主/@ZumaTaurus>
+<大狐仙/@GreatFoxSpirit> , <沃玛教主/@WoomaTaurus> , <蝎王/@KingScorpion> , <猪王/@KingHog>
+<黑暗恶魔/@DarkDevil> , <赤月恶魔/@RedMoonEvil> , <牛魔王/@MinotaurKing>
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+‎ 
+‎ 
+‎ 
+‎ 
+‎ 
+
+//////////////////////////////////////////////////////////////////// 省份/城镇
+//////////////////////////////////////////////////////////////////// 比奇城
+[@TeleBichonProvince]
+#SAY
+<武器店/@BWWEP>   <盔甲店/@BWCLOTHES>   <旅店/@BWINN>
+<饰品店/@BWJEWL>   <药剂店/@BWPOT>   <比奇内城/@BWPAL>
+<书店/@BWBOOK>  <肉铺/@BWMEAT>   <理发师/@BWHAIR>
+<酒馆/@BWTAVERN>  <安全区/@BWSZ>  <竞技场/@ContestRoom>  <监狱/@Prison>
+
+洞穴：<半兽古墓/@OmaCave> ， <天然洞穴/@NaturalCave> ， <死亡矿井/@DeadMine>
+<主菜单/@Main> - <离开/@Exit>
+[@BWWEP]
+#ACT
+Move 0103
+[@BWCLOTHES]
+#ACT
+Move 0106
+[@BWINN]
+#ACT
+Move 0125
+[@BWJEWL]
+#ACT
+Move 0105
+[@BWPOT]
+#ACT
+Move 0108
+[@BWPAL]
+#ACT
+Move 0122
+[@BWBOOK]
+#ACT
+Move 0104
+[@BWMEAT]
+#ACT
+Move 0102
+[@BWHAIR]
+#ACT
+MOVE 0107
+[@BWTAVERN]
+#ACT
+Move 0101
+[@BWSZ]
+#ACT
+MOVE 0 329 270
+[@ContestRoom]
+#ACT
+MOVE 0139 17 22
+[@Prison]
+#ACT
+MOVE 0127 8 11
+//////////////////////////////////////////////////////////////////// Border *No Shops*
+[@TeleBorderVillage]
+#ACT
+MOVE 0 288 616
+//////////////////////////////////////////////////////////////////// WW *No Shops*
+[@TeleWoomyonWoods]
+#SAY
+我会带你去想要的商店。
+要我传送你到哪里？
+
+<安全区/@WWSZ>
+
+洞穴：<虫洞/@InsectCave> ， <沃玛寺庙/@WoomaTemple>
+<主菜单/@Main> - <离开/@Exit>
+[@WWSZ]
+#ACT
+MOVE 1 315 82
+//////////////////////////////////////////////////////////////////// SV
+[@TeleSerpentValley]
+#SAY
+我会带你去想要的商店。
+要我传送你到哪里？
+
+<武器店/@SVWEP>   <药剂店/@SVPOT>  <安全区/@SVSZ>
+
+洞穴：<蛇谷死亡矿井/@SDeadMine>
+<主菜单/@Main> - <离开/@Exit>
+[@SVWEP]
+#ACT
+MOVE 0120
+[@SVPOT]
+#ACT
+MOVE 0117
+[@SVSZ]
+#ACT
+MOVE 2 503 483
+//////////////////////////////////////////////////////////////////// Monghcon
+[@TeleMongconProvince]
+#SAY
+我可以把你传送到附近的房屋中.
+
+<铁匠铺/@MONWEP>   <盔甲店/@MONCLOTHES>
+<书店/@MONBOOK>   <饰品店/@MONJEWL>
+<旅店/@MONINN>  <安全区/@MONSZ>
+
+洞穴：<虫洞/@BugCave> ， <祖玛神殿/@ZumaTemple> ， 
+<神狐洞/@FoxCave> , <沼泽/@Swamp> , <石庙/@StoneTemple>
+<主菜单/@Main> - <离开/@Exit>
+[@MONWEP]
+#ACT
+Move 0159
+[@MONCLOTHES]
+#ACT
+Move 0149
+[@MONJEWL]
+#ACT
+Move 0158
+[@MONINN]
+#ACT
+Move 0145
+[@MONBOOK]
+#ACT
+Move 0161
+[@MONSZ]
+MOVE 3 330 330
+//////////////////////////////////////////////////////////////////// 沙巴克 *无商店*
+[@TeleSabukWall]
+#ACT
+MOVE 3 652 298
+//////////////////////////////////////////////////////////////////// CGR *No Shops*
+[@TeleCastleGiRyoong]
+#SAY
+我可以把你传送到附近的房屋中.
+
+<安全区/@CGRSZ>
+
+洞穴：<黑龙洞穴/@BlackDragonDungeon> ， <白龙通道/@WDP>
+<主菜单/@Main> - <离开/@Exit>
+[@CGRSZ]
+#ACT
+MOVE 4 229 205
+//////////////////////////////////////////////////////////////////// PI
+[@TelePrajnaIsland]
+#SAY
+<武器店/@PIWEP>   <盔甲店/@PICLOTHES>
+<药剂店/@PIPOT>   <饰品店/@PIJEWL>
+<村长家/@PICHIEF>  <安全区/@PISZ>
+
+洞穴：<般若寺庙/@PrajnaTemple> ， <般若石窟/@PrajnaStoneCave>
+<主菜单/@Main> - <离开/@Exit>
+[@PIJEWL]
+#ACT
+MOVE B352
+[@PICLOTHES]
+#ACT
+MOVE B353
+[@PIWEP]
+#ACT
+MOVE B351
+[@PIPOT]
+#ACT
+MOVE 5 160 316
+[@PICHIEF]
+#ACT
+MOVE B354
+[@PISZ]
+#ACT
+MOVE 5 140 338
+//////////////////////////////////////////////////////////////////// PB *TO BE DONE*
+[@TelePastBichon]
+#ACT
+MOVE 6 124 157
+//////////////////////////////////////////////////////////////////// TV
+[@TeleTaoVillage]
+#SAY
+<武器店/@TVWEP>   <盔甲店/@TVCLOTHES>
+<饰品店/@TVJEWL>   <药剂店/@TVPOT>
+<书店/@TVBOOK>   <杂货店/@TVPED>  <安全区/@TVSZ>
+
+洞穴：<矿石矿区/@MineralMine> ， 黑暗森林 ，
+<赤月峡谷/@RedValley> , <月影洞窟/@Lunar>
+<主菜单/@Main> - <离开/@Exit>
+[@TVBOOK]
+#ACT
+MOVE 1004
+[@TVJEWL]
+#ACT
+MOVE 1005
+[@TVCLOTHES]
+#ACT
+MOVE 1001
+
+[@TVPOT]
+#ACT
+MOVE 1006
+[@TVWEP]
+#ACT
+MOVE 1007
+[@TVPED]
+#ACT
+MOVE 1006
+[@TVSZ]
+MOVE 11 176 327
+//////////////////////////////////////////////////////////////////// 荒原 *待完成*
+[@TeleWasteLand]
+#ACT
+MOVE Hell00 49 227
+//////////////////////////////////////////////////////////////////// Seokcho Valley *TO BE DONE*
+[@TeleSeokchoValley]
+#ACT
+MOVE UMM 131 179
+//////////////////////////////////////////////////////////////////// White Village
+[@TeleWhiteVillage]
+#SAY
+<武器店/@WVWEP>   <盔甲店/@WVCLOTHES>   <饰品店/@WVJEWL>   
+<杂货店/@WVPOT>   <书店/@WVBOOK>  <仓库/@WVINN>
+<安全区/@WVSZ>
+
+洞穴：<雪域洞穴/@SnowCavern>
+<主菜单/@Main> - <离开/@Exit>
+[@WVWEP]
+#ACT
+MOVE whitevillage 286 234
+[@WVCLOTHES]
+#ACT
+MOVE whitevillage 279 242
+[@WVJEWL]
+#ACT
+MOVE whitevillage 329 237
+[@WVPOT]
+#ACT
+MOVE whitevillage 270 248
+[@WVBOOK]
+#ACT
+MOVE whitevilage 334 248
+[@WVINN]
+#ACT
+MOVE WhiteVillage 312 278
+[@WVSZ]
+#ACT
+MOVE WhiteVillage 295 255
+//////////////////////////////////////////////////////////////////// Castle Ruins *TO BE DONE*
+[@TeleCastleRuins]
+#ACT
+MOVE NAMMAN2 202 156
+//////////////////////////////////////////////////////////////////// Forgoten City *TO BE DONE*
+[@ForgotenCity]
+#ACT
+MOVE MORAE 175 72
+//////////////////////////////////////////////////////////////////// Tree Path *TO BE DONE*
+[@TreePath]
+#SAY
+待办
+<主菜单/@Main> - <离开/@Exit>
+//////////////////////////////////////////////////////////////////// 洞穴
+//////////////////////////////////////////////////////////////////// 尸王殿
+[@GhoulCave]
+#ACT
+MOVE Q004 21 12
+//////////////////////////////////////////////////////////////////// MysteryCave
+[@MysteryCave]
+#ACT
+MOVE M001 395 196
+//////////////////////////////////////////////////////////////////// Serpent Valley Dead Mine *TO DO*
+[@SDeadMine]
+#SAY
+待办
+//////////////////////////////////////////////////////////////////// 半兽古墓
+[@OmaCave]
+#SAY
+<半兽古墓一层/@OC1>
+<半兽古墓二层/@OC2>
+<密室/@OC3>
+<王陵/@OC4>
+<半兽古墓三层/@OC5>
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@OC1]
+#ACT
+MOVE D001 151 361
+[@OC2]
+#ACT
+MOVE D002 370 355
+[@OC3]
+#ACT
+MOVE DM001A 4 9
+[@OC4]
+#ACT
+MOVE DM002 8 27
+[@OC5]
+#ACT
+MOVE D003 109 85
+//////////////////////////////////////////////////////////////////// NC
+[@NaturalCave]
+#SAY
+<天然洞穴1层/@NC1>
+<天然洞穴2层/@NC2>
+<密室/@NC3>
+ 
+ 
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@NC1]
+#ACT
+MOVE D011 150 364
+[@NC2]
+#ACT
+MOVE D012 211 225
+[@NC3]
+#ACT
+MOVE DM001 4 9
+//////////////////////////////////////////////////////////////////// IC
+[@InsectCave]
+#SAY
+<虫洞一层/@IC1>
+<虫洞二层/@IC2>
+<虫洞三层/@IC3>
+<虫洞四层/@IC4>
+ 
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@IC1]
+#ACT
+MOVE D2041 65 283
+[@IC2]
+#ACT
+MOVE D2042 69 262
+[@IC3]
+#ACT
+MOVE D2043 231 266
+[@IC4]
+#ACT
+MOVE D2044 258 211
+//////////////////////////////////////////////////////////////////// WT
+[@WoomaTemple]
+#SAY
+<沃玛寺庙入口/@WT1>
+<沃玛寺庙一层/@WT2>
+<沃玛寺庙二层/@WT3>
+<沃玛寺庙 (KR)/@WT4>
+ 
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@WT1]
+#ACT
+MOVE D021 73 71
+[@WT2]
+#ACT
+MOVE D022 339 357
+[@WT3]
+#ACT
+MOVE D023 200 197
+[@WT4]
+#ACT
+MOVE D024 17 21
+//////////////////////////////////////////////////////////////////// DM
+[@DeadMine]
+#SAY
+<死亡矿井入口/@DM1>
+<矿区地下一层/@DM2>
+<矿区地下一层/@DM3>
+<死亡矿井东部/@DM4>
+<矿区地下一层/@DM5>
+<矿区地下一层/@DM6>
+<天桥/@DM7>
+<死亡矿井1层/@DM8>
+<天桥/@DM9>
+<矿石仓库/@DM10>
+<天桥/@DM11>
+<死亡矿井南部/@DM12>
+<主菜单/@Main> - <离开/@Exit>
+[@DM1]
+#ACT
+MOVE D401 25 181
+[@DM2]
+#ACT
+MOVE D411 58 10
+[@DM3]
+#ACT
+MOVE D413 11 10
+[@DM4]
+#ACT
+MOVE D402 11 145
+[@DM5]
+#ACT
+MOVE D414 15 78
+[@DM6]
+#ACT
+MOVE D404 11 150
+[@DM7]
+#ACT
+MOVE D416 8 57
+[@DM8]
+#ACT
+MOVE D403 11 104
+[@DM9]
+#ACT
+MOVE D412 55 26
+[@DM10]
+#ACT
+MOVE D405 12 145
+[@DM11]
+#ACT
+MOVE D415 9 84
+[@DM12]
+#ACT
+MOVE D406 185 122
+//////////////////////////////////////////////////////////////////// FC
+[@FoxCave]
+#SAY
+<封印迷宫/@FC1>
+<神狐山/@FC2>
+<神狐庙/@FC3>
+ 
+ 
+ 
+ 
+<主菜单/@Main> - <离开/@Exit>
+[@FC1]
+#ACT
+MOVE Fox01 117 21
+[@FC2]
+#ACT
+MOVE Fox02 26 34
+[@FC3]
+#ACT
+MOVE Fox03 33 51
+//////////////////////////////////////////////////////////////////// ZT
+[@ZumaTemple]
+#SAY
+<祖玛神殿大厅/@ZT1> , <祖玛神殿1层/@ZT2> , <祖玛神殿2层/@ZT3> , <祖玛神殿3层/@ZT4> , 
+<祖玛神殿4层/@ZT5> , <祖玛神殿5层/@ZT6> , 
+<祖玛神殿7层/@ZT7> , <祖玛神殿7层/@ZT8> , <祖玛神殿7层/@ZT9> , <祖玛神殿7层/@ZT10> ,
+<祖玛神殿/@ZT11>
+<主菜单/@Main> - <离开/@Exit>
+[@ZT1]
+#ACT
+MOVE 0157 11 23
+[@ZT2]
+#ACT
+MOVE D501 167 215
+[@ZT3]
+#ACT
+MOVE D502 167 215
+[@ZT4]
+#ACT
+MOVE D503 167 215
+[@ZT5]
+#ACT
+MOVE D504 167 215
+[@ZT6]
+#ACT
+MOVE D505 99 99
+[@ZT7]
+#ACT
+MOVE D5071 9 12
+[@ZT8]
+#ACT
+MOVE D5072 8 53
+[@ZT9]
+#ACT
+MOVE D5073 11 68
+[@ZT10]
+#ACT
+MOVE D5074 46 88  
+[@ZT11]
+#ACT
+MOVE D515 15 30
+//////////////////////////////////////////////////////////////////// BC
+[@BugCave]
+#SAY
+<南部地牢1层/@BC1> , <西部地牢1层/@BC2> , <北部地牢1层/@BC3> , <西部地牢2层/@BC4> , 
+<北部地牢2层/@BC5> ， <生死棺/@BC6> (KR) ， <迷失洞穴(主洞)/@BC7> ， <迷失中洞/@BC8> ，
+<迷失南洞/@BC9> , <迷失西洞/@BC10> , <迷失北洞/@BC11> , <迷失东洞/@BC12> , <剧毒洞穴/@BC13>
+
+<石灯大厅/@BC14> , <石刻溪流/@BC15> , <紫晶大厅/@BC16> , <怪石密室/@BC17> , <怪石小径/@BC18>
+
+<主菜单/@Main> - <离开/@Exit>
+[@BC1]
+#ACT
+MOVE D601 207 236
+[@BC2]
+#ACT
+MOVE D602 47 24
+[@BC3]
+#ACT
+MOVE D603 79 84
+[@BC4]
+#ACT
+MOVE D604 153 41
+[@BC5]
+#ACT
+MOVE D605 44 22
+[@BC6]
+#ACT
+MOVE D606 11 28
+[@BC7]
+#ACT
+MOVE D612 13 19
+[@BC8]
+#ACT
+MOVE D613 9 52
+[@BC9]
+#ACT
+MOVE D614 15 22
+[@BC10]
+#ACT
+MOVE D615 86 78
+[@BC11]
+#ACT
+MOVE D616 84 20
+[@BC12]
+#ACT
+MOVE D617 87 13
+[@BC13]
+#ACT
+MOVE D618 51 23
+[@BC14]
+#ACT
+MOVE D607 
+[@BC15]
+#ACT
+MOVE D608 
+[@BC16]
+#ACT
+MOVE D609 
+[@BC17]
+#ACT
+MOVE D610 
+[@BC18]
+#ACT
+MOVE D611 
+//////////////////////////////////////////////////////////////////// ST
+[@StoneTemple]
+#SAY
+<斜角石墓入口/@ST8> , <斜角石墓地下一层/@ST1> , <斜角石墓地下二层/@ST2> ,
+<斜角石墓地下三层/@ST3> , <斜角石墓地下四层/@ST4> , <斜角石墓地下五层/@ST5> , 
+<斜角石墓地下六层/@ST6> ， <斜角石墓地下七层/@ST7> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@ST1]
+#ACT
+MOVE D711 203 201
+[@ST2]
+#ACT
+MOVE D712 367 225
+[@ST3]
+#ACT
+MOVE D713 347 246
+[@ST4]
+#ACT
+MOVE D714 385 189
+[@ST5]
+#ACT
+MOVE D715 32 343
+[@ST6]
+#ACT
+MOVE D716 23 28
+[@ST7]
+#ACT
+MOVE D717 29 73
+[@ST8]
+#ACT
+MOVE D710 28 20
+//////////////////////////////////////////////////////////////////// ICE HELL *Movements missing*
+[@IceHell]
+#SAY
+<冰之地狱洞穴/@ICH1> , <冰之地狱神殿(S/@ICH2>) , <冰之地狱神殿(N)/@ICH3> , 
+<冰之地狱通道/@ICH4> , <危机洞穴/@ICH5> , <冰之地狱神殿/@ICH6>
+
+<主菜单/@Main> - <离开/@Exit>
+[@ICH1]
+#ACT
+MOVE HELL201
+[@ICH2]
+#ACT
+MOVE HELL202
+[@ICH3]
+#ACT
+MOVE HELL203
+[@ICH4]
+#ACT
+MOVE HELL204
+[@ICH5]
+#ACT
+MOVE HELL205
+[@ICH6]
+#ACT
+MOVE HELL206
+//////////////////////////////////////////////////////////////////// MM
+[@MineralMine]
+#SAY
+<矿石矿区1层/@MM1>
+<矿石矿区2层/@MM2>
+<矿石矿区3层/@MM3>
+<矿石矿区4层/@MM4>
+
+<主菜单/@Main> - <离开/@Exit>
+[@MM1]
+#ACT
+MOVE D2031 276 281
+[@MM2]
+#ACT
+MOVE D2032 186 265
+[@MM3]
+#ACT
+MOVE D2033 60 281
+[@MM4]
+#ACT
+MOVE D2034 274 44
+//////////////////////////////////////////////////////////////////// HELL CAVERN
+[@HellCavern]
+#SAY
+<地狱洞穴1层/@HC1>
+<地狱洞穴2层/@HC2>
+<地狱天桥/@HC3>
+
+<主菜单/@Main> - <离开/@Exit>
+[@HC1]
+#ACT
+MOVE HELL01 24 45
+[@HC2]
+#ACT
+MOVE HELL02 16 31
+[@HC3]
+#ACT
+MOVE HELL03 20 275
+//////////////////////////////////////////////////////////////////// RED CAVERN
+[@RedCavern]
+#SAY
+<赤炎洞穴1层/@RC1> , <赤炎洞穴2层/@RC2> , <赤炎洞穴3层/@RC3> , <赤炎洞穴4层/@RC4> , 
+<赤炎洞穴5层/@RC5> , <赤炎洞穴6层/@RC6> , <赤炎洞穴7层/@RC7> , <赤炎洞穴8层/@RC8> , 
+<赤炎洞穴9层/@RC9> , <赤炎洞穴10层/@RC10> , <赤炎洞穴11层/@RC11> , <赤炎洞穴12层/@RC12> , 
+<赤炎洞穴/@RC13>
+
+<主菜单/@Main> - <离开/@Exit>
+[@RC1]
+#ACT
+MOVE R01 50 33
+[@RC2]
+#ACT
+MOVE R02 18 144
+[@RC3]
+#ACT
+MOVE R03 25 75
+[@RC4]
+#ACT
+MOVE R04 21 74
+[@RC5]
+#ACT
+MOVE R05 19 78
+[@RC6]
+#ACT
+MOVE R06 25 75
+[@RC7]
+#ACT
+MOVE R07 20 74
+[@RC8]
+#ACT
+MOVE R08 19 77
+[@RC9]
+#ACT
+MOVE R09 26 75
+[@RC10]
+#ACT
+MOVE R010 21 76
+[@RC11]
+#ACT
+MOVE R011 20 79
+[@RC12]
+#ACT
+MOVE R012 26 76
+[@RC13]
+#ACT
+MOVE RCK 18 103
+//////////////////////////////////////////////////////////////////// PT
+[@PrajnaTemple]
+#SAY
+<般若寺庙大厅/@PT1> , <般若寺庙1层/@PT2> , <般若寺庙2层/@PT3> , <般若寺庙3层/@PT4> , 
+<般若寺庙4层/@PT5> , <般若寺庙(E)5层/@PT6> , <般若寺庙(W)5层/@PT7> , <般若寺庙6层/@PT8> , 
+<般若寺庙7层/@PT9> ， <般若寺庙大殿/@PT10> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@PT1]
+#ACT
+MOVE D2070 32 36
+[@PT2]
+#ACT
+MOVE D2071 221 223
+[@PT3]
+#ACT
+MOVE D2072 149 116
+[@PT4]
+#ACT
+MOVE D2073 158 160
+[@PT5]
+#ACT
+MOVE D2074 35 28
+[@PT6]
+#ACT
+MOVE D2075 40 107
+[@PT7]
+#ACT
+MOVE D2076 93 129
+[@PT8]
+#ACT
+MOVE D2077 379 282
+[@PT9]
+#ACT
+MOVE D2078 159 162
+[@PT10]
+#ACT
+MOVE D2079 14 15
+//////////////////////////////////////////////////////////////////// PSC
+[@PrajnaStoneCave]
+#SAY
+<般若石窟1层/@PSC1> , <般若石窟2层/@PSC2> , <般若石窟(E)3层/@PSC3> , 
+<般若石窟(W)3层/@PSC4> , <般若石窟4层/@PSC5> , <般若石窟5层/@PSC6> , 
+<般若石窟6层/@PSC7> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@PSC1]
+#ACT
+MOVE D2061 157 178
+[@PSC2]
+#ACT
+MOVE D2062 30 20
+[@PSC3]
+#ACT
+MOVE D2063 45 79
+[@PSC4]
+#ACT
+MOVE D2064 14 34
+[@PSC5]
+#ACT
+MOVE D2065 63 56
+[@PSC6]
+#ACT
+MOVE D2066 225 22
+[@PSC7]
+#ACT
+MOVE D2067 153 165
+//////////////////////////////////////////////////////////////////// BDD
+[@BlackDragonDungeon]
+#SAY
+<黑龙洞穴/@BDD1> , <黑蛇宫殿/@BDD2> ,<黑龙洞穴一层/@BDD3> ,<黑龙洞穴二层/@BDD4> ,
+<炼狱大厅/@BDD5> ,<沃玛神殿/@BDD6> ,<幻魔阵/@BDD7> ,<高贵野猪殿/@BDD8> ,
+<孤魂殿/@BDD9> ,<幻魔阵2/@BDD10> ,<祖玛神殿/@BDD11> ,<监狱大厅/@BDD12> ,
+<黑暗魔宫/@BDD13>
+
+<主菜单/@Main> - <离开/@Exit>
+[@BDD1]
+#ACT
+MOVE D2001 255 266
+[@BDD2]
+#ACT
+MOVE D2002 30 35
+[@BDD3]
+#ACT
+MOVE D2003 285 280
+[@BDD4]
+#ACT
+MOVE D2004 74 73
+[@BDD5]
+#ACT
+MOVE D2005 83 85
+[@BDD6]
+#ACT
+MOVE D2006 72 78
+[@BDD7]
+#ACT
+MOVE D2007 180 176
+[@BDD8]
+#ACT
+MOVE D2008 80 80
+[@BDD9]
+#ACT
+MOVE D2009 83 85 
+[@BDD10]
+#ACT
+MOVE D2010 285 279
+[@BDD11]
+#ACT
+MOVE D2011 82 86
+[@BDD12]
+#ACT
+MOVE D2012 82 83
+[@BDD13]
+#ACT
+MOVE D2013 81 81
+//////////////////////////////////////////////////////////////////// Hell Fire
+[@HellFire]
+#SAY
+<地狱火焰1层/@HF1>
+<地狱火焰2层/@HF2>
+<地狱火焰3层/@HF3>
+<地狱火焰王座大厅/@HF4>
+
+<主菜单/@Main> - <离开/@Exit>
+[@HF1]
+#ACT
+MOVE HF1 27 39
+[@HF2]
+#ACT
+MOVE HF2 16 382
+[@HF3]
+#ACT
+MOVE HF3 26 197
+[@HF4]
+#ACT
+MOVE HKR 15 35
+//////////////////////////////////////////////////////////////////// Red Valley *Movements missing*
+[@RedValley]
+#SAY
+<赤月峡谷1层/@RV1> , <赤月峡谷2层/@RV2> , <赤月峡谷3层/@RV3> , <赤月峡谷4层/@RV4> , 
+<赤月峡谷5层/@RV5> , <赤月峡谷6层/@RV6> , <赤月峡谷7层/@RV7> , <赤月峡谷8层/@RV8> , 
+<赤月峡谷9层/@RV9> , <赤月峡谷10层/@RV10> , <赤月峡谷11层/@RV11> , <太祖陵墓/@RV12> ,
+<赤月大厅/@RV13> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@RV1]
+#ACT
+MOVE D10011
+[@RV2]
+#ACT
+MOVE D10012
+[@RV3]
+#ACT
+MOVE D10013
+[@RV4]
+#ACT
+MOVE D1002
+[@RV5]
+#ACT
+MOVE D10031
+[@RV6]
+#ACT
+MOVE D10032
+[@RV7]
+#ACT
+MOVE D1004
+[@RV8]
+#ACT
+MOVE D10051
+[@RV9]
+#ACT
+MOVE D10052
+[@RV10]
+#ACT
+MOVE D10053
+[@RV11]
+#ACT
+MOVE D10054
+[@RV12]
+#ACT
+MOVE D10061
+[@RV13]
+#ACT
+MOVE D10062
+//////////////////////////////////////////////////////////////////// Swamp *Movements missing*
+[@Swamp]
+#SAY
+<沼泽洞穴1层/@S1>
+<沼泽洞穴2层/@S2>
+<沼泽/@S3>
+<黑暗沼泽/@S4>
+
+<主菜单/@Main> - <离开/@Exit>
+[@S1]
+#ACT
+MOVE EBEE01
+[@S2]
+#ACT
+MOVE EBEE02
+[@S3]
+#ACT
+MOVE EBEE03
+[@S4]
+#ACT
+MOVE EBEEBOSS
+//////////////////////////////////////////////////////////////////// Lunar *Movements missing*
+[@Lunar]
+#SAY
+<月影洞窟1层/@L1> , <月影洞窟2层/@L2> , <月影洞窟3层/@L3>
+<月影洞窟4层/@L4> ， <月影密室/@L5> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@L1]
+#ACT
+MOVE Hell301s
+[@L2]
+#ACT
+MOVE Hell302s
+[@L3]
+#ACT
+MOVE Hell303s
+[@L4]
+#ACT
+MOVE Hell304s
+[@L5]
+#ACT
+MOVE Hell_Bosss
+//////////////////////////////////////////////////////////////////// Viper Path *TO BE DONE* Trello.
+[@ViperPath]
+#SAY
+查看 TRELLO 看板。
+(链接标题/https://trello.com/c/9xZB8U2c/162-viperpath-cave)
+//////////////////////////////////////////////////////////////////// 白龙通道 *缺少移动点*
+[@WDP]
+#SAY
+<白龙通道1层/@WDP1> , <白龙通道2层/@WDP2> , <白龙山坡/@WDP3> , 
+<白龙通道4层/@WDP4> , <白龙通道5层/@WDP5>
+
+<主菜单/@Main> - <离开/@Exit>
+[@WDP1]
+#ACT
+MOVE bonguk1
+[@WDP2]
+#ACT
+MOVE bonguk2
+[@WDP3]
+#ACT
+MOVE bonguk3
+[@WDP4]
+#ACT
+MOVE bonguk4
+[@WDP5]
+#ACT
+MOVE bonguk5
+//////////////////////////////////////////////////////////////////// Snow Cavern
+[@SnowCavern]
+#SAY
+<雪域洞穴1层/@SC1> ， <雪域洞穴2层/@SC2> ， <雪域巢穴/@SC3> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@SC1]
+#ACT
+MOVE SnowCave_1F 28 263
+[@SC2]
+#ACT
+MOVE SnowCave_2F 35 256 
+[@SC3]
+#ACT
+MOVE SnowCave_BOSS 27 33 
+//////////////////////////////////////////////////////////////////// Ancient Caves
+
+//////////////////////////////////////////////////////////////////// Ancient Natural Cave
+[@ANC]
+#SAY
+<远古天然洞穴/@ANC1> , <远古天然洞穴2层/@ANC2> , <远古天然洞穴3层/@ANC3>
+
+<主菜单/@Main> - <离开/@Exit>
+[@ANC1]
+#ACT
+MOVE D001A 152 361
+[@ANC2]
+#ACT
+MOVE D002A 369 354
+[@ANC3]
+#ACT
+MOVE D003A 108 86
+//////////////////////////////////////////////////////////////////// Ancient WT
+[@AWT]
+#SAY
+<沃玛寺庙入口/@AWT1> , <古代沃玛寺庙一层/@AWT2> , 
+<古代沃玛寺庙二层/@AWT3> ， <古代沃玛寺庙三层/@AWT4> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@AWT1]
+#ACT
+MOVE D021A 73 71
+[@AWT2]
+#ACT
+MOVE D022A 339 357
+[@AWT3]
+#ACT
+MOVE D023A 200 197
+[@AWT4]
+#ACT
+MOVE D024A 17 21
+//////////////////////////////////////////////////////////////////// AncientStoneTomb
+[@AST]
+#SAY
+<远古石墓入口/@AST1> , <远古石墓1层/@AST2> , 
+<远古石墓2层/@AST3> ， <远古石墓3层/@AST4> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@AST1]
+#ACT
+MOVE D710A 28 21
+[@AST2]
+#ACT
+MOVE D711A 202 201
+[@AST3]
+#ACT
+MOVE D712A 367 225
+[@AST4]
+#ACT
+MOVE D713A 34 189
+//////////////////////////////////////////////////////////////////// AncientZumaTemple
+[@AZT]
+#SAY
+<远古祖玛神殿大厅/@AZT1> , <远古祖玛神殿1层/@AZT2> , 
+<远古祖玛神殿2层/@AZT3> ， <远古祖玛神殿3层/@AZT4> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@AZT1]
+#ACT
+MOVE 0157A 15 20
+[@AZT2]
+#ACT
+MOVE D501A 166 215
+[@AZT3]
+#ACT
+MOVE D502A 166 215
+[@AZT4]
+#ACT
+MOVE D503A 166 215
+//////////////////////////////////////////////////////////////////// AncientPrajnaCave
+[@APC]
+#SAY
+<远古般若寺庙1层/@APC1> ， <远古般若寺庙2层/@APC2> ， <远古般若寺庙3层/@APC3> (KR)
+
+<主菜单/@Main> - <离开/@Exit>
+[@APC1]
+#ACT
+MOVE D2051A 111 175
+[@APC2]
+#ACT
+MOVE D2054A 279 273
+[@APC3]
+#ACT
+MOVE D2055A 35 261
+//////////////////////////////////////////////////////////////////// Bosses
+[@OmaKingSpirit]
+#ACT
+MOVE DM002 21 12
+[@EvilCentipede]
+#ACT
+MOVE D606 83 171
+[@EvilSnake]
+#ACT
+MOVE D717 26 74
+[@ZumaTaurus]
+#ACT
+MOVE D515 14 29
+[@GreatFoxSpirit]
+#ACT
+MOVE FOX03 22 55
+[@WoomaTaurus]
+#ACT
+MOVE D024 48 50
+[@KingScorpion]
+#ACT
+MOVE D2002 13 25
+[@KingHog]
+#ACT
+MOVE D2008 81 80
+[@DarkDevil]
+#ACT
+MOVE D2013 23 24
+[@RedMoonEvil]
+#ACT
+MOVE D10062 21 21
+[@MinotaurKing]
+#ACT
+MOVE D2079 47 51
+//////////////////////////////////////////////////////////////////// End

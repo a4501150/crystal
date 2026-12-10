@@ -1,0 +1,57 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好，我是流浪武士钱德勒。
+我把人和货物快速安全地送到别处。 
+只要付钱，我就送你去任何地方。
+怎么样？
+ 
+我要使用这个<服务/@tele>
+下次再说吧 <关闭/@exit> 
+
+[@tele]
+#SAY
+你想去哪个地方？
+ 
+<<边境村/@Border>>
+<<比奇城/@BichonWall>>
+<<蛇谷/@Serpent>>
+<<土墙/@MudWall>>
+<<道士村/@TaoVillage>>
+<<封魔谷/@CastleGi>>
+
+[@Border]
+#ACT
+MOVE 0 289 617
+
+[@BichonWall]
+#ACT
+MOVE 0 296 222
+
+[@Serpent]
+#ACT
+MOVE 2 500 485
+
+[@MudWall]
+#ACT
+MOVE 3 361 342
+
+[@TaoVillage]
+#ACT
+MOVE 11 163 337
+
+[@CastleGi]
+#ACT
+MOVE 4 264 257
+
+[Quests]

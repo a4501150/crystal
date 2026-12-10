@@ -1,0 +1,80 @@
+;Gold
+1/2 Gold 25000
+
+;Pots + Other
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/2 Sunpotion
+1/2 Sunpotion
+1/2 Sunpotion(M)
+1/2 Sunpotion(M)
+1/2 Sunpotion(M)
+1/2 Sunpotion(M)
+1/2 Sunpotion(M)
+1/2 Sunpotion(M)
+
+1/1 祝福油
+
+1/20 觉醒魂魄0
+1/20 觉醒魂魄0
+1/75 MinotaurKingRune
+
+
+;Weapons
+
+
+;Armour
+
+
+;Helmets
+
+
+;Necklace
+
+
+;Bracelets
+
+
+;Rings
+
+
+;Shoes
+
+
+;Belts
+
+
+;Medals
+
+
+;Medals Rare
+
+
+;Shields
+
+
+;Shields Rare
+
+
+;Pads
+
+
+;Stone
+
+
+;Books
+
+
+;CraftingMaterials
+
+
+;Quests
+1/2 PrajnaTempleMap Q

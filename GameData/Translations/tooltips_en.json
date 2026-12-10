@@ -1,0 +1,1167 @@
+[
+  {
+    "Index": 593,
+    "Name": "ProbeNecklace",
+    "ToolTip": "wont"
+  },
+  {
+    "Index": 670,
+    "Name": "SunPotion",
+    "ToolTip": "Instantly heals player."
+  },
+  {
+    "Index": 671,
+    "Name": "SunPotion(M)",
+    "ToolTip": "Instantly heals player."
+  },
+  {
+    "Index": 707,
+    "Name": "WarGodOil",
+    "ToolTip": "Repairs equipped weapons durability to maximum."
+  },
+  {
+    "Index": 708,
+    "Name": "[H]WarGodOil",
+    "ToolTip": "Repairs equipped weapons durability to maximum."
+  },
+  {
+    "Index": 709,
+    "Name": "BenedictionOil",
+    "ToolTip": "wont"
+  },
+  {
+    "Index": 711,
+    "Name": "RedPoison",
+    "ToolTip": "Used in certain Taoist spells to give red poison (reduces defences)"
+  },
+  {
+    "Index": 712,
+    "Name": "Amulet",
+    "ToolTip": "Required amulet for most Taoist spells."
+  },
+  {
+    "Index": 713,
+    "Name": "Amulet(Bundle)",
+    "ToolTip": "Bundle which contains total of 3000 Amulets"
+  },
+  {
+    "Index": 714,
+    "Name": "AmuletOfRevival",
+    "ToolTip": "Required amulet for the Taoists resurrection spell."
+  },
+  {
+    "Index": 716,
+    "Name": "GTTeleport",
+    "ToolTip": "Strange scroll that can take you back to your Guild\u0027s Home"
+  },
+  {
+    "Index": 719,
+    "Name": "TownTeleport",
+    "ToolTip": "Teleports player to their last saved safezone."
+  },
+  {
+    "Index": 794,
+    "Name": "RedFishingRod[6M]",
+    "ToolTip": "Premium Fishing Rod purchasable from the GameShop.\r\n-Duration 6 Months"
+  },
+  {
+    "Index": 937,
+    "Name": "AwakeningSoul0",
+    "ToolTip": "Required for each upgrade."
+  },
+  {
+    "Index": 938,
+    "Name": "AwakeningSoul1",
+    "ToolTip": "Required for each upgrade."
+  },
+  {
+    "Index": 939,
+    "Name": "AwakeningSoul2",
+    "ToolTip": "Required for each upgrade."
+  },
+  {
+    "Index": 940,
+    "Name": "AwakeningSoul3",
+    "ToolTip": "Required for each upgrade."
+  },
+  {
+    "Index": 941,
+    "Name": "BabyPigEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 942,
+    "Name": "ChickEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 943,
+    "Name": "KittenEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 944,
+    "Name": "SkeletonEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 945,
+    "Name": "BaekdonEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 946,
+    "Name": "WimaenEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 947,
+    "Name": "BlackKittenEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 948,
+    "Name": "BabyDragonEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 949,
+    "Name": "OlympicEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 950,
+    "Name": "SnowManEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 951,
+    "Name": "FrogEgg",
+    "ToolTip": "Click this egg to obtain a Creature.\r\nA Creature can pickup your items for you while you can continue the fight."
+  },
+  {
+    "Index": 952,
+    "Name": "CreatureMirror",
+    "ToolTip": "With this mirror you can rename a creature."
+  },
+  {
+    "Index": 953,
+    "Name": "BlackCreatureStone",
+    "ToolTip": "Special creatures produce these rare stones every 3 hours.\r\nBreaking this stone will grant you a random item."
+  },
+  {
+    "Index": 954,
+    "Name": "CreatureNuts",
+    "ToolTip": "Maintain food level  for 10 hours."
+  },
+  {
+    "Index": 955,
+    "Name": "FairyMoss",
+    "ToolTip": "You can give this to your creature.\r\n25%"
+  },
+  {
+    "Index": 956,
+    "Name": "FreshwaterClam",
+    "ToolTip": "You can give this to your creature.\r\n50%"
+  },
+  {
+    "Index": 957,
+    "Name": "Mackerel",
+    "ToolTip": "You can give this to your creature.\r\n75%"
+  },
+  {
+    "Index": 958,
+    "Name": "Cherries",
+    "ToolTip": "You can give this to your creature.\r\n100%"
+  },
+  {
+    "Index": 959,
+    "Name": "WonderPill",
+    "ToolTip": "When a creature\u0027s feeding reaches 0"
+  },
+  {
+    "Index": 960,
+    "Name": "WonderBox(S)",
+    "ToolTip": "Open this box to receive a random wonder.\r\nWonderStrength is based on BoxStrength."
+  },
+  {
+    "Index": 961,
+    "Name": "WonderBox(M)",
+    "ToolTip": "Open this box to receive a random wonder.\r\nWonderStrength is based on BoxStrength."
+  },
+  {
+    "Index": 962,
+    "Name": "WonderBox(L)",
+    "ToolTip": "Open this box to receive a random wonder.\r\nWonderStrength is based on BoxStrength."
+  },
+  {
+    "Index": 963,
+    "Name": "WonderDrug(EXP)",
+    "ToolTip": "Increase Experience by 5% for 1 hour."
+  },
+  {
+    "Index": 964,
+    "Name": "WonderDrug(DROP)",
+    "ToolTip": "Increase DropRate by 10% for 1 hour."
+  },
+  {
+    "Index": 965,
+    "Name": "WonderDrug(HP)",
+    "ToolTip": "Increase MaxHP by 50 for 1 hour."
+  },
+  {
+    "Index": 966,
+    "Name": "WonderDrug(MP)",
+    "ToolTip": "Increase MaxMP by 50 for 1 hour."
+  },
+  {
+    "Index": 967,
+    "Name": "WonderDrug(AC)",
+    "ToolTip": "Increase AC 1-1 for 1 hour."
+  },
+  {
+    "Index": 968,
+    "Name": "WonderDrug(MAC)",
+    "ToolTip": "Increase AMC 1-1 for 1 hour."
+  },
+  {
+    "Index": 969,
+    "Name": "WonderDrug(A.SPEED)",
+    "ToolTip": "Increase Speed for 30m."
+  },
+  {
+    "Index": 970,
+    "Name": "Knapsack(S)",
+    "ToolTip": "Increase BagWeight by 3 for 5 hours."
+  },
+  {
+    "Index": 971,
+    "Name": "Knapsack(M)",
+    "ToolTip": "Increase BagWeight by 5 for 5 hours."
+  },
+  {
+    "Index": 972,
+    "Name": "Knapsack(L)",
+    "ToolTip": "Increase BagWeight by 9 for 5 hours."
+  },
+  {
+    "Index": 973,
+    "Name": "Fencing",
+    "ToolTip": "Hitting Accuracy is increased per spell level."
+  },
+  {
+    "Index": 974,
+    "Name": "Slaying",
+    "ToolTip": "Your weapon becomes infused with strength"
+  },
+  {
+    "Index": 975,
+    "Name": "Thrusting",
+    "ToolTip": "Increases the distance of your attack"
+  },
+  {
+    "Index": 976,
+    "Name": "HalfMoon",
+    "ToolTip": "Curves the swing of the weapon allowing\r\nyou to hit up to 4 targets at once.\r\n"
+  },
+  {
+    "Index": 977,
+    "Name": "ShoulderDash",
+    "ToolTip": "Charge at your target pushing them back"
+  },
+  {
+    "Index": 978,
+    "Name": "TwinDrakeBlade",
+    "ToolTip": "The weapon performs 2 swings in one motion.\r\nTarget has a chance of becoming stunned\r\nallowing more damage."
+  },
+  {
+    "Index": 979,
+    "Name": "Entrapment",
+    "ToolTip": "Paralyses mobs and pulls them towards \r\nthe caster."
+  },
+  {
+    "Index": 980,
+    "Name": "FlamingSword",
+    "ToolTip": "Summons the spirit of fire causing a devastating\r\nblow to the target."
+  },
+  {
+    "Index": 981,
+    "Name": "LionRoar",
+    "ToolTip": "The warrior lets out a bellowing roar"
+  },
+  {
+    "Index": 982,
+    "Name": "CrossHalfMoon",
+    "ToolTip": "Perform 2 curving swings with their weapon\r\nallowing them to hit up to 8 targets at once."
+  },
+  {
+    "Index": 983,
+    "Name": "BladeAvalanche",
+    "ToolTip": "Performs a thrust like action in 3 directions."
+  },
+  {
+    "Index": 984,
+    "Name": "ProtectionField",
+    "ToolTip": "Warrior enters a hardened state of mind where\r\nany physical damage taken is reduced."
+  },
+  {
+    "Index": 985,
+    "Name": "Rage",
+    "ToolTip": "Warrior enters a enraged state of mind where\r\neach weapon swing hits harder."
+  },
+  {
+    "Index": 986,
+    "Name": "CounterAttack",
+    "ToolTip": "Improves all defenses and has a chance\r\nto reflect damage to the attacker."
+  },
+  {
+    "Index": 987,
+    "Name": "SlashingBurst",
+    "ToolTip": "Warrior charges into his foes parting them\r\nlike waves while dealing additional damage."
+  },
+  {
+    "Index": 988,
+    "Name": "Fury",
+    "ToolTip": "Increases the warriors attack speed for\r\na set period of time. "
+  },
+  {
+    "Index": 990,
+    "Name": "FireBall",
+    "ToolTip": "Long distance attack by hurling a fireball"
+  },
+  {
+    "Index": 991,
+    "Name": "Repulsion",
+    "ToolTip": "Pushes away monsters and people surrounding\r\nyou."
+  },
+  {
+    "Index": 992,
+    "Name": "ElectricShock",
+    "ToolTip": "Stuns and confuses monsters. Can also be\r\nused to tame monsters."
+  },
+  {
+    "Index": 993,
+    "Name": "GreatFireBall",
+    "ToolTip": "A powerful version of the Fireball spell."
+  },
+  {
+    "Index": 994,
+    "Name": "HellFire",
+    "ToolTip": "Throws a column of flame 5 squares straight\r\nahead of the caster."
+  },
+  {
+    "Index": 995,
+    "Name": "ThunderBolt",
+    "ToolTip": "Calls a thunderbolt to attack target from the sky."
+  },
+  {
+    "Index": 996,
+    "Name": "Teleport",
+    "ToolTip": "Spell that moves you randomly within a province\r\nand used to escape dungeons."
+  },
+  {
+    "Index": 997,
+    "Name": "FireBang",
+    "ToolTip": "Creates an explosion of fire in 3x3 square causing\r\ndamage in its range.\r\n"
+  },
+  {
+    "Index": 998,
+    "Name": "FireWall",
+    "ToolTip": "Creates a wall of fire on the ground."
+  },
+  {
+    "Index": 999,
+    "Name": "Lightning",
+    "ToolTip": "The caster creates a bolt of lightning"
+  },
+  {
+    "Index": 1000,
+    "Name": "FrostCrunch",
+    "ToolTip": "Casts a ball of ice which damages the target \r\nwith a chance of impairing their movement \r\nspeed or freezing them."
+  },
+  {
+    "Index": 1001,
+    "Name": "ThunderStorm",
+    "ToolTip": "A spell that creates a thunder storm around the\r\ncaster causing a shock on monsters into a\r\nstate of confusion."
+  },
+  {
+    "Index": 1002,
+    "Name": "MagicShield",
+    "ToolTip": "Creates a protective field around caster that\r\nabsorbs any damage taken."
+  },
+  {
+    "Index": 1003,
+    "Name": "TurnUndead",
+    "ToolTip": "Chance to kill any undead mob that meets the\r\nlevel requirements in a single cast."
+  },
+  {
+    "Index": 1004,
+    "Name": "Vampirism",
+    "ToolTip": "Draws health from the victim to replenish the\r\ncasters own health."
+  },
+  {
+    "Index": 1005,
+    "Name": "IceStorm",
+    "ToolTip": "Casts a powerful ice storm that circles the\r\nenemy causing damage on rotation."
+  },
+  {
+    "Index": 1006,
+    "Name": "FlameDisruptor",
+    "ToolTip": "Casts a powerful column of fire that burns its\r\ntarget."
+  },
+  {
+    "Index": 1007,
+    "Name": "Mirroring",
+    "ToolTip": "Summons an indentical clone of the caster\r\nwhich will aid with attacks."
+  },
+  {
+    "Index": 1008,
+    "Name": "FlameField",
+    "ToolTip": "Creates a huge burst of fire damaging anything\r\nin its range."
+  },
+  {
+    "Index": 1009,
+    "Name": "Blizzard",
+    "ToolTip": "The caster will summon a storm from the sky \r\nwhich drops shards of ice upon the target in a \r\n5x5 range."
+  },
+  {
+    "Index": 1010,
+    "Name": "MagicBooster",
+    "ToolTip": "Summons a magical eye allowing the caster to \r\nsee his enemies weakness\u0027s."
+  },
+  {
+    "Index": 1011,
+    "Name": "MeteorStrike",
+    "ToolTip": "Caster summons a meteor storm from the sky \r\nwhich drops molten rock on the enemies in a \r\n5x5 range."
+  },
+  {
+    "Index": 1016,
+    "Name": "Healing",
+    "ToolTip": "Applies a heal over time effect on yourself or \r\nother friendly targets."
+  },
+  {
+    "Index": 1017,
+    "Name": "SpiritSword",
+    "ToolTip": "Infuses your weapon with the power of spirit"
+  },
+  {
+    "Index": 1018,
+    "Name": "Poisoning",
+    "ToolTip": "Casts harmful poison onto target."
+  },
+  {
+    "Index": 1019,
+    "Name": "SoulFireBall",
+    "ToolTip": "Casts a flaming amulet at the target inflicting \r\nfire damage."
+  },
+  {
+    "Index": 1020,
+    "Name": "SummonSkeleton",
+    "ToolTip": "Summons a skeleton that will aid your attacks."
+  },
+  {
+    "Index": 1021,
+    "Name": "Hiding",
+    "ToolTip": "Hide into the shadows making it difficult for \r\nmobs to see you."
+  },
+  {
+    "Index": 1022,
+    "Name": "MassHiding",
+    "ToolTip": "Cast in 3x3 square all those effected hide into\r\nthe shadows making it difficult for mobs to see \r\nthem."
+  },
+  {
+    "Index": 1023,
+    "Name": "SoulShield",
+    "ToolTip": "Casts a magical glyph into the sky"
+  },
+  {
+    "Index": 1024,
+    "Name": "Revelation",
+    "ToolTip": "Reveals the targets health above their head."
+  },
+  {
+    "Index": 1025,
+    "Name": "BlessedArmour",
+    "ToolTip": "Casts a magical glyph into the sky"
+  },
+  {
+    "Index": 1026,
+    "Name": "EnergyRepulsor",
+    "ToolTip": "Creates a wave of energy that repulses foes\r\naway from you."
+  },
+  {
+    "Index": 1027,
+    "Name": "TrapHexagon",
+    "ToolTip": "Traps multiple mobs inside a hexagon prism \r\nmaking them immobile."
+  },
+  {
+    "Index": 1028,
+    "Name": "Purification",
+    "ToolTip": "Removes harmful effects from self or friendly \r\ntargets such as poison"
+  },
+  {
+    "Index": 1029,
+    "Name": "MassHealing",
+    "ToolTip": "Applies a heal over time effect to yourself or \r\nfriendly targets in a 3x3 range."
+  },
+  {
+    "Index": 1030,
+    "Name": "Hallucination",
+    "ToolTip": "Confuses mobs and enslaves them to fight for \r\nyou for a limited time."
+  },
+  {
+    "Index": 1031,
+    "Name": "UltimateEnhancer",
+    "ToolTip": "Increases each class\u0027s primary offensive stat."
+  },
+  {
+    "Index": 1032,
+    "Name": "SummonShinsu",
+    "ToolTip": "Summons a fire breathing beast which will aid \r\nyour attacks."
+  },
+  {
+    "Index": 1033,
+    "Name": "Reincarnation",
+    "ToolTip": "The taoist can bring back a dead player into \r\nthe living realm."
+  },
+  {
+    "Index": 1034,
+    "Name": "SummonHolyDeva",
+    "ToolTip": "Summons an ancient spirit of thunder to aid \r\ntheir attacks."
+  },
+  {
+    "Index": 1035,
+    "Name": "Curse",
+    "ToolTip": "Casts a magical glyph into the sky"
+  },
+  {
+    "Index": 1036,
+    "Name": "Plague",
+    "ToolTip": "Casts a variation of poisons and debuff affects\r\nin a 3x3 square area. Changes affects \r\ndepending on poison equipped."
+  },
+  {
+    "Index": 1037,
+    "Name": "PoisonCloud",
+    "ToolTip": "Casts a toxic poison cloud in a 3x3 square \r\narea"
+  },
+  {
+    "Index": 1038,
+    "Name": "EnergyShield",
+    "ToolTip": "Castable on self and friendly targets"
+  },
+  {
+    "Index": 1039,
+    "Name": "PetEnhancer",
+    "ToolTip": "Increases pets defence and attack power for \r\na duration of time."
+  },
+  {
+    "Index": 1041,
+    "Name": "FatalSword",
+    "ToolTip": "Increases attack damage. Passive Skill."
+  },
+  {
+    "Index": 1083,
+    "Name": "DollyMask",
+    "ToolTip": "DollyMask"
+  },
+  {
+    "Index": 1084,
+    "Name": "Pirate",
+    "ToolTip": "Jack Sparrow"
+  },
+  {
+    "Index": 1085,
+    "Name": "Ninja(M)",
+    "ToolTip": "Male Assassin"
+  },
+  {
+    "Index": 1086,
+    "Name": "Ninja(F)",
+    "ToolTip": "Female Assassin"
+  },
+  {
+    "Index": 1087,
+    "Name": "Santa",
+    "ToolTip": "Santa Claus with Candy cane."
+  },
+  {
+    "Index": 1088,
+    "Name": "Rudolph",
+    "ToolTip": "Santa\u0027s best friend"
+  },
+  {
+    "Index": 1089,
+    "Name": "SpiderWarrior",
+    "ToolTip": "Spider(Scythe)"
+  },
+  {
+    "Index": 1090,
+    "Name": "ManectricClub",
+    "ToolTip": "Manectric Club\t"
+  },
+  {
+    "Index": 1091,
+    "Name": "ManectricHammer",
+    "ToolTip": "Manectric Hammer"
+  },
+  {
+    "Index": 1092,
+    "Name": "FlamingMutant",
+    "ToolTip": "Spider(BarbarianScythe)"
+  },
+  {
+    "Index": 1093,
+    "Name": "Formal(M)",
+    "ToolTip": "RedOverAlls(M)"
+  },
+  {
+    "Index": 1094,
+    "Name": "Formal(F)",
+    "ToolTip": "Red/Yellow(F)"
+  },
+  {
+    "Index": 1095,
+    "Name": "Formal1(M)",
+    "ToolTip": "Blue(M)"
+  },
+  {
+    "Index": 1096,
+    "Name": "Formal1(F)",
+    "ToolTip": "Red/White(F)"
+  },
+  {
+    "Index": 1097,
+    "Name": "Footballer",
+    "ToolTip": "Football Red"
+  },
+  {
+    "Index": 1098,
+    "Name": "DevilGirl",
+    "ToolTip": "White Dress RedTrident(F)"
+  },
+  {
+    "Index": 1099,
+    "Name": "Formal2(F)",
+    "ToolTip": "Black Dress Fan"
+  },
+  {
+    "Index": 1100,
+    "Name": "Formal2(M)",
+    "ToolTip": "Black Sword(M)"
+  },
+  {
+    "Index": 1101,
+    "Name": "HellWarrior",
+    "ToolTip": "Gold Armour \u002B Scythe(M)"
+  },
+  {
+    "Index": 1102,
+    "Name": "HeavenWarrior",
+    "ToolTip": "Ice King"
+  },
+  {
+    "Index": 1103,
+    "Name": "Footballer1",
+    "ToolTip": "Football Player Black uniform"
+  },
+  {
+    "Index": 1104,
+    "Name": "Footballer2",
+    "ToolTip": "Football Player Red and Blue uniform"
+  },
+  {
+    "Index": 1105,
+    "Name": "Footballer3",
+    "ToolTip": "Football Player White Blue stripe uniform"
+  },
+  {
+    "Index": 1106,
+    "Name": "Footballer4",
+    "ToolTip": "Football Player White uniform"
+  },
+  {
+    "Index": 1107,
+    "Name": "Footballer5",
+    "ToolTip": "Football Player Pink and Blue uniform"
+  },
+  {
+    "Index": 1108,
+    "Name": "DevilGirl1",
+    "ToolTip": "WhiteDress Blue/Red Trident"
+  },
+  {
+    "Index": 1109,
+    "Name": "Ram",
+    "ToolTip": "Angry Sheep"
+  },
+  {
+    "Index": 1110,
+    "Name": "Formal2(M)",
+    "ToolTip": "Formal Male"
+  },
+  {
+    "Index": 1268,
+    "Name": "DestructionLiquor1",
+    "ToolTip": "Improvement of Destruction for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1269,
+    "Name": "DestructionLiquor3",
+    "ToolTip": "Improvement of Destruction for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1270,
+    "Name": "DestructionLiquor5",
+    "ToolTip": "Improvement of Destruction for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1271,
+    "Name": "MagicalLiquor1",
+    "ToolTip": "Improvement of Magic for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1272,
+    "Name": "MagicalLiquor3",
+    "ToolTip": "Improvement of Magic for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1273,
+    "Name": "MagicalLiquor5",
+    "ToolTip": "Improvement of Magic for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1274,
+    "Name": "SoulLiquor1",
+    "ToolTip": "Improvement of Soul Magic for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1275,
+    "Name": "SoulLiquor3",
+    "ToolTip": "Improvement of Soul Magic for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1276,
+    "Name": "SoulLiquor5",
+    "ToolTip": "Improvement of Soul Magic for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1277,
+    "Name": "HealthWine1",
+    "ToolTip": "Improvement of your Health for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1278,
+    "Name": "HealthWine3",
+    "ToolTip": "Improvement of your Health for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1279,
+    "Name": "HealthWine5",
+    "ToolTip": "Improvement of your Health for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1280,
+    "Name": "MagicWine1",
+    "ToolTip": "Improvement of your Mana for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1281,
+    "Name": "MagicWine3",
+    "ToolTip": "Improvement of your Mana for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1282,
+    "Name": "MagicWine5",
+    "ToolTip": "Improvement of your Mana for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1283,
+    "Name": "GalePotion1",
+    "ToolTip": "Improvement of your Attack Speed for a certain period of time.\r\n-Duratiuon 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1284,
+    "Name": "GalePotion2",
+    "ToolTip": "Improvement of your Attack Speed for a certain period of time.\r\n-Duratiuon 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1285,
+    "Name": "GalePotion3",
+    "ToolTip": "Improvement of your Attack Speed for a certain period of time.\r\n-Duratiuon 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1286,
+    "Name": "ResurrectionScroll",
+    "ToolTip": "Scroll which revives you from death.\r\nRessurection HP 100%\r\nRessurection MP 100%\r\n "
+  },
+  {
+    "Index": 1287,
+    "Name": "PKPointReduction",
+    "ToolTip": "Scroll which reduces your PK Score.\r\n-PK Point reduced by 100\r\n-Useage Once.\r\n"
+  },
+  {
+    "Index": 1288,
+    "Name": "MysteriousScroll1",
+    "ToolTip": "A mysterious scroll with locations of all the towns.\r\n-Useage Once."
+  },
+  {
+    "Index": 1289,
+    "Name": "MysteriousScroll2",
+    "ToolTip": "A mysterious scroll with locations of all the \r\ndungeon entrances.\r\n-Useage Once."
+  },
+  {
+    "Index": 1290,
+    "Name": "GuardRental[7d]",
+    "ToolTip": "A Scroll which allow you to Summon One Guard.\r\n-Summons One Guard.\r\n-Duration 7 Days.\r\n-Command @GuardsHelp"
+  },
+  {
+    "Index": 1291,
+    "Name": "AncientBanga[Green]",
+    "ToolTip": "Ancient Horn which ables you to shout across a location.\r\n-Shout in Green across a location.\r\n-Useage Once."
+  },
+  {
+    "Index": 1292,
+    "Name": "AncientBanga[Purple]",
+    "ToolTip": "Ancient Horn which ables you to shout across the nation.\r\n-Shout in Purple across the nation.\r\n-Useage Once."
+  },
+  {
+    "Index": 1293,
+    "Name": "SexChange",
+    "ToolTip": "Mysterious Scroll. Which changes your Gender.\r\n-Useage Once."
+  },
+  {
+    "Index": 1294,
+    "Name": "MysteriousStone[3d]",
+    "ToolTip": "Mysterious Stone. Which Gives you additional Experience.\r\n-Additional Experience 30%\r\n-None Stackable\r\n-Command @MysteriousStoneON\r\n-Command @MysteriousStoneOFF\r\n                  "
+  },
+  {
+    "Index": 1295,
+    "Name": "DCTorch[3h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Destruction Power \u002B1\r\n-Duratiuon 3 Hours"
+  },
+  {
+    "Index": 1296,
+    "Name": "MCTorch[3h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Magical Power \u002B1\r\n-Duratiuon 3 Hours"
+  },
+  {
+    "Index": 1297,
+    "Name": "SCTorch[3h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Soul Power \u002B1\r\n-Duratiuon 3 Hours"
+  },
+  {
+    "Index": 1298,
+    "Name": "DCTorch[2h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Destruction Power \u002B3\r\n-Duratiuon 2 Hours"
+  },
+  {
+    "Index": 1299,
+    "Name": "MCTorch[2h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Magical Power \u002B3\r\n-Duratiuon 2 Hours"
+  },
+  {
+    "Index": 1300,
+    "Name": "SCTorch[2h]",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Soul Power \u002B3\r\n-Duratiuon 2 Hours"
+  },
+  {
+    "Index": 1301,
+    "Name": "EXP30%1",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 30%\r\n-Duration 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1302,
+    "Name": "EXP30%3",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 30%\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1303,
+    "Name": "EXP30%5",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 30%\r\n-Duration 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1304,
+    "Name": "EXP30%24",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 30%\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1305,
+    "Name": "EXP50%1",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 50%\r\n-Duration 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1306,
+    "Name": "EXP50%3",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 50%\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1307,
+    "Name": "EXP50%5",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 50%\r\n-Duration 5 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1308,
+    "Name": "EXP50%24",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 50%\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1309,
+    "Name": "ExtraDrop20%",
+    "ToolTip": "Additional Drop Rate acquired for a period of time.\r\n-Additional Drop Increase by 20%\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1310,
+    "Name": "DestructionWater3",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1311,
+    "Name": "DestructionWater7",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 7 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1312,
+    "Name": "MagicalWater3",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1313,
+    "Name": "MagicalWater7",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 7 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1314,
+    "Name": "SoulWater3",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1315,
+    "Name": "SoulWater7",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 7 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1316,
+    "Name": "StrengthWater3",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 3 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1317,
+    "Name": "StrengthWater7",
+    "ToolTip": "Limited Item.\r\nPotion which gives the following enhancements.\r\n-Duration 7 Hours\r\n-None Stackable"
+  },
+  {
+    "Index": 1318,
+    "Name": "ElixirOfPhysical",
+    "ToolTip": "Improvement of your Physical Defence for a certain period of time.\r\n-Physical Defence \u002B 7\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1319,
+    "Name": "AccuracyPotion",
+    "ToolTip": "Improvement of your Accuracy for a certain period of time.\r\n-Duration 1 Hour\r\n-None Stackable"
+  },
+  {
+    "Index": 1320,
+    "Name": "BlueOctagonalBox",
+    "ToolTip": "Physical Hunting Package consists of.\r\n-Experience \u002B 30%\r\n-MAXHP \u002B 180\r\n-Destruction \u002B 9\r\n-DCTorch\r\n-A.Speed \u002B 8\r\n-Resurrection Scroll *ALL ARE 30 MINS*"
+  },
+  {
+    "Index": 1321,
+    "Name": "RedOctagonalBox",
+    "ToolTip": "Magical Hunting Package consists of.\r\n-Experience \u002B 30%\r\n-MAXHP \u002B 180\r\n-Magical \u002B 7\r\n-MCTorch\r\n-Resurrection Scroll *ALL ARE 30 MINS*"
+  },
+  {
+    "Index": 1322,
+    "Name": "GreenOctagonalBox",
+    "ToolTip": "Soul Hunting Package consists of.\r\n-Experience \u002B 30%\r\n-MAXHP \u002B 180\r\n-Soul \u002B 7\r\n-SCTorch\r\n-Resurrection Scroll *ALL ARE 30 MINS*"
+  },
+  {
+    "Index": 1323,
+    "Name": "DestructionLiquor",
+    "ToolTip": "Improvement of Destruction for a certain period of time.\r\n-Duratiuon 30 Minuets\r\n-None Stackable"
+  },
+  {
+    "Index": 1324,
+    "Name": "MagicalLiquor",
+    "ToolTip": "Improvement of Magic for a certain period of time.\r\n-Duratiuon 30 Minuets\r\n-None Stackable"
+  },
+  {
+    "Index": 1325,
+    "Name": "SoulLiquor",
+    "ToolTip": "Improvement of Soul Magic for a certain period of time.\r\n-Duratiuon 30 Minuets\r\n-None Stackable"
+  },
+  {
+    "Index": 1326,
+    "Name": "HealthWine",
+    "ToolTip": "Improvement of your Health for a certain period of time.\r\n-Duratiuon 30 Minuets\r\n-None Stackable"
+  },
+  {
+    "Index": 1327,
+    "Name": "GalePotion",
+    "ToolTip": "Improvement of your Attack Speed for a certain period of time.\r\n-Duratiuon 30 Minuets\r\n-None Stackable"
+  },
+  {
+    "Index": 1336,
+    "Name": "Medicine",
+    "ToolTip": "Medicine which reduces your PK Point by 10."
+  },
+  {
+    "Index": 1337,
+    "Name": "BoxofHolyWater1",
+    "ToolTip": "Quest reward item.\r\nA mysterious box with the contents consist of:\r\n-ElixirOfMight[1]\r\n-ElixirOfDefensive[1]\r\n-ElixirOfGinseng[1]\r\n-EXP20%[1]\r\n-Duration  1 Day"
+  },
+  {
+    "Index": 1338,
+    "Name": "ElixirOfMight[1d]",
+    "ToolTip": "A Mysterious potion contained from a BoxofHolyWater\r\n-Destruction \u002B 7\r\n-Magical \u002B 5\r\n-Soul \u002B 5\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1339,
+    "Name": "ElixirOfDefensive[1d]",
+    "ToolTip": "A Mysterious potion contained from a BoxofHolyWater\r\n-Physical Defence \u002B 7\r\n-Magical Defence \u002B 5\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1340,
+    "Name": "ElixirOfGinseng[1d]",
+    "ToolTip": "A Mysterious potion contained from a BoxofHolyWater\r\n-Max HP \u002B 50\r\n-Max MP \u002B 70\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1341,
+    "Name": "EXP20%[1d]",
+    "ToolTip": "Additional Experience acquired for a period of time.\r\n-Additional Experience 20%\r\n-Duration 1 Day\r\n-None Stackable"
+  },
+  {
+    "Index": 1342,
+    "Name": "PremiumPass[1d]",
+    "ToolTip": "-Allows Entry to the Premium Dungeon\r\n-Duration 1 Day"
+  },
+  {
+    "Index": 1343,
+    "Name": "PremiumPass[3d]",
+    "ToolTip": "-Allows Entry to the Premium Dungeon\r\n-Duration 3 Days"
+  },
+  {
+    "Index": 1344,
+    "Name": "PremiumPass[7d]",
+    "ToolTip": "-Allows Entry to the Premium Dungeon\r\n-Duration 7 Days"
+  },
+  {
+    "Index": 1345,
+    "Name": "PremiumPass[15d]",
+    "ToolTip": "-Allows Entry to the Premium Dungeon\r\n-Duration 15 Days"
+  },
+  {
+    "Index": 1346,
+    "Name": "FishingPackage",
+    "ToolTip": "Premium Fishing Package.\r\nPurchased from the GameShop package consists of:\r\n:RedFishingRod (6 Months)\r\n:PremiumReel\r\n:PremiumFloat\r\n:PremiumFinder\r\n:PremiumBait x7200"
+  },
+  {
+    "Index": 1350,
+    "Name": "CostumeGirl",
+    "ToolTip": "Costume Girl"
+  },
+  {
+    "Index": 1351,
+    "Name": "BlackTiger(F)",
+    "ToolTip": "BlackTiger(F)"
+  },
+  {
+    "Index": 1352,
+    "Name": "BlackTiger(M)",
+    "ToolTip": "BlackTiger(M)"
+  },
+  {
+    "Index": 1353,
+    "Name": "Bossy(F)",
+    "ToolTip": "Bossy(F)"
+  },
+  {
+    "Index": 1354,
+    "Name": "Bossy(M)",
+    "ToolTip": "Bossy(M)"
+  },
+  {
+    "Index": 1355,
+    "Name": "GymnasticsQueen",
+    "ToolTip": "GymnasticsQueen"
+  },
+  {
+    "Index": 1356,
+    "Name": "OldFisherman",
+    "ToolTip": "OldManFishing"
+  },
+  {
+    "Index": 1357,
+    "Name": "Pig",
+    "ToolTip": "Pig"
+  },
+  {
+    "Index": 1358,
+    "Name": "SkiKid",
+    "ToolTip": "SkiKid"
+  },
+  {
+    "Index": 1359,
+    "Name": "Sportsman",
+    "ToolTip": "Sportman"
+  },
+  {
+    "Index": 1360,
+    "Name": "Yizhili",
+    "ToolTip": "Yizhili"
+  },
+  {
+    "Index": 1361,
+    "Name": "DCTorch3",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Destruction Power \u002B3\r\n-Duratiuon 30 Minutes"
+  },
+  {
+    "Index": 1362,
+    "Name": "MCTorch3",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Magical Power \u002B1\r\n-Duratiuon 30 Minutes"
+  },
+  {
+    "Index": 1363,
+    "Name": "SCTorch3",
+    "ToolTip": "Premium Torch purchased from the GameShop.\r\n-Soul Power \u002B3\r\n-Duratiuon 30 Minutes"
+  },
+  {
+    "Index": 1368,
+    "Name": "GtInvite",
+    "ToolTip": "Invite players to your GT."
+  },
+  {
+    "Index": 1386,
+    "Name": "Unstable Pearll(\u002B9)",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1388,
+    "Name": "UnstablePearll(\u002B9)1",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1389,
+    "Name": "UnstablePearll(\u002B9)4",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1390,
+    "Name": "UnstablePearll(\u002B9)3",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1391,
+    "Name": "UnstablePearll(\u002B9)5",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1392,
+    "Name": "UnstablePearl(\u002B9)2",
+    "ToolTip": "In the Kunlun region, it seems to have lost its strength"
+  },
+  {
+    "Index": 1477,
+    "Name": "GonryunHePublication(\u795E\u7269)4",
+    "ToolTip": "Shoes that allow you to walk quickly as if you have wings, as if you are walking on air without touching the ground. \\ \\When combining each set effect item with a holy relic \u002B divine relic grade, the holy relic set effect is applied."
+  }
+]

@@ -777,6 +777,8 @@ namespace Server.MirNetwork
         {
             if (!Connected) return;
 
+            MessageQueue.Enqueue(string.Format("DEBUG Disconnect: reason={0} Envir.Time={1} TimeOutTime={2} TimeConnected={3} Settings.TimeOut={4} Stage={5}", reason, Envir.Time, TimeOutTime, TimeConnected, Settings.TimeOut, Stage));
+
             Connected = false;
             Stage = GameStage.Disconnected;
             TimeDisconnected = Envir.Time;
@@ -1064,6 +1066,15 @@ namespace Server.MirNetwork
             temp.Deleted = true;
             temp.DeleteDate = Envir.Now;
             Envir.RemoveRank(temp);
+            // tombstone the record so the original name is freed for reuse
+            // while every entry in CharacterList keeps a unique name
+            for (int n = 0; ; n++)
+            {
+                string tombstone = temp.Name + "-d" + temp.Index + (n > 0 ? "-" + n : "");
+                if (Envir.CharacterExists(tombstone)) continue;
+                temp.Name = tombstone;
+                break;
+            }
             Enqueue(new S.DeleteCharacterSuccess { CharacterIndex = temp.Index });
         }
         private void StartGame(C.StartGame p)

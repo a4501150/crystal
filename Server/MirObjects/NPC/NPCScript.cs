@@ -108,6 +108,12 @@ namespace Server.MirObjects
             LoadGoods();
         }
 
+        // Script file names stored in the database use Windows separators; normalize for the host OS
+        private static string NormalizeScriptPath(string path)
+        {
+            return path.Replace('\\', Path.DirectorySeparatorChar);
+        }
+
         public float PriceRate(PlayerObject player, bool baseRate = false)
         {
             var callingNPC = Envir.NPCs.SingleOrDefault(x => x.ObjectID == player.NPCObjectID);
@@ -139,7 +145,7 @@ namespace Server.MirObjects
 
             if (!Directory.Exists(Settings.NPCPath)) return;
 
-            string fileName = Path.Combine(Settings.NPCPath, FileName + ".txt");
+            string fileName = Path.Combine(Settings.NPCPath, NormalizeScriptPath(FileName) + ".txt");
 
             if (File.Exists(fileName))
             {
@@ -312,7 +318,7 @@ namespace Server.MirObjects
 
                 if (split.Length < 2) continue;
 
-                string path = Path.Combine(Settings.EnvirPath, split[1].Substring(1, split[1].Length - 2));
+                string path = Path.Combine(Settings.EnvirPath, NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2)));
 
                 if (!File.Exists(path))
                     MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.InsertScriptNotFound), path));
@@ -335,7 +341,7 @@ namespace Server.MirObjects
 
                 string[] split = lines[i].Split(' ');
 
-                string path = Path.Combine(Settings.EnvirPath, split[1].Substring(1, split[1].Length - 2));
+                string path = Path.Combine(Settings.EnvirPath, NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2)));
                 string page = ("[" + split[2] + "]").ToUpper();
 
                 bool start = false, finish = false;

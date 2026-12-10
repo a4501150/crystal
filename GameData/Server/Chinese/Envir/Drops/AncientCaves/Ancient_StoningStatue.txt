@@ -1,0 +1,143 @@
+;Gold
+1/1 Gold 30000
+
+;Pots + Other
+1/1 生命药剂(大)
+1/1 魔力药剂(大)
+1/1 生命药剂(大)
+1/1 魔力药剂(大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 太阳药水(中)
+1/1 太阳药水(中)
+1/1 太阳药水(中)
+1/1 祝福油
+1/2 祝福油
+
+1/10 觉醒魂魄0
+
+
+;Weapons
+1/900 月光大刀
+1/900 冷酷之弓
+1/900 圣月枪
+1/900 赤血剑
+1/1100 黑虎斧
+1/1100 致命之弓
+1/1100 火莲杖
+1/1100 鹤羽扇
+1/1300 地狱阎魔刀
+
+;Armour
+1/1650 BloodDragonArmour(M)
+1/1650 BloodDragonArmour(F)
+
+;Helmets
+1/390 ApesCrown
+1/500 闪耀头盔
+1/520 黑暗头盔
+1/460 PuiYuHelmet
+1/1450 BloodDragonHelmet
+
+;Necklace
+1/155 邪恶三角
+1/155 十字净化
+1/155 金刚项链
+1/630 魔鬼面具
+1/630 紫罗兰宝珠
+1/630 昆仑之泪
+1/800 (H)魔鬼面具
+1/800 (H)紫罗兰宝珠
+1/800 (H)昆仑之泪
+1/1550 BloodDragonNecklace
+
+;Bracelets
+1/155 狂泰坦护符
+1/155 附魔护符
+1/155 五行护符
+1/600 WheelOfLunar
+1/800 (H)WheelOfLunar
+1/1550 BloodDragonBrace
+
+;Rings
+1/155 魔红宝石戒指
+1/155 驱魔戒指
+1/155 金龙戒指
+1/620 赤魔戒指
+1/620 云戒指
+1/620 毒戒指
+1/800 (H)赤魔戒指
+1/800 (H)云戒指
+1/800 (H)毒戒指
+1/1450 BloodDragonRing
+
+;Belt
+1/1500 BloodDragonBelt
+
+;Boot
+1/1500 BloodDragonBoots
+
+
+;Shields
+1/225 TrophyShield
+1/440 LunarPlate
+
+;Medals
+1/230 ArmouredMedal
+1/250 HollowMedal
+
+
+;Pads
+
+
+;Stone
+
+
+;Books
+;;Warrior
+1/800 护身气幕
+1/800 狂战
+1/800 反击
+1/800 破空斩
+1/800 暴怒
+1/900 不灭金身
+
+;;Wizard
+1/800 冰刺术
+1/800 陨石术
+1/800 魔力强化
+1/900 风暴逃脱
+1/900 疾行术
+1/1500 LavaKing
+1/1550 FrozenRains
+
+;;Taoist
+1/800 毒雾术
+1/800 复活术
+1/900 灵宠强化
+1/900 疫病术
+1/900 能量护盾
+1/1650 HeadShot
+1/1800 HolyShield
+
+;;Assassion
+1/800 迅足术
+1/800 暗身术
+1/900 流血术
+1/900 月雾术
+1/1650 FuryWaves
+1/1650 ShadowStep
+
+;Archer
+1/800 毒箭术
+1/800 致残箭
+1/900 召唤毒蛇
+1/90 凝固汽油弹
+1/1650 天人合一
+
+;CraftingMaterials
+
+
+;Quests

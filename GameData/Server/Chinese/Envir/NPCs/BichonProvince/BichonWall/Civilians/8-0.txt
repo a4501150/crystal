@@ -1,0 +1,27 @@
+[@MAIN]
+#IF
+CHECK [540] 1
+#ACT
+GOTO @MAIN-1
+#ELSEACT
+GOTO @MAIN-2
+
+[@MAIN-1]
+#SAY
+旅行者，旅行者……有人到处捣乱，把一切都搞砸了。
+ 
+<关闭/@exit>
+
+[@MAIN-2]
+#SAY
+噢……抱歉……你吓了我一跳。你好啊……
+"你能帮我一个忙吗？"
+"我想向大家宣扬<皇帝/@emperor>的善举。"
+ 
+<关闭/@exit>
+
+[@emperor]
+#ACT
+SET [540] 1
+#SAY
+当然可以，<$USERNAME>，不过记得早点再来看我。

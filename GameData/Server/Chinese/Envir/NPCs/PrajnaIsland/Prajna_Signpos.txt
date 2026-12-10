@@ -1,0 +1,33 @@
+[@main]
+#SAY
+
+<使用传送./@main-1> 至村庄商店
+
+[@main-1]
+#SAY
+<武器店/@weap>   <盔甲店/@cloth>
+<药剂店/@pot>   <饰品店/@jewel>
+<村长家/@chief>  
+
+[@jewel]
+#ACT
+MOVE B352
+
+
+[@cloth]
+#ACT
+MOVE B353
+
+[@weap]
+#ACT
+MOVE B351
+
+[@pot]
+#ACT
+MOVE 5 160 316
+
+
+[@chief]
+#ACT
+MOVE B354
+

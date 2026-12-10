@@ -322,6 +322,39 @@ namespace Server.MirDatabase
         {
             UpdateTasks();
 
+            // A save/load cycle can drop the task-progress entries (task
+            // definitions changed between DBs). "No tasks" must NOT read as
+            // "all tasks complete" — that silently auto-completed quests
+            // (diary showed 已完成 while the board still asked 2/10 kills).
+            // Re-seed the progress lists from the quest's own task list so
+            // they complete only when genuinely done.
+            if (KillTaskCount.Count == 0 && ItemTaskCount.Count == 0 && FlagTaskSet.Count == 0
+                && (Info.KillTasks.Count > 0 || Info.ItemTasks.Count > 0 || Info.FlagTasks.Count > 0))
+            {
+                foreach (var kill in Info.KillTasks)
+                    KillTaskCount.Add(new QuestKillTaskProgress
+                    {
+                        MonsterID = kill.Monster.Index,
+                        Info = kill
+                    });
+
+                foreach (var item in Info.ItemTasks)
+                    ItemTaskCount.Add(new QuestItemTaskProgress
+                    {
+                        ItemID = item.Item.Index,
+                        Info = item
+                    });
+
+                foreach (var flag in Info.FlagTasks)
+                    FlagTaskSet.Add(new QuestFlagTaskProgress
+                    {
+                        Number = flag.Number,
+                        Info = flag
+                    });
+
+                UpdateTasks();
+            }
+
             bool canComplete = true;
 
             for (int j = 0; j < KillTaskCount.Count; j++)

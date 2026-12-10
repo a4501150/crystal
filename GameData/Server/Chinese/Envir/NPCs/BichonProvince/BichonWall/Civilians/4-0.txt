@@ -1,0 +1,37 @@
+[@MAIN]
+#IF
+CHECK [539] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @CHECK2
+
+[@CHECK2]
+#IF
+CHECK [540] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @CHECK3
+
+[@CHECK3]
+#IF
+CHECK [541] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @Main-2
+
+[@Main-1]
+#SAY
+<$USERNAME>，请原谅我，我不该因为愤怒就妄加评判他。
+我很感激他……是他保护了我们的安全。
+ 
+<关闭/@exit>
+
+[@MAIN-2]
+#SAY
+<$USERNAME>，我都快饿死了……那个皇帝做了什么？什么也没做！
+他恐怕正待在自己的宫殿里，等着享用盛宴呢！
+ 
+<关闭/@exit>

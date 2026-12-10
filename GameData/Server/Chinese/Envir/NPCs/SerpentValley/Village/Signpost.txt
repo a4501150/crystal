@@ -1,0 +1,20 @@
+[@Main]
+<使用/@main-1> 传送到村庄商店
+
+[@main-1]
+#SAY
+我会带你去想要的商店。
+要我传送你到哪里？
+
+<武器店/@Weapon>   <药剂店/@reagent>
+
+一会再 <使用/@Exit>
+
+[@reagent]
+#ACT
+MOVE 0117
+
+[@Weapon]
+#ACT
+MOVE 0120
+

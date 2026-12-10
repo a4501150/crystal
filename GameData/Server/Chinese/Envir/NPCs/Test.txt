@@ -1,0 +1,184 @@
+[@main]
+#SAY
+你好 {<$USERNAME>/KHAKI}，要加速吗？
+
+<是的/@Yes> <不是/@Exit>
+
+[@YES]
+#IF
+CHECKCLASS Warrior
+#ACT
+GOTO @Warrior
+#IF
+CHECKCLASS Wizard
+#ACT
+GOTO @Wizard
+#IF
+CHECKCLASS Taoist
+#ACT
+GOTO @Taoist
+#IF
+CHECKCLASS Assassin
+#ACT
+GOTO @Assassin
+
+[@Warrior]
+#ACT
+GIVEITEM 黑虎护甲(男) 1
+GIVEITEM 黑虎护甲(女) 1
+GIVEITEM 国王头盔 1
+GIVEITEM 黑虎斧 1
+GIVEITEM 龙蒿项链 1	
+GIVEITEM 双泰坦护符 2
+GIVEITEM 誓约戒指 2
+GIVEITEM 黑暗腰带 1
+GIVEITEM 黑暗靴子 1
+GIVEITEM HolyDCStone 1
+#SAY
+<技能/@SpellsWarrior>
+
+[@SpellsWarrior]
+#ACT
+GIVESKILL Fencing 3
+GIVESKILL Slaying 3
+GIVESKILL Thrusting 3
+GIVESKILL HalfMoon 3
+GIVESKILL ShoulderDash 3
+GIVESKILL TwinDrakeBlade 3
+GIVESKILL Entrapment 3
+GIVESKILL LionRoar 3
+GIVESKILL CrossHalfMoon 3
+GIVESKILL BladeAvalanche 3
+GIVESKILL ProtectionField 3
+GIVESKILL Rage 3
+GIVESKILL Fury 3
+GIVESKILL CounterAttack 3
+GIVESKILL Fury 3
+GIVESKILL SlashingBurst 3
+GIVESKILL ImmortalSkin 3
+#SAY
+<等级/@Level>
+
+[@Wizard]
+#ACT
+GIVEITEM 莲花护甲(男) 1
+GIVEITEM 莲花护甲(女) 1
+GIVEITEM 巫术头盔 1
+GIVEITEM 龙蒿项链 1
+GIVEITEM 邪灵护符 2
+GIVEITEM 深红红宝石戒指 2
+GIVEITEM 黑暗腰带 1
+GIVEITEM 黑暗靴子 1
+GIVEITEM HolyMCStone 1
+GIVEITEM 火莲杖 1
+#SAY
+<技能/@SpellsWizard>
+
+[@SpellsWizard]
+#ACT
+GIVESKILL Fireball 3
+GIVESKILL Repulsion 3
+GIVESKILL ElectricShock 3
+GIVESKILL GreatFireball 3
+GIVESKILL HellFire 3
+GIVESKILL Thunderbolt 3
+GIVESKILL Teleport 3
+GIVESKILL Firewall 3
+GIVESKILL Lightning 3
+GIVESKILL Frostcrunch 3
+GIVESKILL Thunderstorm 3
+GIVESKILL Magicshield 3
+GIVESKILL Turnundead 3
+GIVESKILL Vampirism 3
+GIVESKILL Icestorm 3
+GIVESKILL Flamedisruptor 3
+GIVESKILL Mirroring 3
+GIVESKILL Flamefield 3
+GIVESKILL Blizzard 3
+GIVESKILL MagicBooster 3
+GIVESKILL MeteorStrike 3
+GIVESKILL IceThrust 3
+GIVESKILL FireBounce 3
+#SAY
+<等级/@Level>
+
+[@Taoist]
+#ACT
+GIVEITEM 仙鹤护甲(男) 1
+GIVEITEM 仙鹤护甲(女) 1
+GIVEITEM 净化面具 1
+GIVEITEM 龙蒿项链 1
+GIVEITEM 圣天使护符 2
+GIVEITEM 五行戒指 2
+GIVEITEM 黑暗腰带 1
+GIVEITEM 黑暗靴子 1 
+GIVEITEM HolySCStone 1
+#SAY
+<技能/@SpellsTaoist>
+
+[@SpellsTaoist]
+#ACT
+GIVESKILL Healing 3
+GIVESKILL SpiritSword 3
+GIVESKILL Poisoning 3
+GIVESKILL SoulFireball 3
+GIVESKILL SummonSkeleton 3
+GIVESKILL Hiding 3
+GIVESKILL MassHiding 3
+GIVESKILL SoulShield 3
+GIVESKILL Revelation 3
+GIVESKILL BlessedArmour 3
+GIVESKILL EnergyRepulsor 3
+GIVESKILL TrapHexagon 3
+GIVESKILL Purification 3
+GIVESKILL MassHealing 3
+GIVESKILL Hallucination 3
+GIVESKILL UltimateEnhancer 3
+GIVESKILL SummonShinsu 3
+GIVESKILL Reincarnation 3
+GIVESKILL SummonHolyDeva 3
+GIVESKILL Curse 3
+GIVESKILL Plague 3
+GIVESKILL PoisonCloud 3
+GIVESKILL EnergyShield 3
+GIVESKILL PetEnhancer 3
+GIVESKILL HealingCircle 3
+#SAY
+<等级/@Level>
+
+[@Assassin]
+#ACT
+GIVEITEM 隐身护甲(男) 1
+GIVEITEM 隐身护甲(女) 1
+GIVEITEM 恶魔之影 1
+GIVEITEM 龙蒿项链 1
+GIVEITEM 双泰坦护符 2
+GIVEITEM 誓约戒指 2
+GIVEITEM 黑暗腰带 1
+GIVEITEM 黑暗靴子 1
+GIVEITEM HolyDCStone 1
+#SAY
+<技能/@SpellsAssassin>
+
+[@SpellsAssassin]
+#ACT
+GIVESKILL Fatalsword 3
+GIVESKILL Doubleslash 3
+GIVESKILL Haste 3
+GIVESKILL Lightbody 3
+GIVESKILL Heavenlysword 3
+GIVESKILL Fireburst 3
+GIVESKILL Trap 3
+GIVESKILL Poisonsword 3
+GIVESKILL Moonlight 3
+GIVESKILL Mpeater 3
+GIVESKILL Swiftfeet 3
+GIVESKILL DarkBody 3
+GIVESKILL Hemorrhage 3
+GIVESKILL MoonMist 3
+#SAY
+<等级/@Level>
+
+[@Level]
+#ACT
+CHANGELEVEL 55

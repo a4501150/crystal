@@ -1,0 +1,64 @@
+[@main]
+#SAY
+           	             {在线玩家/Red} <$USERCOUNT> - {你有/Red} <$PKPOINT> {PK值/Red}
+			                        {下次沙巴克攻城 - <$CONQUESTSCHEDULE(1)> /LightBlue}
+
+传送至：<比奇城/@move0>
+传送至：<沃玛森林/@move1>
+传送至：<封魔谷/@move2>
+传送至：<蛇谷/@move3>
+传送至：<道士村/@move4>
+传送至：<盟重省/@move5>
+传送至:<般若岛/@move9>
+传送至：<比奇古城/@move10>
+传送至：<荒原/@move6>
+传送至：<石礁山谷/@move7>
+
+
+[@move0]
+#ACT
+MOVE 0 328 264
+
+[@move1]
+#ACT
+MOVE 1 317 79
+
+[@move2]
+#ACT
+MOVE 4 264 257
+
+[@move3]
+#ACT
+MOVE 2 500 485
+
+[@move4]
+#ACT
+MOVE 11 164 337
+
+[@move5]
+#ACT
+MOVE 3 329 332
+
+[@move6]
+#ACT
+MOVE Hell00 41 224
+
+[@move7]
+#ACT
+MOVE UMM 125 178
+
+[@move8]
+#ACT
+MOVE 7 397 302
+
+[@move81]
+#ACT
+MOVE peunmok_village 47 47
+
+[@move9]
+#ACT
+MOVE 5 138 331
+
+[@move10]
+#ACT
+MOVE 6 123 155

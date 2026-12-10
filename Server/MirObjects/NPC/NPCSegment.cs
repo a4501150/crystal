@@ -1231,7 +1231,7 @@ namespace Server.MirObjects
             for (var i = 0; i < speech.Count; i++)
             {
                 var parts = speech[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                
+
                 if (parts.Length == 0) continue;
 
                 foreach (var part in parts)

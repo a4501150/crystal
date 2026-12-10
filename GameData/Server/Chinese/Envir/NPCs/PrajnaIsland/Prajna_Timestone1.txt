@@ -1,0 +1,31 @@
+[@main]
+崇拜我吧，小家伙，这样你才能
+打破时空的界限，前往过去。
+<前往过去！/@tele>
+<我就留在这里/@exit>
+
+[@tele]
+#IF
+LEVEL > 39
+#ACT
+goto @level40
+#ELSEACT
+goto @lowlevel
+
+[@lowlevel]
+#IF
+LEVEL > 32
+LEVEL < 40
+CHECKITEM 时光石碎片 1
+#ACT
+TAKEITEM 时光石碎片 1
+MOVE 6 63 247
+#ELSESAY
+很抱歉，你没有 {时光石碎片/LightSteelBlue}，或者你的等级太低了。
+<关闭/@exit>          
+
+[@level40]
+#ACT
+MOVE 6 63 247
+break
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      

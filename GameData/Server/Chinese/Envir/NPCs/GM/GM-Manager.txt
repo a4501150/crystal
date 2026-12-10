@@ -1,0 +1,493 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+为您这样的游戏管理员办事，是我的荣幸。
+今天您要我执行什么功能 <$DATE>
+
+<申请行会/@CreateGuildCheck> , <查看市场/@MARKET> , <英雄管理/@Hero>
+<杀死我的宠物/@KillPets> , <打开我的仓库/@STORAGE> , <重置任务标记/@ResetQuestFlags>
+<转生面板/@RebirthPanel> , <活动管理页面/@EventManagement> , <行会领地/@GT>
+ 
+<离开/@Exit>
+#ELSEACT
+MOVE 0 300 300
+
+[@CreateGuildCheck]
+#IF
+CHECKGOLD < 1000000
+#ACT
+GIVEGOLD 1000000
+GOTO @CheckLevel
+#ELSEACT
+GOTO @CheckLevel
+
+[@CheckLevel]
+#IF
+LEVEL < 22
+#ACT
+CHANGELEVEL 22
+GOTO @GiveHorn
+#ELSEACT
+GOTO @GiveHorn
+
+[@GiveHorn]
+#IF
+CHECKITEM 沃玛角 1
+#ACT
+GOTO @CREATEGUILD
+#ELSEACT
+GIVEITEM 沃玛角 1
+GOTO @CREATEGUILD
+
+[@KillPets]
+#ACT
+CLEARPETS
+LOCALMESSAGE "按你的要求，你的宠物已死亡。" Hint
+
+
+[@CREATEGUILD]
+
+[@STORAGE]
+#SAY
+相信我，你的东西我照看着。
+ 
+ 
+ 
+ 
+ 
+菜单：<主菜单/@Main> - <离开/@Exit>
+
+
+[@ResetQuestFlags]
+#ACT
+SET [500] 0
+SET [501] 0
+SET [502] 0
+SET [503] 0
+SET [504] 0
+SET [505] 0
+SET [506] 0
+SET [507] 0
+SET [508] 0
+SET [509] 0
+SET [510] 0
+LOCALMESSAGE "所有任务标记已重置。" Hint
+
+[@EventManagement]
+#SAY
+这可用于启动全服活动等事项，
+随着服务端日后开发增添更多功能。
+
+<<沙巴克城墙/@Sabuk>>
+ 
+ 
+ 
+ 
+ 
+<返回/@Main>
+
+[@Sabuk]
+#SAY
+沙巴克城墙管理面板
+
+<开战/停战/@StartWar>             <统计/@SWStatistics>
+<传送到内城/@InnerWall>
+<守卫检查/@Guards>
+<闸门/城墙检查/@Gates>
+<全部修理/@SWReset>
+
+沙巴克城墙当前归属：<$CONQUESTOWNER(1)>
+
+<返回/@EventManagement>     <离开/@Exit>
+
+[@StartWar]
+#ACT
+STARTCONQUEST 1
+
+[@InnerWall]
+#ACT
+MOVE 0150 12 15
+
+[@Guards]
+#SAY
+
+<全部复活/@RepairAll>
+
+<$CONQUESTGUARD(1,1)>   <修理/@Guard1>
+<$CONQUESTGUARD(1,2)>   <修理/@Guard2>
+<$CONQUESTGUARD(1,3)>   <修理/@Guard3>
+<$CONQUESTGUARD(1,4)>   <修理/@Guard4>
+<$CONQUESTGUARD(1,5)>   <修理/@Guard5>
+<$CONQUESTGUARD(1,6)>   <修理/@Guard6>
+<$CONQUESTGUARD(1,7)>   <修理/@Guard7>
+<$CONQUESTGUARD(1,8)>   <修理/@Guard8>
+<$CONQUESTGUARD(1,9)>   <修理/@Guard9>
+<$CONQUESTGUARD(1,10)>   <修理/@Guard10>
+<$CONQUESTGUARD(1,11)>   <修理/@Guard11>
+<$CONQUESTGUARD(1,12)>   <修理/@Guard12>
+
+<返回/@Sabuk>     <离开/@Exit>
+
+[@Gates]
+#SAY
+
+<修理所有城墙/@RepairAllWalls>
+
+城墙与闸门
+<$CONQUESTWALL(1,1)>   <修理/@Wall1>
+<$CONQUESTWALL(1,2)>   <修理/@Wall2>
+<$CONQUESTWALL(1,3)>   <修理/@Wall3>
+<$CONQUESTGATE(1,1)>   <修理/@Gate1>
+
+<打开闸门/@OpenGate> <关闭闸门/@CloseGate>
+
+<返回/@Sabuk>     <离开/@Exit>
+
+[@OpenGate]
+#ACT
+OPENGATE 1 1
+LocalMessage "城门已打开。" Hint
+
+[@CloseGate]
+#ACT
+CLOSEGATE 1 1
+LocalMessage "城门已关闭。" Hint
+
+[@RepairAllWalls]
+#ACT
+CONQUESTWALL 1 1
+CONQUESTWALL 1 2
+CONQUESTWALL 1 3
+LocalMessage "所有城墙已修复。" Hint
+
+[@Wall1]
+#ACT
+CONQUESTWALL 1 1
+LocalMessage "你修复了左侧城墙！" Hint
+
+[@Wall2]
+#ACT
+CONQUESTWALL 1 2
+LocalMessage "中央城墙已修复。" Hint
+
+[@Wall3]
+#ACT
+CONQUESTWALL 1 3
+LocalMessage "右侧城墙已修复。" Hint
+
+[@Gate1]
+#ACT
+CONQUESTGATE 1 1
+LocalMessage "城门已修复。" Hint
+
+[@RepairAll]
+#ACT
+CONQUESTGUARD 1 1
+CONQUESTGUARD 1 2
+CONQUESTGUARD 1 3
+CONQUESTGUARD 1 4
+CONQUESTGUARD 1 5
+CONQUESTGUARD 1 6
+CONQUESTGUARD 1 7
+CONQUESTGUARD 1 8
+CONQUESTGUARD 1 9
+CONQUESTGUARD 1 10
+CONQUESTGUARD 1 11
+CONQUESTGUARD 1 12
+LocalMessage "所有守卫已复活。" Hint
+
+[@Guard1]
+#ACT
+CONQUESTGUARD 1 1
+LocalMessage "守卫1已复活。" Hint
+
+[@Guard2]
+#ACT
+CONQUESTGUARD 1 2
+LocalMessage "守卫2已复活。" Hint
+
+[@Guard3]
+#ACT
+CONQUESTGUARD 1 3
+LocalMessage "守卫3已复活。" Hint
+
+[@Guard4]
+#ACT
+CONQUESTGUARD 1 4
+LocalMessage "守卫4已复活。" Hint
+
+[@Guard5]
+#ACT
+CONQUESTGUARD 1 5
+LocalMessage "守卫5已复活。" Hint
+
+[@Guard6]
+#ACT
+CONQUESTGUARD 1 6
+LocalMessage "守卫6已复活。" Hint
+
+[@Guard7]
+#ACT
+CONQUESTGUARD 1 7
+LocalMessage "守卫7已复活。" Hint
+
+[@Guard8]
+#ACT
+CONQUESTGUARD 1 8
+LocalMessage "守卫8已复活。" Hint
+
+[@Guard9]
+#ACT
+CONQUESTGUARD 1 9
+LocalMessage "守卫9已复活。" Hint
+
+[@Guard10]
+#ACT
+CONQUESTGUARD 1 10
+LocalMessage "守卫10已复活。" Hint
+
+[@Guard11]
+#ACT
+CONQUESTGUARD 1 11
+LocalMessage "守卫11已复活。" Hint
+
+[@Guard12]
+#ACT
+CONQUESTGUARD 1 12
+LocalMessage "守卫12已复活。" Hint
+
+[@SWReset]
+#ACT
+CONQUESTREPAIRALL 1
+LocalMessage "沙巴克城墙/城门/守卫 已修复/复活" Hint
+
+[@SWStatistics]
+#SAY
+以下是沙巴克的一些统计。
+‎ 
+
+攻城存入金币：<$CONQUESTGOLD(1)>
+攻城利息率：<$CONQUESTRATE(1)>
+下次攻城日期：<$CONQUESTSCHEDULE(1)>
+‎ 
+<返回/@Sabuk>     <离开/@Exit>
+
+[@Hero]
+#SAY
+英雄管理页面 
+
+<返回/@Main>
+
+<<创建英雄/@CreateHero/Green>>
+<<复活英雄/@ReviveHero/Red>>
+<<封印英雄/@SealHero/Yellow>>
+<<删除英雄/@DeleteHero/Blue>>
+
+[@ReviveHero]
+#ACT
+ReviveHero
+
+[@SealHero]
+#ACT
+SealHero
+
+[@DeleteHero]
+#IF
+CHECKITEM 封印英雄
+#ACT
+GOTO @Found
+#ELSESAY
+你目前没有封印英雄。
+
+[@Found]
+#ACT
+TAKEITEM 封印英雄 1
+#SAY
+英雄已归于神明。
+
+[@RebirthPanel]
+#SAY
+在这里可以设置你的转生。
+
+申请转生          删除转生             查看转生
+
+<转生1/@RB1>                 <转生1/@RB1DEL>                       <转生1/@RB1CHK>
+<转生2/@RB2>                 <转生2/@RB2DEL>                       <转生2/@RB2CHK>
+<转生3/@RB3>                 <转生3/@RB3DEL>                       <转生3/@RB3CHK>
+<全部/@RB123>                             <全部/@DEL123>
+‎ 
+<查看主转生标记/@RBMAIN>      <删除主转生标记/@RBMAINDEL>      <申请主转生标记/@RBMAINADD>
+
+<返回/@Main>
+[@RB1]
+#ACT
+SET [993] 1
+#SAY
+已授予转生1。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB2]
+#ACT
+SET [994] 1
+#SAY
+已授予转生2。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB3]
+#ACT
+SET [995] 1
+#SAY
+已授予转生3。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RBMAINADD]
+#ACT
+SET [1000] 1
+#SAY
+已授予主转生标记。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB123]
+#ACT
+SET [993] 1
+SET [994] 1
+SET [995] 1
+SET [1000] 1
+#SAY
+已应用全部转生标记。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB1DEL]
+#ACT
+SET [993] 0
+#SAY
+已清除转生1。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB2DEL]
+#ACT
+SET [994] 0
+#SAY
+已清除转生2。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB3DEL]
+#ACT
+SET [995] 0
+#SAY
+已清除转生3。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@DEL123]
+#ACT
+SET [993] 0
+SET [994] 0
+SET [995] 0
+SET [1000] 0
+#SAY
+已清除全部转生标记。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RBMAINDEL]
+#ACT
+SET [1000] 0
+#SAY
+已清除主转生。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RBMAIN]
+#IF
+CHECK [1000] 1
+#SAY
+你当前拥有主转生效果。
+<返回/@RebirthPanel>    <离开/@Exit>
+#ELSESAY
+你没有主转生效果。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB1CHK]
+#IF
+CHECK [993] 1
+#SAY
+你当前拥有转生1。
+<返回/@RebirthPanel>    <离开/@Exit>
+#ELSESAY
+你没有转生1。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB2CHK]
+#IF
+CHECK [994] 1
+#SAY
+你当前拥有转生2。
+<返回/@RebirthPanel>    <离开/@Exit>
+#ELSESAY
+你没有转生2。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@RB3CHK]
+#IF
+CHECK [995] 1
+#SAY
+你当前拥有转生3。
+<返回/@RebirthPanel>    <离开/@Exit>
+#ELSESAY
+你没有转生3。
+<返回/@RebirthPanel>    <离开/@Exit>
+
+[@GT]
+#SAY
+欢迎使用行会领地面板。
+
+请选择要传送到的行会领地。
+
+<行会领地 1/@GT1>
+<行会领地 2/@GT2>
+<行会领地 3/@GT3>
+<行会领地 4/@GT4>
+<行会领地 5/@GT5>
+<行会领地 6/@GT6>
+<行会领地 7/@GT7>
+<行会领地 8/@GT8>
+<行会领地 9/@GT9>
+<行会领地 10/@GT10>
+
+<返回/@Main>  <离开/@Exit>
+[@GT1]
+#ACT
+MOVE GA0 54 55
+[@GT2]
+#ACT
+MOVE GA1 54 55
+[@GT3]
+#ACT
+MOVE GA2 54 55
+[@GT4]
+#ACT
+MOVE GA3 54 55
+[@GT5]
+#ACT
+MOVE GA4 54 55
+[@GT6]
+#ACT
+MOVE GA5 54 55
+[@GT7]
+#ACT
+MOVE GA6 54 55
+[@GT8]
+#ACT
+MOVE GA7 54 55
+[@GT9]
+#ACT
+MOVE GA8 54 55
+[@GT10]
+#ACT
+MOVE GA9 54 55
+
+[@CreateHero]
+#SAY
+
+[@Market]
+#SAY
+

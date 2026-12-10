@@ -1,0 +1,107 @@
+;;Test Server Scroll
+[@_UseItem(1)]
+#INCLUDE [SystemScripts\00Default\TestServerScroll.txt] @Main
+
+;;PK Point Reduction
+[@_UseItem(2)]
+#ACT
+REDUCEPKPOINT 100
+
+;;Sex Change
+[@_UseItem(5)]
+#IF
+CHECKGENDER Male
+#ACT
+CHANGEGENDER
+LocalMessage "Gender Changed to Female. Please relog to take effect." Hint
+#ELSEACT
+CHANGEGENDER
+LocalMessage "Gender Changed to Male. Please relog to take effect." Hint
+
+;;ExtraDrop 24Hour
+[@_UseItem(6)]
+#ACT
+GIVEBUFF Drop 86400 20
+LocalMessage "Drop Increased by 20% for 1 Day." Hint
+
+;;BlueOctagonalBox
+[@_UseItem(7)]
+#ACT
+GIVEITEM 经验提升30%3小时 1
+GIVEITEM 生命酒 1
+GIVEITEM 毁灭酒 1
+GIVEITEM 物攻火把(耐久型) 1
+GIVEITEM 疾风药水 1
+GIVEITEM 复活卷轴 1
+
+;;RedOctagonalBox
+[@_UseItem(8)]
+#ACT
+GIVEITEM 经验提升30%3小时 1
+GIVEITEM 生命酒 1
+GIVEITEM 魔力酒 1
+GIVEITEM 魔攻火把(耐久型) 1
+GIVEITEM 复活卷轴 1
+
+;;GreenOctagonalBox
+[@_UseItem(9)]
+#ACT
+GIVEITEM 经验提升30%3小时 1
+GIVEITEM 生命酒 1
+GIVEITEM 灵魂酒 1
+GIVEITEM 道攻火把(耐久型) 1
+GIVEITEM 复活卷轴 1
+
+[@_UseItem(10)]
+#ACT
+GIVEITEM 护身符 3000
+
+;;PK Point Medicine
+[@_UseItem(11)]
+#ACT
+REDUCEPKPOINT 10
+
+;;BoxOfHolyWater 1 Day
+[@_UseItem(12)]
+#ACT
+GIVEITEM 力量灵药[1d] 1
+GIVEITEM 防御灵药[1d] 1
+GIVEITEM 人参灵药[1d] 1
+GIVEITEM 经验提升20%24小时 1
+
+;;FishingPackage
+[@_UseItem(13)]
+#ACT
+GIVEITEM 红色鱼竿[6M] 1
+GIVEITEM 高级鱼轮 1
+GIVEITEM 高级鱼漂 1
+GIVEITEM 高级探鱼器 1
+GIVEITEM 高级鱼饵 7200
+
+;;GoldBar/GoldBarBundle/GoldChest
+[@_UseItem(500)]
+#IF
+CHECKGOLD <= 4293967295
+#ACT
+GIVEGOLD 1000000
+LocalMessage "Gained 1 Million Gold" Hint
+#ELSEACT
+GIVEITEM 金条 1
+
+[@_UseItem(501)]
+#IF
+CHECKGOLD <= 4289967295
+#ACT
+GIVEGOLD 5000000
+LocalMessage "Gained 5 Million Gold" Hint
+#ELSEACT
+GIVEITEM 一捆金条 1
+
+[@_UseItem(502)]
+#IF
+CHECKGOLD <= 4284967295
+#ACT
+GIVEGOLD 10000000
+LocalMessage "Gained 10 Million Gold" Hint
+#ELSEACT
+GIVEITEM 一箱金条 1

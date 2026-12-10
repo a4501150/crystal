@@ -1,0 +1,110 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+这里是比奇城的宫殿。
+我是管理员。有什么能帮你的？
+<申请创建行会/@CREATEGUILD>
+<申请行会战/@REQUESTWAR>
+需要 {金币/Gold}：<$GUILDWARFEE>，持续 <$GUILDWARTIME> 分钟。
+<申请攻打沙巴克/@requestcastlewar>
+<询问如何创建行会/@buildguildexp> || <询问行会战/@guildwarexp>
+
+ 
+
+[@buildguildexp]
+#SAY
+要获得创建行会的资格
+你需要带几样东西给我：-
+一百万 {金币/Gold}，以及沃玛教主的角，它住在
+沃玛森林深处的沃玛寺庙里。
+请记住，行会名称中不允许
+使用任何特殊字符。
+使用 alt 码或在名称中加空格创建的行会
+将被删除，且不予退还费用。
+<返回/@main>
+
+[@guildwarexp]
+#SAY
+<行会战/@guildwar2> 是指通过合法申请发动的战争。  
+实际上，由于行会数量众多，彼此争斗不断 
+经政府批准，即为 <合法/@warrule> 行会战。 
+<申请/@propose> 后，战争将持续3小时。 
+你必须支付 <$GUILDWARFEE> {金币/Gold} 作为申请费。 
+ 
+<返回/@main>
+
+[@guildwar2]
+#SAY
+申请行会战时，盟友的名字会显示为蓝色，
+另一边，敌人的名字会显示为橙色。
+如果在行会战期间在线，聊天窗口会显示：
+“与 {nnn} 行会交战”的提示，并且
+如果杀死敌对行会的成员，你不会
+被视为 PK。
+<返回/@guildwarexp>
+
+[@warrule]
+#SAY
+行会战不能在村庄内进行。
+只能在距村庄一定范围之外 
+或争夺区域内进行（比如某些建筑内部）。
+不过，如果你是 PK，名字会显示为红色，
+即使在行会战期间也一样。
+ 
+<返回/@guildwarexp>
+
+[@propose]
+#SAY
+行会战只能由行会
+掌门申请。
+<返回/@guildwarexp>
+
+[@donate]
+#SAY
+我们目前还不收取捐款。
+ 
+ <返回/@main>
+
+[@requestcastlewar]
+#SAY
+要申请攻打沙巴克，你需要持有祖玛遗物。 
+你有吗？ 
+一旦申请攻占沙巴克，战斗将在 
+2 天后开始。
+ 
+ <申请攻占沙巴克/@requestcastlewarnow>
+ 
+ <返回/@main>
+
+[~@request_ok]
+#SAY
+攻城战申请已受理。 
+尽快赶往沙巴克城墙 
+向那里的老人询问战争的时间。
+ 
+<离开/@exit>
+; 攻城战时间为
+; <$CASTLEWARDATE> 晚上 8 点。
+
+[@CreateGuild]
+#SAY
+
+[@RequestWar]
+#SAY
+
+[@requestcastlewarnow]
+#SAY
+沙巴克攻城申请暂未开放，
+开放时间请留意官方公告。
+
+<返回/@requestcastlewar>

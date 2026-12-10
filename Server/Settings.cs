@@ -15,24 +15,55 @@ namespace Server
 
         public const int Day = 24 * Hour, Hour = 60 * Minute, Minute = 60 * Second, Second = 1000;
 
-        public static readonly string EnvirPath = Path.Combine(".", "Envir"),
-            ConfigPath = Path.Combine(".", "Configs"),
-            MapPath = Path.Combine(".", "Maps"),
-            ExportPath = Path.Combine(".", "Exports"),
-            GuildPath = Path.Combine(".", "Guilds"),
-            ConquestsPath = Path.Combine(".", "Conquests"),
-            NPCPath = Path.Combine(EnvirPath, "NPCs"),
-            GoodsPath = Path.Combine(EnvirPath, "Goods"),
-            RecipePath = Path.Combine(EnvirPath, "Recipe"),
-            QuestPath = Path.Combine(EnvirPath, "Quests"),
-            DropPath = Path.Combine(EnvirPath, "Drops"),
-            RoutePath = Path.Combine(EnvirPath, "Routes"),
-            NameListPath = Path.Combine(EnvirPath, "NameLists"),
-            ValuePath = Path.Combine(EnvirPath, "Values"),
-            NoticePath = Path.Combine(EnvirPath, "Notice.txt"),
-            MinimapsPath = Path.Combine(EnvirPath, "Previews", "Minimaps"),
-            NPCPreviewPath = Path.Combine(EnvirPath, "Previews", "NPC"),
-            Previews = Path.Combine(EnvirPath, "Previews");
+        // data language switch (Setup.ini [General] Language): each language
+        // gets its own template tree under GameData/Server/<Language>/
+        // (Envir + Server.MirDB); Maps and Configs are shared.
+        public static readonly string GameDataPath = FindGameData();
+
+        private static string FindGameData()
+        {
+            for (var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            {
+                string candidate = System.IO.Path.Combine(dir.FullName, "GameData");
+                if (System.IO.Directory.Exists(candidate)) return candidate;
+            }
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "GameData"));
+        }
+
+        private static string _envirPath = Path.Combine(GameDataPath, "Server", "English", "Envir");
+
+        public static string EnvirPath => _envirPath;
+        public static string ConfigPath = Path.Combine(GameDataPath, "Server", "Configs");
+        public static string MapPath = Path.Combine(GameDataPath, "Maps");
+        public static string ExportPath = Path.Combine(".", "Exports");
+        public static string GuildPath = Path.Combine(".", "Guilds");
+        public static string ConquestsPath = Path.Combine(".", "Conquests");
+        public static string NPCPath => Path.Combine(_envirPath, "NPCs");
+        public static string GoodsPath => Path.Combine(_envirPath, "Goods");
+        public static string RecipePath => Path.Combine(_envirPath, "Recipe");
+        public static string QuestPath => Path.Combine(_envirPath, "Quests");
+        public static string DropPath => Path.Combine(_envirPath, "Drops");
+        public static string RoutePath => Path.Combine(_envirPath, "Routes");
+        public static string NameListPath => Path.Combine(_envirPath, "NameLists");
+        public static string ValuePath => Path.Combine(_envirPath, "Values");
+        public static string NoticePath => Path.Combine(_envirPath, "Notice.txt");
+        public static string MinimapsPath => Path.Combine(_envirPath, "Previews", "Minimaps");
+        public static string NPCPreviewPath => Path.Combine(_envirPath, "Previews", "NPC");
+        public static string Previews => Path.Combine(_envirPath, "Previews");
+
+        public static void ApplyDataLanguage()
+        {
+            if (string.Equals(Language, "Chinese", StringComparison.OrdinalIgnoreCase))
+            {
+                _envirPath = Path.Combine(GameDataPath, "Server", "Chinese", "Envir");
+                Server.MirEnvir.Envir.DatabasePath = Path.Combine(GameDataPath, "Server", "Chinese", "Server.MirDB");
+            }
+            else
+            {
+                _envirPath = Path.Combine(GameDataPath, "Server", "English", "Envir");
+                Server.MirEnvir.Envir.DatabasePath = Path.Combine(GameDataPath, "Server", "English", "Server.MirDB");
+            }
+        }
 
         private static readonly InIReader Reader = new InIReader(Path.Combine(ConfigPath, "Setup.ini"));
 
@@ -387,6 +418,7 @@ namespace Server
             EnforceDBChecks = Reader.ReadBoolean("General", "EnforceDBChecks", EnforceDBChecks);
             MonsterProcessWhenAlone = Reader.ReadBoolean("General", "MonsterProcessWhenAlone", MonsterProcessWhenAlone);
             Language=Reader.ReadString("General", "Language", Language);
+            ApplyDataLanguage();
 
             //Paths
             IPAddress = Reader.ReadString("Network", "IPAddress", IPAddress);
@@ -618,11 +650,8 @@ namespace Server
             LoadWorldMap();
             LoadHeroSettings();
 
-            string languageDirectory = @".\Localization\";
-            if (!Directory.Exists(languageDirectory))
-            {
-                Directory.CreateDirectory(languageDirectory);
-            }
+            // server text lives in GameData/Text/Server (shared data root)
+            string languageDirectory = Path.Combine(GameDataPath, "Text", "Server");
             string settingLanguageFile = Path.Combine(languageDirectory, Language + ".json");
             GameLanguage.LoadServerLanguage(settingLanguageFile);
 

@@ -133,7 +133,8 @@ namespace Server.MirDatabase
 
             if (!Directory.Exists(Settings.QuestPath)) return;
 
-            string fileName = Path.Combine(Settings.QuestPath, FileName + ".txt");
+            string fileName = Path.Combine(Settings.QuestPath,
+                FileName.Replace('\\', Path.DirectorySeparatorChar) + ".txt");
 
             if (File.Exists(fileName))
             {

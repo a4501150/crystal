@@ -1,0 +1,147 @@
+;Gold
+1/1 Gold 45000
+1/10 金条
+
+;Pots + Other
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 生命药剂(特大)
+1/1 魔力药剂(特大)
+1/1 太阳药水
+1/1 太阳药水
+1/1 太阳药水
+1/2 太阳药水
+1/2 太阳药水
+1/2 太阳药水
+1/1 太阳药水 
+1/1 太阳药水  
+1/2 太阳药水  
+1/2 太阳药水  
+
+1/1  祝福油
+1/10 GoldenBenedictionOil
+
+
+1/15 觉醒魂魄0
+1/15 觉醒魂魄0
+
+;Weapons
+1/1150 蛮荒剑
+1/1150 阿普斯之弓
+1/1150 原始剑
+1/1150 骨雕扇
+1/1150 狂龙刀
+1/1150 HorneySlayer
+1/1150 HorneyScepter
+1/1150 HorneyFeathers
+1/1150 HorneyKives
+1/1000 LordSlayerBlade
+1/1000 LordSlayerStaff
+1/1000 LordSlayerFan
+1/1000 LordSlayerBlades
+
+;Armour
+1/950 HorneySuit(M)
+1/950 HorneySuit(F)
+1/1500 天堂护甲(男)
+1/1500 天堂护甲(女)
+1/1500 HeavenRedArmour(M)
+1/1500 HeavenRedArmour(F)
+1/1500 HeavenGrnArmour(M)
+1/1500 HeavenGrnArmour(F)
+1/1500 HeavenGoldArmour(M)
+1/1500 HeavenGoldArmour(F)
+1/1000 LordSlayerArmour(M)
+1/1000 LordSlayerArmour(F)
+
+;Helmets
+1/1000 LordSlayerHelmet
+
+;Necklace
+1/1000 LordSlayerNecklace
+
+;Bracelets
+1/1000 LordSlayerBracelet
+
+;Rings
+1/1000 LordSlayerRing
+
+;Shoes
+1/1000 LordSlayerBoots
+
+;Belts
+1/1000 LordSlayerBelt
+
+;Medals
+
+
+;Shields
+
+
+;Pads
+
+
+;Stone
+
+
+;Gems/Orbs
+1/10 勇气宝石
+1/10 魔法宝石 
+1/10 灵魂宝石
+1/15 防护宝石
+1/15 屠魔宝石
+1/15 耐久宝石
+1/30 毒素宝石
+1/32 冰冻宝石
+1/35 准确宝石
+1/35 风暴宝石
+1/40 耐力宝石
+1/50 QualityGem
+1/55 CriticalDamgeForge
+1/55 CriticalRateForge
+1/55 HpDrainForge
+1/55 ReflectForge
+
+
+;Books
+;;Warrior
+1/100 刀锋雪崩
+1/300 护身气幕
+1/400 狂战
+1/500 反击
+
+;;Wizard
+1/100 镜像术
+1/300 陨石术
+1/400 魔力强化
+1/500 冰刺术
+1/600 LavaKing
+1/750 FrozenRains
+
+;;Taoist
+1/300 复活术
+1/300 毒雾术
+1/400 疫病术
+1/600 灵宠强化
+1/750 HeadShot
+1/900 HolyShield
+
+;;Assassion
+1/100 迅足术
+1/300 暗身术
+1/500 流血术
+1/600 Moonmist
+1/750 ShadowStep
+1/800 FuryWaves
+
+1/100 毒箭术
+1/300 致残箭
+1/600 召唤毒蛇
+1/750 凝固汽油弹
+1/800 天人合一
+
+;CraftingMaterials
+
+
+;Quests
+

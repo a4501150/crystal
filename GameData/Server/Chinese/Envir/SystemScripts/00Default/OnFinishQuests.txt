@@ -1,0 +1,29 @@
+; 任务完成解锁模板：PARAM1 尚未替换为真实任务编号，不登记为可执行页面。
+; 确定对应任务编号后，只启用相应模板；不要合并为完成任意任务时解锁全部地点。
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [542] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [543] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [544] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [545] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [546] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [547] 1
+
+; [@_ONFINISHQUEST(PARAM1)]
+; #ACT
+; SET [548] 1

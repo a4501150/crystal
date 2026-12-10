@@ -1,0 +1,66 @@
+[@Main]
+#SAY
+你好，<$USERNAME>。我是“行会领地管家”。
+我能帮你什么？
+租赁剩余天数：<$GUILDGTRENTALDAYSLEFT>。
+我想<延长/@extend>租期。
+我想<召唤/@summon>成员到领地。
+我想<申请或取消/@appcancel>行会领地的出售。
+
+[@summon]
+#SAY
+我现在把散布在玛法大陆的成员召唤过来。
+<全体召唤/@agitrecall>
+<单人召唤/@agitonerecall>
+<返回/@main>
+
+[@extend]
+#SAY
+需要支付 <$GUILDEXTENDFEE> 金币。 
+把这片领地的租期再延长7天。
+租期到期后，行会还有7天
+时间来续租。若在这额外的7天内仍未缴费，
+行会对该领地的所有权将被彻底收回。
+<延长租期/@agitextend>
+<返回/@main>
+
+#ELSEACT
+LocalMessage "等你拥有了这片领地再来吧！" Hint
+
+[@agitextend]
+#IF
+HASGT
+#ACT
+EXTENDGT
+LOCALMESSAGE "租期已延长7天。" Hint
+
+[@agitrecall]
+#ACT
+GTALLRECALL
+
+[@agitonerecall]
+<你想召唤谁？/@@summontest>
+
+[@@summontest]
+#ACT
+MOV A1 %INPUTSTR
+GTRECALL <$OUTPUT(A1)>
+
+[@@agitforsale]
+#ACT
+GTSALE %INPUTSTR
+
+[@agitforsalecancel]
+#ACT
+CANCELGTSALE
+
+[@appcancel]
+#SAY
+我负责发起和取消行会领地的出售。
+交易成功后，所有权将在
+24小时后转移给买家。
+出售领地的行会会长与成员
+将被自动驱逐。
+<申请出售行会领地/@@agitforsale>
+<取消出售行会领地/@agitforsalecancel>
+<返回/@main>

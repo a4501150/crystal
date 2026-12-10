@@ -1,0 +1,7 @@
+[@main]
+<移动/@move2nd> 前往2层。
+<关闭/@exit>
+
+[@move2nd]
+#ACT
+MOVE GA20 15 42

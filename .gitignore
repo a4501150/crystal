@@ -364,3 +364,21 @@ FodyWeavers.xsd
 /Build
 /.idea/.idea.Legend of Mir/.idea
 /.idea/config
+
+## ---- macOS native port (Crystal.mac) ----
+
+# build output
+[Bb]uild/
+
+# downloaded client asset pack (mirfiles.com/mir2/cmir/patch/) — ~9 GB
+GameData/Assets/Data/
+GameData/Assets/Map/
+GameData/Assets/Sound/
+
+
+# runtime state (accounts/characters, guilds, logs) — never commit
+Run/*
+!Run/log4net.config
+ClientRun/*
+!ClientRun/Mir2Test.ini
+!ClientRun/Mir2Config.ini

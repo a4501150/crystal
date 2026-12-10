@@ -1,0 +1,35 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+欢迎旅行者，
+我为您的老虎出售物品！请看一看！
+ 
+<查看/@BuySell> 商店
+ 
+<关闭/@exit>
+
+
+[@BuySell]
+#SAY
+您想购买什么？
+ 
+<返回/@main>
+
+[Types]
+19
+
+[Trade]
+孟加拉虎
+马鞍
+生肉
+瘦肉

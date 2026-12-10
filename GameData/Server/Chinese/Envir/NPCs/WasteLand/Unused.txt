@@ -1,0 +1,432 @@
+[@main]
+你好，旅行者，我是这个洞穴的制作 NPC。
+有什么能帮你的？
+
+<制作物品/@craft>.
+<关闭/@exit>
+
+
+[@craft]
+#SAY
+以下是我能锻造的物品。
+
+- 远古重甲  <锻造/@arm1>
+- 远古长袍         <锻造/@arm2>
+- 远古铠甲        <锻造/@arm3>
+- 远古套装         <锻造/@arm4>
+- 远古皮革      <锻造/@arm5>
+   
+* 锻造一件物品需要 20,000 金币。
+
+<离开/@exit>
+
+[@arm1]
+#SAY
+* 远古重甲
+* 防御属性：Ac 6-20 - Amc 3-7 - Dc 0-1 - Hp +10。
+* 锻造所需物品：
+- 40 锈蚀护甲
+- 34 犀牛皮革
+- 32 猛犸皮革
+- 30 大骨
+- 12 防具书(物攻)
+- 10 铂金
+-  5 结实的绳子
+
+<立即锻造/@arm12>    <返回/@main>
+
+[@arm12]
+#IF
+CHECKGENDER Male
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 犀牛皮革 34
+CHECKITEM 猛犸皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(物攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 犀牛皮革 34
+TAKEITEM 猛犸皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(物攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientHeavyArmour(M) 1
+LOCALMESSAGE "你锻造出了远古重甲。" Hint
+BREAK
+CLOSE
+
+#ELSEACT
+GOTO @arm12F
+
+[@arm12F]
+#IF
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 犀牛皮革 34
+CHECKITEM 猛犸皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(物攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 犀牛皮革 34
+TAKEITEM 猛犸皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(物攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientHeavyArmour(F) 1
+LOCALMESSAGE "你锻造出了远古重甲。" Hint
+BREAK
+CLOSE
+
+#ELSESAY
+你的材料不够。
+请再确认一下。要制作远古重甲，
+* 锻造所需物品：
+- 40 锈蚀护甲
+- 34 犀牛皮革
+- 32 猛犸皮革
+- 30 大骨
+- 12 防具书(物攻)
+- 10 铂金
+-  5 结实的绳子
+
+<返回/@main>
+              
+[@arm2]
+#SAY
+* 远古长袍
+* 防御属性：Ac 4-14 - Amc 5-8 - Mc 0-7 - Hp +10。 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 野兽皮革
+- 32 亡灵皮革
+- 30 大骨
+- 12 防具书(法攻)
+- 10 铂金
+-  5 结实的绳子
+
+<立即锻造/@arm23>    <返回/@main>
+
+
+[@arm23]
+#IF
+CHECKGENDER Male
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 野兽皮革 34
+CHECKITEM 亡灵皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(法攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 野兽皮革 34
+TAKEITEM 亡灵皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(法攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientRobe(M) 1
+LOCALMESSAGE "你锻造出了远古长袍。" Hint
+BREAK
+CLOSE
+
+#ELSEACT
+GOTO @arm23F
+
+[@arm23F]
+#IF
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 野兽皮革 34
+CHECKITEM 亡灵皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(法攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 野兽皮革 34
+TAKEITEM 亡灵皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(法攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientRobe(F) 1
+LOCALMESSAGE "你锻造出了远古长袍。" Hint
+BREAK
+CLOSE
+
+#ELSESAY
+你的材料不够。
+请再确认一下。要制作远古长袍， 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 野兽皮革
+- 32 亡灵皮革
+- 30 大骨
+- 12 防具书(法攻)
+- 10 铂金
+-  5 结实的绳子   
+
+<返回/@main>   
+
+
+[@arm3]
+#SAY
+* 远古战甲
+* 防御属性：Ac 6-15 - Amc 5-10 - Sc 0-6 - Hp +10。 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 恶魔皮革
+- 32 轻皮革
+- 30 大骨
+- 12 防具书(道攻)
+- 10 铂金
+-  5 结实的绳子
+
+<立即锻造/@arm33>    <返回/@main>
+
+
+[@arm33]
+#IF
+CHECKGENDER Male
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 恶魔皮革 34
+CHECKITEM 轻皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(道攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 恶魔皮革 34
+TAKEITEM 轻皮革 32
+TAKEITEM 大骨 30
+TAKEITEM ArmourBookSC) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEitem AncientPlate(M) 1
+LOCALMESSAGE "你锻造出了远古板甲。" Hint
+BREAK
+CLOSE
+
+#ELSEACT
+GOTO @arm33F
+
+[@arm33F]
+#IF
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 恶魔皮革 34
+CHECKITEM 轻皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(道攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 恶魔皮革 34
+TAKEITEM 轻皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(道攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientPlate(F) 1
+LOCALMESSAGE "你锻造出了远古板甲。" Hint
+BREAK
+CLOSE
+
+#ELSESAY
+你的材料不够。
+请再确认一下。要制作远古战甲， 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 恶魔皮革
+- 32 轻皮革
+- 30 大骨
+- 12 防具书(道攻)
+- 10 铂金
+-  5 结实的绳子   
+
+<返回/@main>
+
+
+[@arm4]
+#SAY
+* 远古套装
+* 防御属性：Ac 6-15 - Amc 5-10 - Dc 0-1 - Hp +10。 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 猛犸皮革
+- 32 狒狒皮革
+- 30 大骨
+- 12 防具书(物攻)
+- 10 铂金
+-  5 结实的绳子
+
+<立即锻造/@arm43>    <返回/@main>
+
+
+[@arm43]
+#IF
+CHECKGENDER Male
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 猛犸皮革 34
+CHECKITEM 狒狒皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(物攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 猛犸皮革 34
+TAKEITEM 狒狒皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(物攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientSuit(M) 1
+LOCALMESSAGE "你锻造出了远古套装。" Hint
+BREAK
+CLOSE
+
+#ELSEACT
+GOTO @arm43F
+
+[@arm43F]
+#IF
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 猛犸皮革 34
+CHECKITEM 狒狒皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(物攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 恶魔皮革 34
+TAKEITEM 狒狒皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(物攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientSuit(F) 1 
+LOCALMESSAGE "你锻造出了远古套装。" Hint
+BREAK
+CLOSE
+
+#ELSESAY
+你的材料不够。
+请再确认一下。要制作远古套装， 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 猛犸皮革
+- 32 狒狒皮革
+- 30 大骨
+- 12 防具书(物攻)
+- 10 铂金
+-  5 结实的绳子   
+
+<返回/@main>                       
+
+[@arm5]
+#SAY
+* 远古皮革
+* 防御属性：Ac 4-16 - Amc 6-10 - Mc 1-2 - Hp +10。 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 野兽皮革
+- 32 猛犸皮革
+- 30 大骨
+- 12 防具书(法攻)
+- 10 铂金
+-  5 结实的绳子
+
+<立即锻造/@arm53>    <返回/@main>
+
+
+[@arm53]
+#IF
+CHECKGENDER Male
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 野兽皮革 34
+CHECKITEM 猛犸皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(法攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 野兽皮革 34
+TAKEITEM 猛犸皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(法攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientLeather(M) 1
+LOCALMESSAGE "你锻造出了远古皮革。" Hint
+BREAK
+CLOSE
+
+#ELSEACT
+GOTO @arm53F
+
+[@arm53F]
+#IF
+CHECKGOLD > 20000
+CHECKITEM 锈蚀护甲 40
+CHECKITEM 野兽皮革 34
+CHECKITEM 猛犸皮革 32
+CHECKITEM 大骨 30
+CHECKITEM 防具书(法攻) 12
+CHECKITEM 铂金 10
+CHECKITEM 结实的绳子 5
+#ACT
+TAKEGOLD 20000
+TAKEITEM 锈蚀护甲 40
+TAKEITEM 野兽皮革 34
+TAKEITEM 猛犸皮革 32
+TAKEITEM 大骨 30
+TAKEITEM 防具书(法攻) 12
+TAKEITEM 铂金 10
+TAKEITEM 结实的绳子 5
+GIVEITEM AncientLeather(F) 1
+LOCALMESSAGE "你锻造出了远古皮革。" Hint
+BREAK
+CLOSE
+
+#ELSESAY
+你的材料不够。
+请再确认一下。要制作远古皮革， 
+* 锻造所需物品： 
+- 40 锈蚀护甲
+- 34 野兽皮革
+- 32 亡灵皮革
+- 30 大骨
+- 12 防具书(法攻)
+- 10 铂金
+-  5 结实的绳子   
+
+<返回/@main>                                                                                                                                                                                                                                               

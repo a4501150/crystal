@@ -1,0 +1,36 @@
+;;4F
+[@MAIN]
+#IF
+CHECKQUEST 153 1
+#ACT
+GOTO @MAIN-1
+#ELSESAY
+什么也没有发生。
+
+[@MAIN-1]
+#IF
+LEVEL > 47
+LEVEL < 56
+#SAY
+一块刻着远古符号的神秘石。
+“骸骨作响，恐惧就在<其中/@prajnacavea>”
+{般若之心/LightSteelBlue} 需要 {等级48~55./KHAKI}
+ 
+<关闭/@exit>
+#ELSESAY
+什么也没有发生。 
+ 
+ 
+<关闭/@exit>
+
+[@prajnacavea]
+#IF
+CHECKITEM 般若之心 1
+#ACT
+TAKEITEM 般若之心 1
+MOVE D2051A 113 174
+#ELSESAY
+什么也没有发生。
+ 
+ 
+<关闭/@exit>

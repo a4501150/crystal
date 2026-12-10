@@ -1,0 +1,17 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好，<$USERNAME>。目前我没有什么
+需要人做的活。下周再来，我
+也许能帮上你。
+<好的/@exit>

@@ -1,0 +1,19 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+怪物真多……我恨怪物，真希望它们全死光！
+我在想……不，那太荒唐了！
+
+[Quests]
+85
+-85

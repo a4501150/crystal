@@ -1,0 +1,48 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好旅行者，我能为你做些什么?
+我看到你穿着： {<$HELMET>/CORAL}
+<购买/@BuySell> 头盔.
+<修补/@Repair> 头盔.
+ 
+<关闭/@Exit>
+
+[@BuySell]
+你想买或卖什么头盔？
+<回购/@BuyBack>
+ 
+<返回/@Main>
+
+[@BuyBack]
+请选择你想回购的物品。
+ 
+<返回/@Main>
+
+[@Repair]
+这里可以修理头盔。
+
+<返回/@Main>
+
+
+[Types]
+9
+
+[Trade]
+青铜头盔
+魔法头盔
+金铜头盔
+金萤帽
+骷髅头盔
+通天冠
+

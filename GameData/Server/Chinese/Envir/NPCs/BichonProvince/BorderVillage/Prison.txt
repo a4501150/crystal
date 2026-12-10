@@ -1,0 +1,10 @@
+[@MAIN]
+#IF
+CHECKBUFF PRISON
+#ACT
+MOVE 0127 13 16
+LOCALMESSAGE "[监狱守卫] <$USERNAME>，你现在可以走了。" Hint
+#ELSESAY
+<$USERNAME> 你现在还不能离开。
+ 
+<关闭/@exit>

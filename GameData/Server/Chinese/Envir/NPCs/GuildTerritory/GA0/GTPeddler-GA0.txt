@@ -1,0 +1,133 @@
+[@Main]
+#SAY
+你好，旅行者，有什么可以帮你的吗？
+ 
+<查看/@BuySell> 商店 
+<修理/@repair> 物品
+<询问/@Ask>关于物品
+ 
+<关闭/@exit>
+
+[@BuySell]
+#SAY
+您想购买或出售什么物品？
+<回购/@BuyBack>
+ 
+<返回/@Main>
+
+[@BuyBack]
+#SAY
+以下是仍可回购的物品。
+ 
+<返回/@Main>
+
+[@Repair]
+#SAY
+这里可以修理各种火把。
+
+[@Ask]
+#SAY
+我经营<蜡烛/@candle>、<地牢逃脱卷轴/@dungeonescape>、<随机传送卷轴/@randomteleport>，
+<修理油/@repairoil>等等。
+听说还有<城镇传送卷轴/@townteleport>，连怪物也会
+偶尔会掉落。
+ 
+<返回/@Main>
+
+[@candle]
+#SAY
+天黑时需要蜡烛。没有蜡烛
+你什么都看不见。
+ 
+<返回/@Ask>
+
+[@dungeonescape]
+#SAY
+地牢逃脱卷轴是一种魔法纸张，能立即将你传送至最近访问村庄附近的特定区域。
+与城镇传送卷轴相比，地城逃脱卷轴的力量较弱，但它仍可能在危急时刻拯救你的生命。
+ 
+<返回/@Ask>
+
+[@randomteleport]
+#SAY
+随机传送卷轴轴是一种魔法纸，可以
+让你在同一地图内随机移动到另一个地方。
+例如，如果你在地牢1层，你就能
+用随机传送卷轴轴移动到该层的另一个地方。
+如果情况危险但你还有药水，就用它
+帮你摆脱困境。
+ 
+<返回/@Ask>
+
+[@repairoil]
+#SAY
+修理油可以提升你手持武器的持久度。
+这种油不会对武器进行特修，所以
+请记住武器的最大持久度
+会随着时间推移而下降。
+如果武器不值钱，
+打猎时偶尔用这种油修一修。
+这样能让打猎持续更久。
+ 
+<返回/@Ask>
+
+[@townteleport]
+#SAY
+城镇传送卷轴现在造不出来，因为古代的
+技艺已经失传……不过……
+我听说它们可能会随机从怪物身上掉落
+用它可以迅速回到村庄……
+ 
+<返回/@Ask>
+
+[Types]
+8
+12
+38
+13
+
+[Trade]
+蜡烛
+火把
+永恒火焰
+城镇传送卷轴
+随机传送卷轴
+地牢逃脱卷轴
+回城传送卷轴
+行会领地传送卷
+武斗邀请
+护身符 1
+护身符 100
+Amulet(M) 1
+Amulet(M) 400
+Amulet(L) 1
+Amulet(L) 600
+Amulet(XL) 1
+Amulet(XL) 800
+复活护身符
+AmuletOfRevival(L)
+GreenPoison(S) 1
+GreenPoison(S) 100
+RedPoison(S) 1
+RedPoison(S) 100
+GreenPoison(M) 1
+GreenPoison(M) 400
+RedPoison(M) 1
+RedPoison(M) 400
+GreenPoison(L) 1
+GreenPoison(L) 600
+GreenPoison(XL) 1
+GreenPoison(XL) 800
+RedPoison(L) 1
+RedPoison(L) 600
+RedPoison(XL) 1
+RedPoison(XL) 800
+BluePoison(S) 1
+BluePoison(S) 200
+BluePoison(M) 1
+BluePoison(M) 400
+BluePoison(L) 1
+BluePoison(L) 600
+BluePoison(XL) 1
+BluePoison(XL) 800
+战神油

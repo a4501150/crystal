@@ -55,7 +55,7 @@ namespace Server.MirEnvir
         public const int MinVersion = 60;
         public const int Version = 117;
         public const int CustomVersion = 0;
-        public static readonly string DatabasePath = Path.Combine(".", "Server.MirDB");
+        public static string DatabasePath = Path.Combine(".", "Server.MirDB");
         public static readonly string AccountPath = Path.Combine(".", "Server.MirADB");
         public static readonly string BackUpPath = Path.Combine(".", "Back Up");
         public static readonly string AccountsBackUpPath = Path.Combine(".", "Back Up", "Accounts");
@@ -3333,7 +3333,9 @@ namespace Server.MirEnvir
                          .Select(path => Path.GetFileNameWithoutExtension(path))
                          .ToArray())
             {
-                RecipeInfoList.Add(new RecipeInfo(recipe));
+                RecipeInfo recipeInfo = new RecipeInfo(recipe);
+                if (recipeInfo.Item == null) continue; // failed to resolve its item (e.g. name mismatch) — skip rather than NRE later
+                RecipeInfoList.Add(recipeInfo);
             }
 
             MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.RecipesLoaded), RecipeInfoList.Count));

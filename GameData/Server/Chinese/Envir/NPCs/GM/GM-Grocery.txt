@@ -1,0 +1,48 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好 {<$USERNAME>/KHAKI}，我叫 {<$NPCNAME>/KHAKI}。
+我看到你拿着： {<$TORCH>/CORAL}
+<购买/@Buy> 杂货
+<出售/@Sell> 杂货
+
+#ELSEACT
+MOVE 0 300 300
+
+[@Buy]
+#SAY
+购买。
+ 
+<返回/@Main>
+
+[@Sell]
+#SAY
+出售。
+ 
+<返回/@Main>
+
+
+[Types]
+8
+12
+17
+
+[Trade]
+蜡烛
+火把
+永恒火焰
+小贩火把
+龙火把
+修理油
+战神油
+祝福油
+随机传送卷轴
+地牢逃脱卷轴
+城镇传送卷轴
+回城传送卷轴
+AncTeleport
+绿毒
+红毒
+护身符
+复活护身符

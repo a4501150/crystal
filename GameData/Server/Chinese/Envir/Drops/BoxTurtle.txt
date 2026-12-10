@@ -1,0 +1,44 @@
+;Gold
+1/13 Gold 1200
+
+;Pots + Other
+1/5 生命药剂(特大)
+1/5 魔力药剂(特大)
+
+1/1125 BraveryFragment
+1/1125 MagicFragment
+1/1125 SoulFragment
+1/1125 ProtectionFragment
+1/1125 EvilSlayerFragment
+1/1125 DurabilityFragment
+1/1125 StormFragment
+1/1125 DisillusionFragment
+1/1125 AccuracyFragment
+1/1125 PoisonFragment
+1/1125 FreezingFragment
+1/1125 AgilityFragment
+1/1125 EnduranceFragment
+1/1130 冰之石
+1/1900 Armourcasttool 
+1/1900 TranslucentCrystal
+1/1900 Armourbook(DC)
+1/1900 Armourbook(SC)
+1/1900 Armourbook(MC)
+1/1900 锈蚀护甲
+1/1900 精神书
+1/1900 浩劫水晶
+
+1/5000 五弦项链
+1/5000 五弦手镯
+1/5000 FiveStringring
+1/5000 纯洁项链
+1/5000 纯洁手镯
+1/5000 Purityring
+1/5000 DarkGhostBracelet
+1/5000 破击钟摆
+1/5000 DarkGhostChain
+1/5000 破击法轮
+1/5000 幻魔戒指
+
+
+

@@ -1,0 +1,40 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好 {<$USERNAME>/KHAKI}，我叫 {<$NPCNAME>/KHAKI}。
+<购买/@Buy> 什么都没有！
+<出售/@Sell> 无！
+
+#ELSEACT
+MOVE 0 300 300
+
+[@Buy]
+#SAY
+购买。
+ 
+<返回/@Main>
+
+
+[@Sell]
+#SAY
+出售。
+ 
+<返回/@Main>
+
+
+[Types]
+0
+
+[Trade]
+金条
+一捆金条
+一箱金条
+赌筹
+骰子
+未知宝珠
+入场宝珠
+封印卷轴
+守护宝珠
+比奇令牌
+时光石碎片

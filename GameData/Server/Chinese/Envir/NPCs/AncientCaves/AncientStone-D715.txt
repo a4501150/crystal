@@ -1,0 +1,46 @@
+;;B5
+[@MAIN]
+#IF
+CHECKQUEST 135 0
+#ACT
+SET [525] 1
+LocalMessage "你在石庙里找到了神秘石" Hint
+LocalMessage "回去找蒙冲使者" Hint
+GOTO @Check2
+#ELSEACT
+GOTO @Check2
+
+[@Check2]
+#IF
+CHECKQUEST 153 1
+#ACT
+GOTO @MAIN-1
+#ELSESAY
+什么也没有发生。
+
+[@MAIN-1]
+#IF
+LEVEL > 21
+LEVEL < 43
+#SAY
+一块神秘石。上面有远古符号。
+"轰鸣声中，微弱的低语令人 <毛骨悚然/@stonetomba>"
+{石之心/LightSteelBlue} 需要 {等级22~43./KHAKI}
+ 
+<关闭/@exit>
+#ELSESAY
+什么也没有发生。
+ 
+ 
+<关闭/@exit>
+
+[@stonetomba]
+#IF
+CHECKITEM 石之心 1
+#ACT
+TAKEITEM 石之心 1
+MOVE D710A 29 17
+#ELSESAY
+什么也没有发生。
+ 
+<关闭/@exit>

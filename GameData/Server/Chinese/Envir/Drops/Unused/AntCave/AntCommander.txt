@@ -1,0 +1,246 @@
+;Gold
+1/1 Gold 17500
+
+;Pots + Other
+1/1 生命药剂(大)
+1/1 魔力药剂(大)
+1/2 生命药剂(大)
+1/2 魔力药剂(大)
+1/3 生命药剂(大)
+1/2 生命药剂(大)
+1/2 魔力药剂(大)
+1/3 生命药剂(大)
+1/3 魔力药剂(大)
+1/1 太阳药水
+1/2 太阳药水
+1/1 太阳药水(中)
+1/2 太阳药水(中)
+
+1/15 祝福油
+
+1/40 觉醒魂魄0
+1/40 觉醒魂魄0
+
+
+;Weapon
+;Warrior
+1/45 修罗
+1/50 炼狱
+1/50 满义弓
+1/55 龙剑
+1/90 魂魅弓
+1/90 裁决之杖
+
+;Wizard
+1/20 偃月
+1/30 魔杖
+1/50 血饮
+1/90 骨玉权杖 
+
+;Taoist
+1/20 降魔
+1/30 银蛇
+1/50 TaoistWidow
+1/90 无极棍
+
+
+;Weapons Rare
+1/125 轻巧弓
+1/125 火灵神刀 
+1/125 雷镰枪 
+1/125 石竹扇
+1/150 CommanderSword
+
+;Armours
+1/40 淬炼护甲(男)
+1/40 淬炼护甲(女)
+1/30 铁甲(男) 
+1/30 铁甲(女) 
+1/30 法师长袍(男) 
+1/30 WizardRobe(F) 
+1/30 珍珠护甲(男) 
+1/30 珍珠护甲(女) 
+
+;Armours Rare
+1/130 AntArmour(M)
+1/130 AntArmour(F)
+
+
+;Helmets
+1/10 骷髅头盔 
+1/10 道士头盔 
+1/15 金萤帽
+1/40 黑铁头盔 
+
+;Helmets Rare
+1/180 MajesticHelmet
+
+;Necklaces
+;Warrior
+1/15 蓝翡翠项链 
+1/30 爪项链 
+1/60 紫水晶项链
+1/70 绿珠
+
+;Wizard
+1/15 凸透镜 
+1/30 蓝雷项链
+1/30 生命项链
+1/70 Demonicbells
+
+;Taoist
+1/15 竹笛 
+1/30 灵力项链
+1/30 珍珠项链 
+1/70 灵魂项链
+
+
+;Necklaces Rare
+1/250 MajesticNecklace
+1/110 破击钟摆
+1/110 幻魔项链
+1/110 纯洁项链
+1/110 DarkGhostChain
+
+;Bracelets
+;Warrior
+1/20 青铜手套 
+1/25 黑铁手镯
+1/30 钢手套
+1/100 骑士手镯 
+
+;Wizard
+1/100 法术手镯
+1/100 龙手镯 
+1/100 BraceletOfMagic
+
+;Taoist 
+1/100 三眼手镯 
+1/100 灵泉手镯
+1/100 道力手镯
+
+;Bracelets Rare
+1/325 MajesticWheel
+1/80 破击法轮
+1/80 DarkGhostBracelet
+1/80 降魔轮
+1/80 纯洁手镯
+
+;Rings
+;Warrior
+1/30 龙戒指 
+
+;Wizard
+1/15 屠魔戒指
+1/30 红宝石戒指 
+
+;Taoist
+1/15 玉雪戒指
+1/30 铂金戒指 
+
+;Rings Rare
+1/220 MajesticRing
+1/120 破击戒指
+1/120 DarkGhostRing
+1/120 幻魔戒指
+1/120 纯洁戒指
+
+;Shoes
+1/30 黑靴
+1/50 龙靴
+
+;Shoes Rare
+1/270 MajesticBoots
+
+;Belts
+1/55 钢制腰带
+1/75 黄金腰带 
+
+;Belts Rare
+1/65 黑铁腰带
+1/365 MajesticBelt
+
+
+;Medals
+1/290 HollowMedal
+
+
+;Medals Rare
+1/300 Soldier'sMedal
+
+;Shields
+1/285 SpikeShield
+
+
+;Shields Rare
+1/290 ArmouredShield
+
+;Pads
+1/300 DefenderPads[14d]
+
+;Stones
+1/60 生命之石(大) 
+1/60 魔力之石(大) 
+1/60 力量之石(大) 
+1/65 攻击之石(大) 
+1/65 魔法之石(大) 
+1/65 道术之石(大) 
+
+;Stones Rare
+1/100 ACStone(L)
+1/100 AMCStone(L)
+1/100 DefenseStone(L)
+
+
+;Books
+;Warrior
+1/40 刺杀剑术
+1/45 半月弯刀
+1/50 野蛮冲撞
+1/55 SliceNDice
+1/60 双龙斩
+1/65 困陷之术
+1/100 BladeStorm
+1/210 烈火剑法
+
+;Wizard
+1/40 瞬息移动
+1/45 爆裂火焰
+1/50 火墙
+1/55 疾光电影
+1/60 霜鸣碎裂
+1/65 地狱雷光
+1/120 魔法盾
+1/210 冰咆哮
+
+;Taoist
+1/40 集体隐身术
+1/45 幽灵盾
+1/50 心灵启示
+1/55 神圣战甲术
+1/60 气功波
+1/65 困魔咒
+1/70 净化术
+1/120 群体治愈术
+1/210 迷魂术
+
+;Assassin
+1/40 闪影冲
+1/45 轻身术
+1/50 天剑诀
+1/55 火焰爆裂
+1/60 陷阱术
+1/120 CrescentSlash
+1/210 毒剑术
+
+;Archer
+1/40 冥想术 
+1/45 元素射击
+1/50 爆裂陷阱
+1/55 专注术
+1/60 吸血箭术
+1/65 召唤吸血鬼
+1/70 后撤步
+1/120 延迟爆炸
+1/120 元素屏障
+1/210 束缚箭

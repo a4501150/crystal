@@ -1,0 +1,33 @@
+;;4F
+[@MAIN]
+#IF
+CHECKQUEST 153 1
+#ACT
+GOTO @MAIN-1
+#ELSESAY
+什么也没有发生。
+
+[@MAIN-1]
+#IF
+LEVEL > 54
+LEVEL < 70
+#SAY
+一块刻着远古符号的神秘石。
+"沉寂不会 <长久。/@zumatemplea>"
+{祖玛之心/LightSteelBlue} 需要 {等级55~70./KHAKI}
+ 
+<关闭/@exit>
+#ELSESAY
+什么也没有发生。
+ 
+ 
+<关闭/@exit>
+
+[@zumatemplea]
+#IF
+CHECKITEM 祖玛之心 1
+#ACT
+TAKEITEM 祖玛之心 1
+MOVE 0157A 18 17
+#ELSESAY
+什么也没有发生。

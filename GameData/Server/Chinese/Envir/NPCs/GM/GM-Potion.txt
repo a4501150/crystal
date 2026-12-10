@@ -1,0 +1,58 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好 {<$USERNAME>/KHAKI}，我叫 {<$NPCNAME>/KHAKI}。
+我看到你的 {<$HP> | <$MAXHP> HP/RED} 和 {<$MP> | <$MAXMP> MP/ROYALBLUE}
+<购买/@Buy> 药水
+<出售/@Sell> 药水
+ 
+提示：使用 {@superman/LIMEGREEN} 可获得无限 HP 和 MP。
+
+#ELSEACT
+MOVE 0 300 300
+
+[@Buy]
+#SAY
+购买。
+ 
+<返回/@Main>
+
+
+[@Sell]
+#SAY
+出售。
+ 
+<返回/@Main>
+
+
+[Types]
+13
+
+[Trade]
+神秘之水
+小金枪鱼
+丁鲷
+金枪鱼
+鲭鱼1
+生命药剂(小)
+生命药剂(中)
+生命药剂(大)
+生命药剂(特大)
+魔力药剂(小)
+魔力药剂(中)
+魔力药剂(大)
+魔力药剂(特大)
+太阳药水
+太阳药水(中)
+人参
+老参
+HealthBooster
+ManaBooster
+ImpactDrug
+MagicDrug
+TaoistDrug
+StormDrug
+StaminaAid
+MagicAid
+斯宾塞药

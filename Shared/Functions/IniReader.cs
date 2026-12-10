@@ -10,11 +10,13 @@ public class InIReader
     #region Constructor
     public InIReader(string fileName)
     {
-        _fileName = fileName;
+        // configs may carry Windows separators; normalize for the host OS
+        _fileName = fileName?.Replace('\\', Path.DirectorySeparatorChar);
 
-        if (!Directory.Exists(Path.GetDirectoryName(fileName)))
+        string directory = Path.GetDirectoryName(_fileName);
+        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(fileName));
+            Directory.CreateDirectory(directory);
         }
 
         _contents = new List<string>();

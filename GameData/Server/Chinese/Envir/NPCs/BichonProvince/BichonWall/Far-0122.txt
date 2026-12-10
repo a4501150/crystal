@@ -1,0 +1,56 @@
+[@MAIN]
+#IF
+CHECKITEM 酒 1
+#ACT
+GOTO @MAIN-1
+#ELSEACT
+GOTO @MAIN-2
+
+[@MAIN-1]
+#IF
+CHECK [537] 1
+#ACT
+TAKEITEM 酒 1
+#SAY
+哈哈……是摩古派你来的……
+啊，那些符号……关于这种语言，资料并不多。
+但石头上是这样写的。 
+      "{远古者的地牢。/Gray}"
+ 
+谢谢你 <法尔皇帝/@THX2>
+#ELSEACT
+GOTO @MAIN-3
+
+[@MAIN-2]
+#IF
+CHECK [537] 1
+#SAY
+啊，那些符号……我以前帮过摩古先生研究。
+关于这种语言的资料不多……
+但石头上是这样写的。 
+      "{远古者的地牢。/Gray}"
+ 
+谢谢你 <法尔皇帝/@THX>
+#ELSEACT
+GOTO @MAIN-3
+
+[@THX]
+#ACT
+SET [535] 1
+#SAY
+嗯……我想我以前见过那些符号……
+蒙固爵士很多年前就在打听那种语言。
+去酒馆找他谈谈这件事。
+<谢谢你/@exit>
+
+[@THX2]
+#ACT
+SET [535] 1
+SET [538] 1
+
+[@MAIN-3]
+#SAY
+后续还有更多。
+
+[Quests]
+-154

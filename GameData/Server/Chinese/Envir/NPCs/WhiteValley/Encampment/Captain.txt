@@ -1,0 +1,20 @@
+[@MAIN]
+#IF
+CHECK [526] 1
+#ACT
+GOTO @MAIN1
+#ELSEACT
+GOTO @MAIN2
+
+[@MAIN1]
+#SAY
+SET [526] 1
+
+[@MAIN2]
+#SAY
+你好 <$USERNAME>，见到新来的旅人真是稀罕。
+这里天寒地冻，人们都不愿靠近。
+小心，这里的怪物很强。若你想挑战， 
+就往北走，那条路通向雪域洞穴， 
+传说里面有某种远古生物栖息。
+<关闭/@exit>

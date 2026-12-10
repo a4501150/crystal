@@ -1,0 +1,49 @@
+[@Main]
+#SAY
+你好，玛法人，我现在守着沼泽入口。
+ 
+<贿赂/@next1> 进入沼泽。
+<出示圣物/@next2> - （任务奖励物品）。
+<关闭/@exit>
+
+[@next1]
+#SAY
+你疯了吗？沼泽非常危险。
+ 
+<贿赂/@next1_1> 150,000 金币
+<关闭/@exit>
+
+[@next1_1]
+#IF
+CHECKGOLD >= 150000
+#ACT
+TAKEGOLD 150000
+MOVE EBEE01 15 271
+BREAK 
+CLOSE
+#ELSESAY
+你的钱不够……
+ 
+<关闭/@exit>
+
+[@next2]
+#IF
+CHECKITEM SwampRelic
+#SAY
+啊，那件遗物，做工真是精美。
+路上小心，旅人。
+
+<进入/@next2_1> 沼泽。
+<关闭/@exit>
+#ELSESAY
+别想耍我。
+ 
+<关闭/@exit>
+
+[@next2_1]
+#IF
+CHECKITEM SwampRelic
+#ACT
+MOVE EBEE01 15 271
+BREAK
+CLOSE

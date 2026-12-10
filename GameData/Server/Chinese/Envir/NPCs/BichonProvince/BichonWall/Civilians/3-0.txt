@@ -1,0 +1,37 @@
+[@MAIN]
+#IF
+CHECK [539] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @CHECK2
+
+[@CHECK2]
+#IF
+CHECK [540] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @CHECK3
+
+[@CHECK3]
+#IF
+CHECK [541] 1
+#ACT
+GOTO @Main-1
+#ELSEACT
+GOTO @Main-2
+
+[@Main-1]
+#SAY
+旅行者，你听说最新的消息了吗？
+ 
+<关闭/@exit>
+
+[@MAIN-2]
+#SAY
+旅行者，有传闻说有人正密谋 
+推翻皇帝。我会继续打探消息， 
+过些时候再来找我吧。
+ 
+<关闭/@exit>

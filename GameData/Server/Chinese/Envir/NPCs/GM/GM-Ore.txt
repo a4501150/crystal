@@ -1,0 +1,40 @@
+[@Main]
+#IF
+ISADMIN
+#SAY
+你好 {<$USERNAME>/KHAKI}，我叫 {<$NPCNAME>/KHAKI}。
+<购买/@Buy> 矿石
+<出售/@Sell> 矿石
+
+#ELSEACT
+MOVE 0 300 300
+
+[@Sell]
+#SAY
+出售
+ 
+<返回/@Main>
+
+[@Buy]
+#SAY
+购买。
+ 
+<返回/@Main>
+
+
+[Types]
+14
+
+[Trade]
+铜矿
+铁矿
+银矿
+金矿
+黑铁矿
+紫水晶
+红宝石
+铂金
+碧玉
+金刚石矿
+绿宝石矿
+橄榄石矿

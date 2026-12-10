@@ -1,0 +1,29 @@
+[@Description]
+我们必须尽快削弱这一威胁。向西南方向前往{寺庙/Yellow}，尝试打击它的势头。
+
+[@TaskDescription]
+消灭20只{粪虫/Crimson}和{沃玛勇士/Crimson}。
+
+[@Completion]
+你回来了，但愿你的行动已经削弱了这股威胁。
+
+[@KillTasks]
+粪虫 20
+沃玛士兵 20
+
+[@ItemTasks]
+
+[@CarryItems]
+
+[@FixedRewards]
+
+[@SelectRewards]
+
+[@ExpReward]
+8200
+
+[@GoldReward]
+8200
+
+// Pickup - SubjugationLead_Eric 1 317 71
+// Hand In - SubjugationLead_Eric 1 317 71

@@ -1,0 +1,31 @@
+[@MAIN]
+#IF
+CHECKPKPOINT > 199
+#SAY
+我不会帮助像你这样的恶人……
+ 
+ 
+<关闭/@exit>
+#ELSEACT
+GOTO @Main-1
+
+[@Main-1]
+#SAY
+你好，你想要点什么?
+<交易/@PEARLBUY> 怪物珍珠。
+ 
+<关闭/@exit>
+ 
+[@PEARLBUY]
+#SAY
+看看你需要什么.
+ 
+<返回/@Main>
+
+[Types]
+36
+
+[Trade]
+神奇盒(大)
+神奇盒(中)
+WonderBox(H)
