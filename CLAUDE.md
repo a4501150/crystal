@@ -189,9 +189,14 @@ Find the client window by owner PID via `CGWindowList`.
     `{"name"|"index"|"byType"+"pick","count","dura","maxdura","slot"}` — resolved against
     GameScene.ItemInfoList), `magics` [{name,level,key,icon}] (clones live magic by name),
     `npctext` (string or lines; `\n` splits; supports `<text/@@link>` hyperlinks),
-    `goods` (NPCGoodsDialog family; NPCRate faked to 1 for prices), `labels`
+    `goods` (NPCGoodsDialog family; NPCRate faked to 1 for prices), `listings`
+    (TrustMerchantDialog rows: {name/byType, price, seller, itemtype}), `labels`
     {LabelFieldName:text}, `page` (character|status|state|skill). Injection calls the
-    dialog's RefreshInterface so derived labels recompute.
+    dialog's RefreshInterface so derived labels recompute. Hero-only dialogs render
+    on hero-less accounts via a fabricated UserHeroObject that is disposed after the
+    draw. `GET /ui/components` — base-widget gallery (OrnateFrame sizes, PillButton,
+    Title GOTO-family buttons, Prguse glyphs, label styles, item icons) rendered on
+    synthetic `component-*` canvases.
 
 - `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`),
   ALL code-drawn (no texture sampling — the big-map frame texture #820 bakes
