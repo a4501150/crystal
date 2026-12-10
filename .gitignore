@@ -18,6 +18,9 @@ mono_crash.*
 
 # Build results
 [Dd]ebug/
+# Client.KNI/Debug holds source (DebugServer.cs), not build output:
+!Client.KNI/Debug/
+!Client.KNI/Debug/**
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/

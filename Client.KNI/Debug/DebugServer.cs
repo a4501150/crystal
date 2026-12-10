@@ -492,7 +492,7 @@ namespace Client.Debug
                         // so MouseControl (and hints) reflect the synthetic point
                         var mv = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.None, 0, cx, cy, 0);
                         MirScene.ActiveScene?.OnMouseMove(mv);
-                        GameScene.Scene.MapControl?.UpdateMouseObject();
+                        GameScene.Scene?.MapControl?.UpdateMouseObject();
                         var mo = Client.MirObjects.MapObject.MouseObject;
                         result = mo == null ? "none" : $"{mo.Name} id={mo.ObjectID} draw={mo.FinalDrawLocation} frame={(mo as Client.MirObjects.NPCObject)?.DrawFrame.ToString() ?? "-"}";
                         return;
@@ -515,7 +515,7 @@ namespace Client.Debug
                                 // cursor move would (sets MirControl.MouseControl)
                                 var mv = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.None, 0, cx, cy, 0);
                                 MirScene.ActiveScene?.OnMouseMove(mv);
-                                var map = GameScene.Scene.MapControl;
+                                var map = GameScene.Scene?.MapControl;
                                 map?.UpdateMouseObject();
 
                                 var down = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.Left, 1, cx, cy, 0);
@@ -674,6 +674,7 @@ namespace Client.Debug
                         if (linkIdx >= 0 && rich.TriggerSpanClick(linkIdx))
                             return;
                     }
+                    Console.WriteLine($"[DebugBridge] click -> {control.GetType().Name} at {control.Location} parent={control.Parent?.GetType().Name}");
                     var size = control.Size;
                     var args = new MouseEventArgs(MouseButtons.Left, 1,
                         control.Location.X + size.Width / 2, control.Location.Y + size.Height / 2, 0);
