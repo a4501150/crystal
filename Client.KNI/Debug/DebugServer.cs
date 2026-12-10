@@ -107,6 +107,10 @@ namespace Client.Debug
                             response = BuildUiPage();
                             responseType = "html";
                             break;
+                        case "GET /ui/components":
+                            response = BuildComponentsPage();
+                            responseType = "html";
+                            break;
                         case "GET /ui/preset":
                             response = HandleUiPreset(path);
                             break;
@@ -1063,10 +1067,26 @@ namespace Client.Debug
             string err = null;
             TickQueue.Enqueue(() =>
             {
+                Action undoHero = null;
                 try
                 {
                     var scene = GameScene.Scene;
                     if (scene == null) { err = "no game scene"; return; }
+
+                    // Component gallery renders synthetic canvases, not dialogs.
+                    if (name.StartsWith("component", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var canvas = BuildComponentCanvas(name, out string cerr);
+                        if (canvas == null) { err = cerr; return; }
+                        try { png = DrawControlToPng(canvas, scale, out err); }
+                        finally { canvas.Dispose(); }
+                        return;
+                    }
+
+                    // Synthesize a demo hero (and hero dialogs) before resolving
+                    // so hero-only dialogs can be reviewed on a hero-less account.
+                    try { undoHero = UiDemoData.EnsureHeroDialogs(scene, name); }
+                    catch (Exception ex) { err = "hero: " + UiErrorText(ex); return; }
 
                     MirControl dialog = ResolveUiDialog(scene, name);
                     if (dialog == null) { err = $"unknown dialog '{name}'"; return; }
@@ -1093,42 +1113,7 @@ namespace Client.Debug
                         if (dialog is BigMapDialog bigMap2 && name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
                             bigMap2.SetTargetMap(GameScene.Scene.MapControl.Index);
 
-                        Point savedLocation = dialog.Location;
-                        bool savedVisible = dialog.Visible;
-                        dialog.Location = new Point(40, 40);
-                        dialog.Visible = true;
-
-                        var gd = DXManager.GraphicsDevice;
-                        var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
-                            gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
-                            false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
-                            Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
-                            Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
-                        try
-                        {
-                            var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
-                            DXManager.SetSurface(uiSurface);
-                            gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
-                            dialog.Draw();
-                            DXManager.SetSurface(DXManager.MainSurface);
-
-                            using (var fs = new System.IO.MemoryStream())
-                            {
-                                rt.SaveAsPng(fs, rt.Width, rt.Height);
-                                png = fs.ToArray();
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            err = UiErrorText(ex);
-                            DXManager.SetSurface(DXManager.MainSurface);
-                        }
-                        finally
-                        {
-                            rt.Dispose();
-                            dialog.Location = savedLocation;
-                            dialog.Visible = savedVisible;
-                        }
+                        png = DrawControlToPng(dialog, scale, out err);
                     }
                     finally
                     {
@@ -1136,9 +1121,56 @@ namespace Client.Debug
                     }
                 }
                 catch (Exception ex) { err = UiErrorText(ex); }
-                finally { done.Set(); }
+                finally { undoHero?.Invoke(); done.Set(); }
             });
-            done.Wait(5000);
+            done.Wait(30000);
+            error = err;
+            return png;
+        }
+
+        // Offscreen render of a single control tree into a PNG at the given
+        // scale; moves the control to (40,40), forces it visible and restores
+        // both afterwards. Runs on the game thread.
+        static byte[] DrawControlToPng(MirControl dialog, int scale, out string error)
+        {
+            byte[] png = null;
+            string err = null;
+            Point savedLocation = dialog.Location;
+            bool savedVisible = dialog.Visible;
+
+            var gd = DXManager.GraphicsDevice;
+            var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
+                gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
+                false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
+                Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
+                Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
+            try
+            {
+                dialog.Location = new Point(40, 40);
+                dialog.Visible = true;
+                var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
+                DXManager.SetSurface(uiSurface);
+                gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
+                dialog.Draw();
+                DXManager.SetSurface(DXManager.MainSurface);
+
+                using (var fs = new System.IO.MemoryStream())
+                {
+                    rt.SaveAsPng(fs, rt.Width, rt.Height);
+                    png = fs.ToArray();
+                }
+            }
+            catch (Exception ex)
+            {
+                err = UiErrorText(ex);
+                DXManager.SetSurface(DXManager.MainSurface);
+            }
+            finally
+            {
+                rt.Dispose();
+                dialog.Location = savedLocation;
+                dialog.Visible = savedVisible;
+            }
             error = err;
             return png;
         }
@@ -1162,6 +1194,7 @@ namespace Client.Debug
             sb.Append("</style></head><body>");
             sb.Append("<h1>Crystal UI Preview (WYSIWYG &mdash; rendered by the game renderer)</h1>");
             sb.Append("<p>Scale: <span id='scales'></span> &nbsp; <button onclick='renderAll()'>Re-render all</button> &nbsp; ");
+            sb.Append("<a href='/ui/components' style='color:#8fa8c8'>基础控件库 →</a> &nbsp; ");
             sb.Append("<span style='color:#7a7460'>需客户端已进入游戏；图片随滚动懒加载。每个对话框可展开“数据”注入自定义 JSON。</span></p>");
             sb.Append("<div id='cards'></div>");
             sb.Append(@"<script>
@@ -1177,19 +1210,60 @@ function renderScales() {
         el.appendChild(b);
     });
 }
-function renderOne(card, d) {
+// Renders are serialized: every /ui/preview request executes on the game
+// thread, so firing all card images at once overloads the queue and makes
+// some requests time out. One outstanding image request at a time.
+var renderQueue = [];
+var renderBusy = false;
+function enqueueRender(card, d) {
+    renderQueue.push({ card: card, d: d });
+    pumpRenderQueue();
+}
+function pumpRenderQueue() {
+    if (renderBusy) return;
+    var job = renderQueue.shift();
+    if (!job) return;
+    renderBusy = true;
+    renderOne(job.card, job.d, function () { renderBusy = false; pumpRenderQueue(); });
+}
+function renderOne(card, d, done) {
     var img = card.querySelector('img');
-    img.onerror = function () {
+    img.dataset.retried = '';
+    var finished = false;
+    function fail(msg) {
+        if (finished) return; finished = true;
         img.style.display = 'none';
         var e = card.querySelector('.err');
+        e.textContent = msg || ('渲染失败: ' + d);
+        e.style.display = 'block';
+        if (done) done();
+    }
+    img.onerror = function () {
+        // inspect the failing response: only show it when it is error text,
+        // a PNG payload means a transient failure — retry once
+        if (img.dataset.retried) { fail('渲染失败: ' + d); return; }
+        img.dataset.retried = '1';
         fetch('/ui/preview?dialog=' + d + '&scale=' + scale)
-            .then(function (r) { return r.text(); })
-            .then(function (t) { e.textContent = t; e.style.display = 'block'; });
+            .then(function (r) { return r.headers.get('content-type').indexOf('image/png') >= 0 ? r.blob() : r.text(); })
+            .then(function (body) {
+                if (body instanceof Blob) {
+                    img.src = URL.createObjectURL(body);
+                } else {
+                    fail(body);
+                }
+            })
+            .catch(function () { fail('网络错误'); });
     };
-    img.onload = function () { img.style.display = 'block'; card.querySelector('.err').style.display = 'none'; };
+    img.onload = function () {
+        if (finished) return; finished = true;
+        img.style.display = 'block';
+        card.querySelector('.err').style.display = 'none';
+        if (done) done();
+    };
     img.src = '/ui/preview?dialog=' + d + '&scale=' + scale + '&t=' + Date.now();
 }
 function renderAll() {
+    renderQueue = []; renderBusy = false;
     var cards = document.getElementById('cards'); cards.innerHTML = '';
     dialogs.forEach(function (d) {
         var card = document.createElement('div'); card.className = 'card';
@@ -1212,18 +1286,18 @@ function renderAll() {
         bApply.onclick = function () {
             fetch('/ui/data?dialog=' + d, { method: 'POST', body: ta.value })
                 .then(function (r) { return r.text(); })
-                .then(function (t) { renderOne(card, d); });
+                .then(function (t) { enqueueRender(card, d); });
         };
         var bClear = document.createElement('button'); bClear.textContent = '恢复客户端数据';
         bClear.onclick = function () {
             fetch('/ui/data?dialog=' + d + '&reset=1', { method: 'POST' })
-                .then(function () { ta.value = ''; renderOne(card, d); });
+                .then(function () { ta.value = ''; enqueueRender(card, d); });
         };
         row.appendChild(bLoad); row.appendChild(bApply); row.appendChild(bClear);
         det.appendChild(ta); det.appendChild(row);
         card.appendChild(det);
         cards.appendChild(card);
-        renderOne(card, d);
+        enqueueRender(card, d);
     });
 }
 renderScales(); renderAll();
@@ -1358,6 +1432,196 @@ renderScales(); renderAll();
 
             UiCustomData[key] = body;
             return "stored";
+        }
+
+        // ---- component gallery (/ui/components) ------------------------------
+        // Renders the reusable UI primitives (frames, buttons, labels, item
+        // icons) on synthetic canvases so they can be reviewed in isolation.
+
+        sealed class ComponentCanvas : MirControl
+        {
+            public Action<System.Drawing.Rectangle> Painter;
+
+            public ComponentCanvas(int width, int height)
+            {
+                Size = new System.Drawing.Size(width, height);
+                DrawControlTexture = false;
+            }
+
+            protected internal override void DrawControl()
+            {
+                Painter?.Invoke(new System.Drawing.Rectangle(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height));
+            }
+        }
+
+        static MirControl BuildComponentCanvas(string name, out string error)
+        {
+            error = null;
+            string kind = UiDemoData.Canonicalize(name.Substring("component".Length));
+            var canvas = new ComponentCanvas(760, 500);
+            var rnd = new System.Drawing.Rectangle(0, 0, 760, 500);
+
+            switch (kind)
+            {
+                case "frames":
+                {
+                    canvas.Painter = r =>
+                    {
+                        Client.MirUi.OrnateFrame.Draw(r.X + 20, r.Y + 20, 340, 240);
+                        Client.MirUi.OrnateFrame.Draw(r.X + 380, r.Y + 20, 360, 440);
+                    };
+                    AddLabel(canvas, "OrnateFrame 340x240", 30, 60, System.Drawing.Color.Silver);
+                    AddLabel(canvas, "OrnateFrame 360x440 · 标题从 HeaderInset=y+20 开始", 390, 60, System.Drawing.Color.Silver);
+                    var pill = new Client.MirUi.PillButton { Parent = canvas, Location = new System.Drawing.Point(60, 290), Text = "世界地图" };
+                    var pill2 = new Client.MirUi.PillButton { Parent = canvas, Location = new System.Drawing.Point(170, 290), Text = "目 标" };
+                    var pill3 = new Client.MirUi.PillButton { Parent = canvas, Location = new System.Drawing.Point(280, 290), Text = "LOCK" };
+                    break;
+                }
+                case "buttons":
+                {
+                    canvas.Painter = r =>
+                    {
+                        // Title GOTO button family (normal / hover / pressed)
+                        int y = r.Y + 40;
+                        for (int i = 821; i <= 829; i++)
+                        {
+                            Libraries.Title.Draw(i, new System.Drawing.Point(r.X + 40 + ((i - 821) % 3) * 110, y + ((i - 821) / 3) * 45), System.Drawing.Color.White, true, 1F);
+                        }
+                        // common Prguse2 control glyphs
+                        int y2 = r.Y + 240;
+                        int[] glyphs = { 197, 205, 207, 240, 243, 360, 437, 663, 480, 703, 700, 680 };
+                        for (int i = 0; i < glyphs.Length; i++)
+                        {
+                            Libraries.Prguse2.Draw(glyphs[i], new System.Drawing.Point(r.X + 40 + (i % 6) * 70, y2 + (i / 6) * 45), System.Drawing.Color.White, true, 1F);
+                        }
+                        int y3 = r.Y + 360;
+                        int[] prguse = { 197, 205, 207, 240, 243 };
+                        for (int i = 0; i < prguse.Length; i++)
+                        {
+                            Libraries.Prguse.Draw(prguse[i], new System.Drawing.Point(r.X + 40 + i * 70, y3), System.Drawing.Color.White, true, 1F);
+                        }
+                    };
+                    AddLabel(canvas, "Title 821-829 (GO TO / LOCATION / WORLD MAP 三态)", 40, 20, System.Drawing.Color.Silver);
+                    AddLabel(canvas, "Prguse2 常用控件符号", 40, 220, System.Drawing.Color.Silver);
+                    AddLabel(canvas, "Prguse 滚动/关闭符号", 40, 340, System.Drawing.Color.Silver);
+                    break;
+                }
+                case "labels":
+                {
+                    var colours = new[]
+                    {
+                        System.Drawing.Color.White, System.Drawing.Color.Gold,
+                        System.Drawing.Color.Tomato, System.Drawing.Color.LawnGreen,
+                        System.Drawing.Color.DeepSkyBlue, System.Drawing.Color.FromArgb(255, 226, 180),
+                    };
+                    for (int i = 0; i < colours.Length; i++)
+                    {
+                        AddLabel(canvas, $"描边标签 {i} · 文字样式示例", 40, 30 + i * 40, colours[i], outline: true, size: 10);
+                        AddLabel(canvas, $"无描边标签 {i} · 文字样式示例", 380, 30 + i * 40, colours[i], outline: false, size: 10);
+                    }
+                    break;
+                }
+                case "icons":
+                {
+                    var types = new[] { "Weapon", "Armour", "Helmet", "Necklace", "Bracelet", "Ring",
+                                        "Belt", "Boots", "Stone", "Torch", "Potion", "Ore",
+                                        "Meat", "Scroll", "Gem", "Book" };
+                    canvas.Painter = r => { };
+                    int slot = 0;
+                    foreach (var t in types)
+                    {
+                        var info = GameScene.ItemInfoList.FirstOrDefault(x => x.Type == (ItemType)Enum.Parse(typeof(ItemType), t));
+                        if (info == null) continue;
+                        int cx = 40 + (slot % 8) * 88, cy = 60 + (slot / 8) * 110;
+                        var item = new UserItem(info);
+                        var ic = new MirImageControl
+                        {
+                            Library = Libraries.Items,
+                            Index = info.Image,
+                            Location = new System.Drawing.Point(cx, cy),
+                            Parent = canvas,
+                        };
+                        AddLabel(canvas, info.FriendlyName, cx - 8, cy + 50, System.Drawing.Color.Silver, outline: true, size: 8, width: 90);
+                        slot++;
+                    }
+                    if (slot == 0) { error = "item info list empty (log in first)"; canvas.Dispose(); return null; }
+                    break;
+                }
+                default:
+                    canvas.Dispose();
+                    error = $"unknown component '{name}'";
+                    return null;
+            }
+            return canvas;
+        }
+
+        static void AddLabel(MirControl parent, string text, int x, int y,
+                             System.Drawing.Color colour, bool outline = true, int size = 10, int width = 320)
+        {
+            _ = new MirLabel
+            {
+                AutoSize = false,
+                BackColour = System.Drawing.Color.Transparent,
+                DrawFormat = TextFormatFlags.Default,
+                Font = new System.Drawing.Font(Settings.FontName, size),
+                ForeColour = colour,
+                Location = new System.Drawing.Point(x, y),
+                NotControl = true,
+                OutLine = outline,
+                Parent = parent,
+                Size = new System.Drawing.Size(width, 24),
+                Text = text,
+                Visible = true,
+            };
+        }
+
+        static string BuildComponentsPage()
+        {
+            string[] components = { "component-frames", "component-buttons", "component-labels", "component-icons" };
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Crystal UI Components</title><style>");
+            sb.Append("body{background:#0d0f15;color:#d8cba6;font-family:monospace;margin:16px}");
+            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220;width:820px}");
+            sb.Append("img{image-rendering:auto;display:block;max-width:800px;height:auto;background:#0d0f15}");
+            sb.Append("button{background:#26201a;color:#e2b48a;border:1px solid #6a5a34;margin-right:4px;cursor:pointer}");
+            sb.Append("button.on{background:#5a4a24;color:#ffe8b0}");
+            sb.Append(".err{color:#e08a8a;font-size:12px;display:none}");
+            sb.Append("</style></head><body>");
+            sb.Append("<h1>Crystal UI Components (基础控件库)</h1>");
+            sb.Append("<p>Scale: <span id='scales'></span> &nbsp; <button onclick='renderAll()'>Re-render all</button> &nbsp; ");
+            sb.Append("<a href='/ui' style='color:#8fa8c8'>返回对话框总览 →</a></p>");
+            sb.Append("<div id='cards'></div>");
+            sb.Append(@"<script>
+var components = " + System.Text.Json.JsonSerializer.Serialize(components) + @";
+var scale = 2;
+function renderScales() {
+    var el = document.getElementById('scales'); el.innerHTML = '';
+    [1,2,3,4].forEach(function (s) {
+        var b = document.createElement('button');
+        b.textContent = s + 'x';
+        if (s === scale) b.className = 'on';
+        b.onclick = function () { scale = s; renderScales(); renderAll(); };
+        el.appendChild(b);
+    });
+}
+function renderAll() {
+    var cards = document.getElementById('cards'); cards.innerHTML = '';
+    components.forEach(function (d) {
+        var card = document.createElement('div'); card.className = 'card';
+        var t = document.createElement('div'); t.textContent = d + ' (x' + scale + ')'; t.style.marginBottom = '6px';
+        var err = document.createElement('div'); err.className = 'err';
+        var img = document.createElement('img'); img.loading = 'lazy';
+        img.onerror = function () {
+            fetch('/ui/preview?dialog=' + d + '&scale=' + scale).then(function (r) { return r.text(); }).then(function (t) { err.textContent = t; err.style.display = 'block'; });
+        };
+        img.src = '/ui/preview?dialog=' + d + '&scale=' + scale + '&t=' + Date.now();
+        card.appendChild(t); card.appendChild(img); card.appendChild(err);
+        cards.appendChild(card);
+    });
+}
+renderScales(); renderAll();
+</script></body></html>");
+            return sb.ToString();
         }
 
         // Synthesize a game KeyDown (e.g. /key?key=B opens/closes the big map,

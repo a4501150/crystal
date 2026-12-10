@@ -579,7 +579,9 @@ namespace Client.MirControls
 
 
             if (Controls != null)
-                foreach (MirControl control in Controls)
+                // snapshot: a Sort=true child re-adds itself to Controls inside
+                // its own OnVisibleChanged, which would break live enumeration
+                foreach (MirControl control in Controls.ToArray())
                     control.OnVisibleChanged();
         }
         protected void OnBeforeShown()

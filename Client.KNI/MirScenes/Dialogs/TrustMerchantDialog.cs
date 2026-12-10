@@ -595,7 +595,8 @@ namespace Client.MirScenes.Dialogs
                 Rows[i] = new AuctionRow
                 {
                     Location = new Point(127, 82 + i * 33),
-                    Parent = this
+                    Parent = this,
+                    Visible = false,
                 };
                 Rows[i].Click += (o, e) =>
                 {
@@ -1490,6 +1491,7 @@ namespace Client.MirScenes.Dialogs
                     Library = Libraries.Prguse,
                     Location = new Point(0, 0),
                     Parent = this,
+                    Visible = false,
                 };
 
 
@@ -1522,7 +1524,11 @@ namespace Client.MirScenes.Dialogs
             }
             public void UpdateInterface()
             {
-                if (Listing == null) return;
+                if (Listing == null)
+                {
+                    IconImage.Visible = false;
+                    return;
+                }
 
                 IconImage.Visible = true;
 
@@ -1565,6 +1571,7 @@ namespace Client.MirScenes.Dialogs
             public void Update(ClientAuction listing)
             {
                 Listing = listing;
+                Visible = true;
                 NameLabel.Text = Listing.Item.FriendlyName;
                 PriceLabel.Text = String.Format("{0:###,###,##0} {1}", Listing.Price, listing.ItemType == MarketItemType.Auction ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Bid) : "");
 

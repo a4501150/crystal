@@ -110,6 +110,7 @@ namespace Client.Debug
                 if (Has(data, "magics")) ApplyMagics(data, undos);
                 if (Has(data, "npctext")) ApplyNpcText(scene, data, undos);
                 if (Has(data, "goods")) ApplyGoods(scene, canonical, data, undos);
+                if (Has(data, "listings")) ApplyListings(scene, data, undos);
                 if (Has(data, "labels") && dialog != null) ApplyLabels(dialog, data, undos);
                 if (Has(data, "page") && dialog is CharacterDialog charDialog) ApplyPage(charDialog, data, undos);
                 if (Has(data, "selecteditem")) ApplySelectedItem(data, undos);
@@ -369,6 +370,119 @@ namespace Client.Debug
 
         // ---- NPC goods ---------------------------------------------------------
 
+        // ---- trust merchant listings -------------------------------------------
+
+        static void ApplyListings(GameScene scene, JsonElement data, List<Action> undos)
+        {
+            var dialog = scene.TrustMerchantDialog;
+            if (dialog == null) return;
+
+            var list = new List<ClientAuction>();
+            int autoId = 1;
+            foreach (var spec in Elements(data, "listings"))
+            {
+                var item = MakeItem(spec);
+                if (item == null) continue;
+                var seller = Str(spec, "seller") ?? "演示·商人";
+                Enum.TryParse(Str(spec, "itemtype") ?? "Consign", true, out MarketItemType itemType);
+                list.Add(new ClientAuction
+                {
+                    AuctionID = (ulong)autoId++,
+                    Item = item,
+                    Seller = seller,
+                    Price = (uint)Int(spec, "price", 10000),
+                    ConsignmentDate = DateTime.Now,
+                    ItemType = itemType,
+                });
+            }
+            if (list.Count == 0) return;
+
+            var oldListings = dialog.Listings;
+            var oldGameShop = dialog.GameShopListings;
+            int oldPage = dialog.Page, oldPageCount = dialog.PageCount;
+
+            dialog.Listings = list;
+            dialog.Page = 0;
+            dialog.PageCount = 1;
+            dialog.UpdateInterface();
+            undos.Add(() =>
+            {
+                dialog.Listings = oldListings;
+                dialog.GameShopListings = oldGameShop;
+                dialog.Page = oldPage;
+                dialog.PageCount = oldPageCount;
+                dialog.UpdateInterface();
+            });
+        }
+
+        // ---- synthesized hero (hero-only dialogs on a hero-less character) ------
+
+        static readonly HashSet<string> HeroDialogNames = new HashSet<string>
+        { "herodialog", "heroinventorydialog", "herobeltdialog", "herobuffsdialog" };
+
+        // Creates a fabricated UserHeroObject plus the four hero dialogs when the
+        // character has none, so /ui can still review them. Returns an undo action.
+        public static Action EnsureHeroDialogs(GameScene scene, string name)
+        {
+            if (!HeroDialogNames.Contains(Canonicalize(name))) return null;
+            if (MapObject.Hero != null) return null;
+
+            var hero = new UserHeroObject(999999)
+            {
+                Name = "演示·英雄",
+                Level = 40,
+                Class = MirClass.Warrior,
+                Gender = MirGender.Male,
+                Hair = 1,
+                Stats = new Stats(),
+            };
+            var oldHero = MapObject.Hero;
+            MapObject.Hero = hero;
+
+            // undo entries are registered incrementally so a failure part-way
+            // through still cleans up everything created so far
+            var undo = new List<Action> { () => MapObject.Hero = oldHero };
+            try
+            {
+                CreateHeroDialog<CharacterDialog>(scene, () => scene.HeroDialog, v => scene.HeroDialog = v,
+                    () => new CharacterDialog(MirGridType.HeroEquipment, hero) { Visible = false }, undo);
+                CreateHeroDialog<HeroInventoryDialog>(scene, () => scene.HeroInventoryDialog, v => scene.HeroInventoryDialog = v,
+                    () => new HeroInventoryDialog { Visible = false }, undo);
+                CreateHeroDialog<HeroBeltDialog>(scene, () => scene.HeroBeltDialog, v => scene.HeroBeltDialog = v,
+                    () => new HeroBeltDialog { Visible = false }, undo);
+                CreateHeroDialog<BuffDialog>(scene, () => scene.HeroBuffsDialog, v => scene.HeroBuffsDialog = v,
+                    () => new BuffDialog
+                    {
+                        Visible = false,
+                        Location = new System.Drawing.Point(Settings.ScreenWidth - 170, 80),
+                        GetExpandedParameter = () => Settings.ExpandedHeroBuffWindow,
+                        SetExpandedParameter = (value) => Settings.ExpandedHeroBuffWindow = value,
+                    }, undo);
+            }
+            catch
+            {
+                Undo(undo);
+                throw;
+            }
+
+            return () => Undo(undo);
+        }
+
+        static void CreateHeroDialog<T>(GameScene scene, Func<T> get, Action<T> set,
+                                        Func<T> create, List<Action> undo) where T : MirControl
+        {
+            var old = get();
+            if (old != null) return; // already exists from an earlier render
+            var dialog = create();
+            dialog.Parent = scene;
+            set(dialog);
+            undo.Add(() =>
+            {
+                dialog.Dispose();
+                set(old);
+            });
+        }
+
         static void ApplyGoods(GameScene scene, string canonical, JsonElement data, List<Action> undos)
         {
             NPCGoodsDialog dialog =
@@ -481,7 +595,6 @@ namespace Client.Debug
             switch (canonical)
             {
                 case "character":
-                case "herodialog":
                     return "{" +
                         "\"user\":{\"name\":\"演示·战神\",\"level\":45,\"class\":\"Warrior\",\"gender\":\"Male\",\"hair\":1," +
                         "\"hp\":812,\"mp\":126,\"gold\":1234567,\"guildname\":\"天下第一会\",\"guildrank\":\"会长\"," +
@@ -497,6 +610,29 @@ namespace Client.Debug
                         "{\"byType\":\"Ring\",\"slot\":7},{\"byType\":\"Ring\",\"slot\":8}," +
                         "{\"byType\":\"Belt\",\"slot\":10},{\"byType\":\"Boots\",\"slot\":11}]," +
                         "\"page\":\"character\"}";
+
+                case "herodialog":
+                    return "{" +
+                        "\"hero\":{\"name\":\"演示·英雄\",\"level\":40,\"class\":\"Warrior\",\"gender\":\"Male\",\"hair\":1," +
+                        "\"hp\":601,\"mp\":85," +
+                        "\"stats\":{\"AC\":[10,38],\"MAC\":[6,22],\"DC\":[12,55],\"MC\":[2,7],\"SC\":[2,7],\"HP\":601,\"MP\":85," +
+                        "\"Accuracy\":6,\"Agility\":10,\"Luck\":3}}," +
+                        "\"heroequipment\":[" +
+                        "{\"byType\":\"Weapon\",\"slot\":0,\"dura\":7000,\"maxdura\":9000}," +
+                        "{\"byType\":\"Armour\",\"slot\":1,\"dura\":8000,\"maxdura\":11000}," +
+                        "{\"byType\":\"Helmet\",\"slot\":2}," +
+                        "{\"byType\":\"Necklace\",\"slot\":4},{\"byType\":\"Belt\",\"slot\":10},{\"byType\":\"Boots\",\"slot\":11}]," +
+                        "\"page\":\"character\"}";
+
+                case "trustmerchant":
+                    return "{" +
+                        "\"user\":{\"gold\":5234567}," +
+                        "\"listings\":[" +
+                        "{\"byType\":\"Weapon\",\"price\":12500000,\"seller\":\"演示·战神\",\"itemtype\":\"Consign\",\"dura\":8000,\"maxdura\":10000}," +
+                        "{\"byType\":\"Armour\",\"price\":1200000,\"seller\":\"演示·商人B\",\"itemtype\":\"Auction\",\"dura\":9000,\"maxdura\":12000}," +
+                        "{\"byType\":\"Ring\",\"price\":150000,\"seller\":\"演示·商人A\",\"itemtype\":\"Consign\"}," +
+                        "{\"byType\":\"Potion\",\"count\":3,\"price\":50000,\"seller\":\"演示·商人C\",\"itemtype\":\"Consign\"}," +
+                        "{\"byType\":\"Book\",\"price\":5000,\"seller\":\"演示·商人B\",\"itemtype\":\"Auction\"}]}";
 
                 case "characterstatus":
                     return "{" +
