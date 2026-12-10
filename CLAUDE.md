@@ -199,12 +199,16 @@ Find the client window by owner PID via `CGWindowList`.
     synthetic `component-*` canvases.
 
 - `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`),
-  ALL code-drawn (no texture sampling — the big-map frame texture #820 bakes
-  an NPC list, search box and vignette that caused tonal/resolution seams):
-  `OrnateFrame.Draw(x,y,w,h)` (band + gold border line + inner frame line +
-  dark interior; Edge=18) and `PillButton` (gold pill). Header text of framed
-  panels must start at y+20 (`OrnateFrame.HeaderInset`) so it sits in the dark
-  interior, not on the band.
+  ALL code-drawn (no texture sampling — the old big-map frame texture #820
+  baked an NPC list, search box and vignette that caused tonal/resolution
+  seams): `OrnateFrame.Draw(x,y,w,h,footerHeight)` (band + gold border line +
+  inner frame line + dark interior + carved corner ornaments + optional
+  footer band for buttons; Edge=18) and `PillButton` (gold pill). The ornate
+  container family is migrated off texture frames: QuestList/QuestDetail/
+  QuestDiary (Prguse 950/960/961) and BigMapDialog (#820) all draw
+  OrnateFrame in DrawControl overrides — new panels should do the same.
+  Header text of framed panels must start at y+20 (`OrnateFrame.HeaderInset`)
+  so it sits in the dark interior, not on the band.
   - `POST /click?id=&link=`, `/text?id=` (UTF-8 body), `/chat`, `/focus`,
     `/move` (`save=1`), `/walk`, `/logout`, `/target?name=`,
     `/language?lang=English|Chinese`, `/lock?id=&tab=&toggle=1&clear=1`,
