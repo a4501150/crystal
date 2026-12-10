@@ -2561,14 +2561,14 @@ namespace Client.MirScenes
 
         private void ObjectRemove(S.ObjectRemove p)
         {
-            if (p.ObjectID == User.ObjectID) return;
+            if (User != null && p.ObjectID == User.ObjectID) return;
 
             if (MapControl.Objects.TryGetValue(p.ObjectID, out MapObject ob))
                 ob.Remove();
         }
         private void ObjectTurn(S.ObjectTurn p)
         {
-            if (p.ObjectID == User.ObjectID && !Observing) return;
+            if (User != null && p.ObjectID == User.ObjectID && !Observing) return;
 
             if (MapControl.Objects.TryGetValue(p.ObjectID, out MapObject ob))
                 ob.ActionFeed.Add(new QueuedAction { Action = MirAction.Standing, Direction = p.Direction, Location = p.Location });
@@ -2576,7 +2576,7 @@ namespace Client.MirScenes
 
         private void ObjectWalk(S.ObjectWalk p)
         {
-            if (p.ObjectID == User.ObjectID && !Observing) return;
+            if (User != null && p.ObjectID == User.ObjectID && !Observing) return;
 
             if (p.ObjectID == Hero?.ObjectID)
                 Hero.CurrentLocation = p.Location;
@@ -2587,7 +2587,7 @@ namespace Client.MirScenes
 
         private void ObjectRun(S.ObjectRun p)
         {
-            if (p.ObjectID == User.ObjectID && !Observing) return;
+            if (User != null && p.ObjectID == User.ObjectID && !Observing) return;
 
             if (p.ObjectID == Hero?.ObjectID)
                 Hero.CurrentLocation = p.Location;
