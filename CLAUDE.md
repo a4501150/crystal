@@ -168,13 +168,30 @@ Find the client window by owner PID via `CGWindowList`.
     `/quests[?idx=N]` (quest list with NPC bindings — flags NO-FINISH /
     UNRESOLVED-FINISH for quests whose bindings don't resolve via nav graph).
   - `POST /key?key=B` — synthesize a game keybind keydown (B big map, M minimap).
-  - `GET /ui` — WYSIWYG UI preview page (HTML; renders each dialog on demand,
-    1x-6x scale buttons). `GET /ui/preview?dialog=X&scale=N` returns the PNG
-    bytes; `GET /ui/shot?dialog=X&scale=N` writes
-    `ClientRun/ui-preview/<name>_xN.png` and returns the path. Dialogs:
-    tracking | targets | bigmap | overview | questlist, or any public
-    GameScene MirControl field name. Renders OFFSCREEN via a temp `Surface` +
+  - `GET /ui` — WYSIWYG UI preview page (HTML; catalogs EVERY GameScene dialog
+    via reflection plus special views overview/character-status/character-skill/
+    character-state; lazy per-card PNG rendering, 1x-6x scale buttons).
+    `GET /ui/preview?dialog=X&scale=N` returns the PNG bytes; `GET /ui/shot?dialog=X&scale=N`
+    writes `ClientRun/ui-preview/<name>_xN.png` and returns the path. Dialog names
+    match with or without the `Dialog` suffix (`inventory` → InventoryDialog);
+    hero-only dialogs (HeroDialog/HeroInventoryDialog/HeroBeltDialog/HeroBuffsDialog)
+    need a character with a hero. Renders OFFSCREEN via a temp `Surface` +
     `ContentScale`, restoring the real screen untouched.
+  - Per-dialog demo data (`Client.KNI/Debug/UiDemoData.cs`): before an offscreen
+    render the live state is swapped with fabricated data and restored after the
+    draw. `POST /ui/data?dialog=X` (JSON body) stores custom data; `GET /ui/data?dialog=X`
+    returns `{preset, custom}`; `GET /ui/preset?dialog=X` returns the built-in
+    preset; `POST /ui/data?dialog=X&reset=1` reverts to client data. JSON schema:
+    `user`/`hero` (name/level/class/gender/hair/hp/mp/gold→GameScene.Gold/experience/
+    guildname/guildrank/tradegold + `stats` {"AC":[min,max],"DC":…,scalar Stat names}),
+    item arrays `inventory/equipment/trade/questinventory/storage/guildstorage/refine/
+    inspect/awake/mailparcel/craft/guesttrade/heroinventory/heroequipment` (each entry
+    `{"name"|"index"|"byType"+"pick","count","dura","maxdura","slot"}` — resolved against
+    GameScene.ItemInfoList), `magics` [{name,level,key,icon}] (clones live magic by name),
+    `npctext` (string or lines; `\n` splits; supports `<text/@@link>` hyperlinks),
+    `goods` (NPCGoodsDialog family; NPCRate faked to 1 for prices), `labels`
+    {LabelFieldName:text}, `page` (character|status|state|skill). Injection calls the
+    dialog's RefreshInterface so derived labels recompute.
 
 - `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`),
   ALL code-drawn (no texture sampling — the big-map frame texture #820 bakes
