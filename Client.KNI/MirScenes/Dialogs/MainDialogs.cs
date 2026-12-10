@@ -500,7 +500,7 @@ namespace Client.MirScenes.Dialogs
 
             if (hpOnly) return;
 
-            if (User.MP != User.Stats[Stat.MP])
+            if (User != null && User.MP != User.Stats[Stat.MP])
                 height = (int)(80 * User.MP / (float)User.Stats[Stat.MP]);
             else
                 height = 80;
@@ -564,10 +564,9 @@ namespace Client.MirScenes.Dialogs
     {
         public List<ChatHistory> FullHistory = new List<ChatHistory>();
         public List<ChatHistory> History = new List<ChatHistory>();
-        public List<MirLabel> ChatLines = new List<MirLabel>();
+        public List<MirRichTextLine> ChatLines = new List<MirRichTextLine>();
 
         public List<ChatItem> LinkedItems = new List<ChatItem>();
-        public List<MirLabel> LinkedItemButtons = new List<MirLabel>();
 
         public MirButton HomeButton, UpButton, EndButton, DownButton, PositionBar;
         public MirImageControl CountBar;
@@ -940,11 +939,7 @@ namespace Client.MirScenes.Dialogs
             for (int i = 0; i < ChatLines.Count; i++)
                 ChatLines[i].Dispose();
 
-            for (int i = 0; i < LinkedItemButtons.Count; i++)
-                LinkedItemButtons[i].Dispose();
-
             ChatLines.Clear();
-            LinkedItemButtons.Clear();
 
             if (StartIndex >= History.Count) StartIndex = History.Count - 1;
             if (StartIndex < 0) StartIndex = 0;
@@ -957,116 +952,86 @@ namespace Client.MirScenes.Dialogs
             }
 
             int y = 1;
+            int chatLineWidth = Math.Max(100, Size.Width - 20);
 
             for (int i = StartIndex; i < History.Count; i++)
             {
-                MirLabel temp = new MirLabel
+                string currentLine = History[i].Text ?? string.Empty;
+                Color baseColor = History[i].ForeColour;
+
+                var spans = new List<RichTextSpan>();
+                int cursor = 0;
+
+                foreach (Match match in RegexFunctions.ChatItemLinks.Matches(currentLine).Cast<Match>().OrderBy(o => o.Index))
                 {
-                    AutoSize = true,
+                    if (match.Index < cursor)
+                        continue;
+
+                    if (match.Index > cursor)
+                        spans.Add(new RichTextSpan { Text = currentLine.Substring(cursor, match.Index - cursor), Color = baseColor });
+
+                    string[] values = match.Groups[1].Captures[0].Value.Split('/');
+                    string itemName = values[0];
+                    UserItem linkedItem = values.Length > 1 && ulong.TryParse(values[1], out ulong uniqueId)
+                        ? GameScene.ChatItemList.FirstOrDefault(x => x.UniqueID == uniqueId)
+                        : null;
+
+                    if (linkedItem != null)
+                    {
+                        UserItem capturedItem = linkedItem;
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = itemName,
+                            Color = Color.Blue,
+                            HoverColor = Color.Red,
+                            PressedColor = Color.Blue,
+                            Sound = SoundList.ButtonC,
+                            LinkTag = $"ITEM:{capturedItem.UniqueID}",
+                            OnMouseLeave = () => GameScene.Scene.DisposeItemLabel(),
+                            OnClick = () => GameScene.Scene.CreateItemLabel(capturedItem),
+                        });
+                    }
+                    else
+                    {
+                        spans.Add(new RichTextSpan { Text = itemName, Color = baseColor });
+                    }
+
+                    cursor = match.Index + match.Length;
+                }
+
+                if (cursor < currentLine.Length)
+                    spans.Add(new RichTextSpan { Text = currentLine.Substring(cursor), Color = baseColor });
+
+                var lineControl = new MirRichTextLine
+                {
                     BackColour = History[i].BackColour,
-                    ForeColour = History[i].ForeColour,
                     Location = new Point(1, y),
+                    Size = new Size(chatLineWidth, 14),
                     OutLine = false,
                     Parent = this,
-                    Text = History[i].Text,
                     Font = ChatFont,
+                    CatchLineClick = true,
                 };
-                temp.MouseWheel += ChatPanel_MouseWheel;
-                ChatLines.Add(temp);
-
-                temp.Click += (o, e) =>
+                lineControl.MouseWheel += ChatPanel_MouseWheel;
+                lineControl.OnLineClick = plain =>
                 {
-                    if (!(o is MirLabel l)) return;
-
-                    string[] parts = l.Text.Split(':', ' ');
+                    string[] parts = plain.Split(':', ' ');
                     if (parts.Length == 0) return;
 
                     string name = Regex.Replace(parts[0], "[^A-Za-z0-9]", "");
-
                     ChatTextBox.SetFocus();
                     ChatTextBox.Text = string.Format("/{0} ", name);
                     ChatTextBox.Visible = true;
                     ChatTextBox.TextBox.SelectionLength = 0;
                     ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
                 };
-
-                string currentLine = History[i].Text;
-
-                int oldLength = currentLine.Length;
-
-                Capture capture = null;
-
-                foreach (Match match in RegexFunctions.ChatItemLinks.Matches(currentLine).Cast<Match>().OrderBy(o => o.Index).ToList())
-                {
-                    try
-                    {
-                        int offSet = oldLength - currentLine.Length;
-
-                        capture = match.Groups[1].Captures[0];
-                        string[] values = capture.Value.Split('/');
-                        currentLine = currentLine.Remove(capture.Index - 1 - offSet, capture.Length + 2).Insert(capture.Index - 1 - offSet, values[0]);
-                        // exact ink advance of the prefix — same fix as the
-                        // quest board colour markers (MeasureText drops the
-                        // trailing space; the old -10px fudge misregistered
-                        // the coloured copy against the white body text)
-                        string prefix = currentLine.Substring(0, capture.Index - 1 - offSet);
-                        Point offset = NPCDialog.CalculateLinkOffset(prefix, temp);
-
-                        ChatLink(values[0], ulong.Parse(values[1]), temp.Location.Add(offset));
-                    }
-                    catch(Exception ex)
-                    {
-                        //Temporary debug to catch unknown error
-                        CMain.SaveError(ex.ToString());
-                        CMain.SaveError(currentLine);
-                        CMain.SaveError(capture.Value);
-                        throw;
-                    }
-                }
-
-                temp.Text = currentLine;
+                lineControl.SetSpans(spans);
+                ChatLines.Add(lineControl);
 
                 y += 13;
                 if (i - StartIndex == LineCount - 1) break;
             }
 
-        }
-
-        private void ChatLink(string name, ulong uniqueID, Point p)
-        {
-            UserItem item = GameScene.ChatItemList.FirstOrDefault(x => x.UniqueID == uniqueID);
-
-            if (item != null)
-            {
-                MirLabel temp = new MirLabel
-                {
-                    AutoSize = true,
-                    Visible = true,
-                    Parent = this,
-                    Location = p,
-                    Text = name,
-                    ForeColour = Color.Blue,
-                    Sound = SoundList.ButtonC,
-                    Font = ChatFont,
-                    OutLine = false,
-                };
-
-                temp.MouseEnter += (o, e) => temp.ForeColour = Color.Red;
-                temp.MouseLeave += (o, e) =>
-                {
-                    GameScene.Scene.DisposeItemLabel();
-                    temp.ForeColour = Color.Blue;
-                };
-                temp.MouseDown += (o, e) => temp.ForeColour = Color.Blue;
-                temp.MouseUp += (o, e) => temp.ForeColour = Color.Red;
-
-                temp.Click += (o, e) =>
-                {
-                    GameScene.Scene.CreateItemLabel(item);
-                };
-
-                LinkedItemButtons.Add(temp);
-            }
         }
 
 

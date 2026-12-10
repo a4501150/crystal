@@ -1,9 +1,9 @@
 [@Description]
-A Mysterious Stone... with unknown ancient symbols.
-There must be a way to scyther these symbols.
+一块刻满未知古老符文的神秘石碑……
+一定有某种方法可以破译这些符文。
 
 [@TaskDescription]
-Search {OmaCavern/Yellow} for the {AncientScyther/LightSteelBlue}.
+在{半兽人古墓/Yellow}中寻找{古代镰刀/LightSteelBlue}。
 
 [@Completion]
 

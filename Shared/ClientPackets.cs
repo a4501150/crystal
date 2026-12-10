@@ -2705,4 +2705,53 @@ namespace ClientPackets
             writer.Write(HeroInventory);
         }
     }
+
+    public sealed class SetLanguage : Packet
+    {
+        public override short Index => (short)ClientPacketIds.SetLanguage;
+        public string Language = "English";
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Language = reader.ReadString();
+        }
+
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Language ?? "English");
+        }
+    }
+
+    public sealed class RequestWorldNavGraph : Packet
+    {
+        public override short Index => (short)ClientPacketIds.RequestWorldNavGraph;
+
+        protected override void ReadPacket(BinaryReader reader) { }
+        protected override void WritePacket(BinaryWriter writer) { }
+    }
+
+    public sealed class QueryMonsterPositions : Packet
+    {
+        public override short Index => (short)ClientPacketIds.QueryMonsterPositions;
+
+        public int MonsterIndex;
+        public int MapIndex;
+        public int X;
+        public int Y;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            MonsterIndex = reader.ReadInt32();
+            MapIndex = reader.ReadInt32();
+            X = reader.ReadInt32();
+            Y = reader.ReadInt32();
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(MonsterIndex);
+            writer.Write(MapIndex);
+            writer.Write(X);
+            writer.Write(Y);
+        }
+    }
 }

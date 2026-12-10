@@ -13,8 +13,7 @@ namespace Client.MirScenes.Dialogs
         public static Regex L = new Regex(@"\(((.*?)\/(.*?))\)");
 
         public MirButton CloseButton, UpButton, DownButton, PositionBar, OkButton;
-        public MirLabel[] TextLabel;
-        public List<MirLabel> TextButtons;
+        public List<MirRichTextLine> RichLines;
         public MirImageControl TitleLabel;
         public MirLabel NameLabel;
 
@@ -31,8 +30,7 @@ namespace Client.MirScenes.Dialogs
             Index = 961;
             Library = Libraries.Prguse;
             Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 3);
-            TextLabel = new MirLabel[40];
-            TextButtons = new List<MirLabel>();
+            RichLines = new List<MirRichTextLine>();
 
             MouseWheel += LoginNoticeDialog_MouseWheel;
 
@@ -242,15 +240,9 @@ namespace Client.MirScenes.Dialogs
                 }
             }
 
-            for (int i = 0; i < TextButtons.Count; i++)
-                TextButtons[i].Dispose();
-
-            for (int i = 0; i < TextLabel.Length; i++)
-            {
-                if (TextLabel[i] != null) TextLabel[i].Text = "";
-            }
-
-            TextButtons.Clear();
+            for (int i = 0; i < RichLines.Count; i++)
+                RichLines[i].Dispose();
+            RichLines.Clear();
 
             if (!string.IsNullOrEmpty(Notice.Title))
             {
@@ -261,113 +253,75 @@ namespace Client.MirScenes.Dialogs
 
             for (int i = _index; i < lastLine; i++)
             {
-                TextLabel[i] = new MirLabel
+                if (i >= lines.Count || string.IsNullOrEmpty(lines[i]))
+                    continue;
+
+                string currentLine = lines[i];
+
+                var matchList = new List<Match>();
+                matchList.AddRange(C.Matches(currentLine).Cast<Match>());
+                matchList.AddRange(L.Matches(currentLine).Cast<Match>());
+
+                var spans = new List<RichTextSpan>();
+                int cursor = 0;
+
+                foreach (Match match in matchList.OrderBy(o => o.Index))
+                {
+                    if (match.Index < cursor)
+                        continue;
+
+                    if (match.Index > cursor)
+                        spans.Add(new RichTextSpan { Text = currentLine.Substring(cursor, match.Index - cursor), Color = Color.White });
+
+                    string txt = match.Groups[2].Captures[0].Value;
+                    string action = match.Groups[3].Captures[0].Value;
+
+                    if (L.IsMatch(match.Value))
+                    {
+                        string capturedUrl = action;
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = txt,
+                            Color = Color.Yellow,
+                            HoverColor = Color.Red,
+                            PressedColor = Color.Orange,
+                            Sound = SoundList.ButtonC,
+                            LinkTag = capturedUrl,
+                            OnClick = () =>
+                            {
+                                if (capturedUrl.StartsWith("http://", true, CultureInfo.InvariantCulture) ||
+                                    capturedUrl.StartsWith("https://", true, CultureInfo.InvariantCulture))
+                                {
+                                    Process.Start(new ProcessStartInfo { FileName = capturedUrl, UseShellExecute = true });
+                                }
+                            },
+                        });
+                    }
+                    else if (C.IsMatch(match.Value))
+                    {
+                        spans.Add(new RichTextSpan { Text = txt, Color = ColorCompat.FromName(action) });
+                    }
+
+                    cursor = match.Index + match.Length;
+                }
+
+                if (cursor < currentLine.Length)
+                    spans.Add(new RichTextSpan { Text = currentLine.Substring(cursor), Color = Color.White });
+
+                var lineControl = new MirRichTextLine
                 {
                     Font = font,
-                    DrawFormat = TextFormatFlags.WordBreak,
+                    OutLine = true,
                     Visible = true,
                     Parent = this,
                     Size = new Size(420, 20),
                     Location = new Point(25, 50 + (i - _index) * 20),
-                    NotControl = true
                 };
-
-                if (i >= lines.Count)
-                {
-                    TextLabel[i].Text = string.Empty;
-                    continue;
-                }
-
-                string currentLine = lines[i];
-
-                List<Match> matchList = C.Matches(currentLine).Cast<Match>().ToList();
-                matchList.AddRange(L.Matches(currentLine).Cast<Match>());
-
-                int oldLength = currentLine.Length;
-
-                foreach (Match match in matchList.OrderBy(o => o.Index).ToList())
-                {
-                    int offSet = oldLength - currentLine.Length;
-
-                    Capture capture = match.Groups[1].Captures[0];
-                    string txt = match.Groups[2].Captures[0].Value;
-                    string action = match.Groups[3].Captures[0].Value;
-
-                    currentLine = currentLine.Remove(capture.Index - 1 - offSet, capture.Length + 2).Insert(capture.Index - 1 - offSet, txt);
-                    string text = currentLine.Substring(0, capture.Index - 1 - offSet) + " ";
-                    Size size = TextRenderer.MeasureText(CMain.Graphics, text, TextLabel[i].Font, TextLabel[i].Size, TextFormatFlags.TextBoxControl);
-
-                    if (L.Match(match.Value).Success)
-                    {
-                        NewLink(txt, action, TextLabel[i].Location.Add(new Point(size.Width - 11, 0)));
-                    }
-
-                    if (C.Match(match.Value).Success)
-                    {
-                        NewColour(txt, action, TextLabel[i].Location.Add(new Point(size.Width - 11, 0)));
-                    }
-                }
-
-                TextLabel[i].Text = currentLine;
-                TextLabel[i].MouseWheel += LoginNoticeDialog_MouseWheel;
-
+                lineControl.MouseWheel += LoginNoticeDialog_MouseWheel;
+                lineControl.SetSpans(spans);
+                RichLines.Add(lineControl);
             }
             OkButton.BringToFront();
-        }
-
-        private void NewLink(string text, string link, Point p)
-        {
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = Color.Yellow,
-                Sound = SoundList.ButtonC,
-                Font = font
-            };
-
-
-            temp.MouseEnter += (o, e) => temp.ForeColour = Color.Red;
-            temp.MouseLeave += (o, e) => temp.ForeColour = Color.Yellow;
-            temp.MouseDown += (o, e) => temp.ForeColour = Color.Yellow;
-            temp.MouseUp += (o, e) => temp.ForeColour = Color.Red;
-
-            temp.Click += (o, e) =>
-            {
-                if (link.StartsWith("http://", true, CultureInfo.InvariantCulture))
-                {
-                    System.Diagnostics.Process.Start(new ProcessStartInfo
-                    {
-                        FileName = link,
-                        UseShellExecute = true
-                    });
-                }
-            };
-            temp.MouseWheel += LoginNoticeDialog_MouseWheel;
-
-            TextButtons.Add(temp);
-        }
-
-        private void NewColour(string text, string colour, Point p)
-        {
-            Color textColour = ColorCompat.FromName(colour);
-
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = textColour,
-                Font = font
-            };
-            temp.MouseWheel += LoginNoticeDialog_MouseWheel;
-
-            TextButtons.Add(temp);
         }
     }
 }

@@ -12,6 +12,15 @@ namespace Client.MirSounds.Libraries
         {
             Index = index;
 
+            // compiled tier first: decode GameData/AssetsCompiled/audio/*.opus
+            // via sound_manifest.json (falls through when nothing is compiled)
+            if (OpusAudioLoader.TryLoadForIndex(index, fileName, out SoundEffect opusEffect))
+            {
+                Effect = opusEffect;
+                return;
+            }
+
+            // legacy tier: .wav under GameData/Assets/Sound
             fileName = Path.Combine(Settings.SoundPath, fileName);
             string fileType = Path.GetExtension(fileName);
 

@@ -1,10 +1,9 @@
 [@Description]
-There seem's tobe a pattern to the Scyther..
-Maybe someone in {CastleBichon/Yellow} can scyther the
-ancient symbols.
+这把古代镰刀上似乎暗藏规律……
+也许{比奇城/Yellow}里有人能够破译这些古老的符文。
 
 [@TaskDescription]
-Return to {CastleBichon/Yellow} Enquire about the symbols.
+返回{比奇城/Yellow}打听这些符文的含义。
 
 [@Completion]
 
@@ -13,10 +12,10 @@ Return to {CastleBichon/Yellow} Enquire about the symbols.
 [@ItemTasks]
 
 [@FlagTasks]
-533 "Enquire at the Library."
-534 "Enquire at the Inn."
-535 "Finally Understand how the Scyther Works."
-536 "Return to the MysteriousStone in OmaCavern."
+533 "前往书店打听。"
+534 "前往客栈打听。"
+535 "终于弄清古代镰刀的用法。"
+536 "返回半兽人古墓的神秘石碑处。"
 
 [@CarryItems]
 

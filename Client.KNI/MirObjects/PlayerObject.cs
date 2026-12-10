@@ -1480,6 +1480,7 @@ namespace Client.MirObjects
                             else
                             {
                                 Network.Enqueue(new C.Harvest { Direction = Direction });
+                                Console.WriteLine($"[LOOT] C.Harvest sent dir={Direction} t={CMain.Time}");
                                 MapControl.NextAction = CMain.Time + 2500;
                             }
                             break;

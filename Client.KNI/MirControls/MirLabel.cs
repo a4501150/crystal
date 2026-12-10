@@ -199,23 +199,32 @@ namespace Client.MirControls
                 TextureSize = Size;
             }
 
-            using (Graphics graphics = new Graphics(Size.Width, Size.Height))
+            using (Graphics graphics = new Graphics(Size.Width, Size.Height, DXManager.DpiScale))
             {
                 graphics.Clear(BackColour);
 
                 if (OutLine)
                 {
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 0, Size.Width, Size.Height), OutLineColour, DrawFormat);
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, 1, Size.Width, Size.Height), OutLineColour, DrawFormat);
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(2, 1, Size.Width, Size.Height), OutLineColour, DrawFormat);
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 2, Size.Width, Size.Height), OutLineColour, DrawFormat);
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 1, Size.Width, Size.Height), ForeColour, DrawFormat);
+                    int iw = Math.Max(1, Size.Width - 2);
+                    int ih = Math.Max(1, Size.Height - 2);
+                    if (graphics.Scale > 1.1f)
+                    {
+                        TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, 0, iw, ih), OutLineColour, DrawFormat);
+                        TextRenderer.DrawText(graphics, Text, Font, new Rectangle(2, 0, iw, ih), OutLineColour, DrawFormat);
+                        TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, 2, iw, ih), OutLineColour, DrawFormat);
+                        TextRenderer.DrawText(graphics, Text, Font, new Rectangle(2, 2, iw, ih), OutLineColour, DrawFormat);
+                    }
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 0, iw, ih), OutLineColour, DrawFormat);
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(0, 1, iw, ih), OutLineColour, DrawFormat);
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(2, 1, iw, ih), OutLineColour, DrawFormat);
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 2, iw, ih), OutLineColour, DrawFormat);
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 1, iw, ih), ForeColour, DrawFormat);
                 }
                 else
-                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 0, Size.Width, Size.Height), ForeColour, DrawFormat);
+                    TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 0, Math.Max(1, Size.Width - 1), Size.Height), ForeColour, DrawFormat);
 
                 ControlTexture?.Dispose();
-                ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice));
+                ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice), graphics.Scale);
             }
 
             DXManager.Sprite.Flush();

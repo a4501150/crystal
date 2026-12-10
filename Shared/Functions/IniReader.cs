@@ -37,10 +37,17 @@ public class InIReader
         for (int a = 0; a < _contents.Count; a++)
             if (String.CompareOrdinal(_contents[a], "[" + section + "]") == 0)
                 for (int b = a + 1; b < _contents.Count; b++)
+                {
                     if (String.CompareOrdinal(_contents[b].Split('=')[0], key) == 0)
-                        return _contents[b].Split('=')[1];
-                    else if (_contents[b].StartsWith("[") && _contents[b].EndsWith("]"))
+                    {
+                        // values may contain '=' themselves (e.g. MySQL connection strings),
+                        // so split only on the FIRST '=' and return the complete remainder
+                        int sep = _contents[b].IndexOf('=');
+                        return sep >= 0 ? _contents[b].Substring(sep + 1) : string.Empty;
+                    }
+                    if (_contents[b].StartsWith("[") && _contents[b].EndsWith("]"))
                         return null;
+                }
         return null;
     }
 

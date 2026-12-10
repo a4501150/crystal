@@ -21,7 +21,6 @@ namespace Client
 
 #if DEBUG
             Settings.UseTestConfig = true;
-            Client.Debug.DebugServer.Start(8777);
 #endif
 
             try
@@ -29,6 +28,9 @@ namespace Client
                 Packet.IsServer = false;
                 Settings.Load();
 
+#if DEBUG
+                Client.Debug.DebugServer.Start(8777);
+#endif
                 CheckResolutionSetting();
 
                 using (Form = new CMain())

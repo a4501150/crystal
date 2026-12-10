@@ -66,6 +66,16 @@ public class ItemInfo
         Stats = new Stats();
     }
 
+    public ItemInfo WithLocalizedName(string localizedName)
+    {
+        if (string.IsNullOrWhiteSpace(localizedName) || string.Equals(Name, localizedName, StringComparison.Ordinal))
+            return this;
+
+        ItemInfo copy = (ItemInfo)MemberwiseClone();
+        copy.Name = localizedName;
+        return copy;
+    }
+
     public ItemInfo(BinaryReader reader, int version = int.MaxValue, int customVersion = int.MaxValue)
     {
         Index = reader.ReadInt32();

@@ -56,7 +56,8 @@ namespace Client.MirSounds
 
             SupportedFileTypes = new List<string>
             {
-                ".wav",
+                ".opus", // compiled tier (GameData/AssetsCompiled/audio, via OpusAudioLoader)
+                ".wav",  // legacy tier (GameData/Assets/Sound)
             };
 
             SoundList.LoadSoundList();

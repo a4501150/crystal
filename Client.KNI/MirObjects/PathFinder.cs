@@ -130,6 +130,11 @@ namespace Client.MirObjects
 
         public int GCost, HCost;
 
+        // Search-generation stamp: the grid is shared across queries, so costs
+        // from an earlier search are stale; a node only counts as visited when
+        // its stamp matches the current search id.
+        public int SearchStamp;
+
         public int FCost
         {
             get { return GCost + HCost; }
@@ -191,18 +196,33 @@ namespace Client.MirObjects
             }
         }
 
-        public List<Node> FindPath(Point start, Point target, int MaxNodes = 0)
+        private int _searchId;
+
+        public List<Node> FindPath(Point start, Point target, int MaxNodes = 0, int MaxExplore = 0)
         {
+            int searchId = ++_searchId;
+
             Node startNode = GetNode(start);
             Node targetNode = GetNode(target);
+
+            startNode.SearchStamp = searchId;
+            startNode.GCost = 0;
+            startNode.HCost = GetDistance(startNode, targetNode);
+            startNode.Parent = null;
 
             Heap<Node> openSet = new Heap<Node>(MaxSize);
             HashSet<Node> closedSet = new HashSet<Node>();
 
             openSet.Add(startNode);
 
+            int expansions = 0;
             while (openSet.Count > 0)
             {
+                // Unreachable targets (e.g. a mob standing on a blocked cell) can
+                // blow up into a full-map search; cap the work when requested.
+                if (MaxExplore > 0 && ++expansions > MaxExplore)
+                    return null;
+
                 Node currentNode = openSet.RemoveFirst();
 
                 closedSet.Add(currentNode);
@@ -219,8 +239,9 @@ namespace Client.MirObjects
                         continue;
 
                     int newMovementCostToNeighbor = currentNode.GCost + GetDistance(currentNode, neighbor);
-                    if (newMovementCostToNeighbor < neighbor.GCost || !openSet.Contains(neighbor))
+                    if (neighbor.SearchStamp != searchId || newMovementCostToNeighbor < neighbor.GCost)
                     {
+                        neighbor.SearchStamp = searchId;
                         neighbor.GCost = newMovementCostToNeighbor;
                         neighbor.HCost = GetDistance(neighbor, targetNode);
                         neighbor.Parent = currentNode;

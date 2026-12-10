@@ -36,10 +36,14 @@
     <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
     <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="2.1.7" />
     <PackageReference Include="SixLabors.Fonts" Version="2.1.3" />
+    <!-- pure-C# Opus decoder for the compiled .opus audio assets -->
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.6" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Shared\Shared.csproj" />
+    <ProjectReference Include="..\Client.Core\Client.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

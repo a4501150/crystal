@@ -30,7 +30,7 @@ namespace Server.MirDatabase
 
         public AuctionInfo(CharacterInfo info, UserItem item, uint price, MarketItemType itemType)
         {
-            AuctionID = ++Envir.NextAuctionID;
+            AuctionID = Envir.AllocateAuctionID();
             SellerIndex = info.Index;
             SellerInfo = info;
             ConsignmentDate = Envir.Now;

@@ -1,207 +1,83 @@
-using System.Collections.Concurrent;
-using System.Net.Sockets;
-using System.Reflection;
-using System.Text;
+using System.Diagnostics;
+using Client.Core;
+using Client.Core.State;
 
-namespace TestClient
+namespace TestClient;
+
+internal static class Program
 {
-    static class Program
+    private const string Host = "127.0.0.1";
+    private const int Port = 7000;
+    private const string AccountId = "mactest1";
+    private const string Password = "test1234";
+
+    private static async Task<int> Main(string[] args)
     {
-        const string Host = "127.0.0.1";
-        const int Port = 7000;
+        var sw = Stopwatch.StartNew();
+        using var session = ClientSessionFactory.Create(initialLanguage: "English");
 
-        static readonly string AccountId = "mactest1";
-        const string Password = "test1234";
-        static readonly string CharName = "MacT" + Random.Shared.Next(1000, 9999);
+        session.SystemNotice += msg => Console.WriteLine($"[Notice] {msg}");
+        session.ChatReceived += c => Console.WriteLine($"[Chat:{c.Type}] {c.Message}");
+        session.MapChanged += (id, title) => Console.WriteLine($"[Map] Entered '{title}' (index={id})");
 
-        static readonly BlockingCollection<Packet> Received = new(new ConcurrentQueue<Packet>());
-        static readonly object SendLock = new();
-        static NetworkStream Stream;
+        Console.WriteLine($"[TestClient/Client.Core] Connecting to {Host}:{Port} ...");
+        session.Connect(Host, Port);
 
-        static class Process
+        await WaitUntil(session, sw, () => session.Stage == SessionStage.Login, 15000, "Login stage");
+        Console.WriteLine("[TestClient] Handshake accepted -> Login stage");
+
+        session.Login(AccountId, Password);
+        await WaitUntil(session, sw, () => session.Stage == SessionStage.Select, 15000, "Select stage");
+        Console.WriteLine($"[TestClient] Logged in. Characters: {session.Player.Characters.Count}");
+
+        if (session.Player.Characters.Count == 0)
         {
-            public static readonly DateTime StartUtc = DateTime.UtcNow;
+            string charName = "MacT" + Random.Shared.Next(1000, 9999);
+            session.CreateCharacter(charName, MirGender.Male, MirClass.Warrior);
+            await WaitUntil(session, sw, () => session.Player.Characters.Count > 0, 15000, "NewCharacterSuccess");
         }
 
-        static async Task Main()
+        var chosen = session.Player.Characters[0];
+        Console.WriteLine($"[TestClient] Entering world as '{chosen.Name}' (index={chosen.Index})");
+        session.StartGame(chosen.Index);
+
+        await WaitUntil(session, sw, () => session.Stage == SessionStage.InGame && session.Player.ObjectId != 0, 20000, "InGame + UserInformation");
+        Console.WriteLine($"[TestClient] In world: player={session.Player.Name} map={session.World.MapTitle} loc={session.Player.Location} gold={session.Player.Gold}");
+
+        foreach (var dir in new[] { MirDirection.Up, MirDirection.Right, MirDirection.Down, MirDirection.Left })
         {
-            Packet.IsServer = false; // parse incoming packets as server->client
-
-            Console.WriteLine($"[Test] Connecting to {Host}:{Port} ...");
-            using var client = new TcpClient(Host, Port);
-            Console.WriteLine("[Test] Connected.");
-
-            var stream = client.GetStream();
-            Stream = stream;
-            _ = Task.Run(() => ReadLoop(stream));
-
-            // the server drops idle connections after ~10s, so keep it warm
-            using var keepAlive = new System.Threading.Timer(
-                _ => { try { Send(Stream, new ClientPackets.KeepAlive { Time = 0 }); } catch { } }, null, 1000, 1500);
-
-            // server greets with Connected; then we announce our version
-            await WaitFor<ServerPackets.Connected>();
-            Send(stream, new ClientPackets.ClientVersion { VersionHash = Array.Empty<byte>() });
-            var version = await WaitFor<ServerPackets.ClientVersion>();
-            Console.WriteLine($"[Test] ClientVersion result: {version.Result} (1 = accepted)");
-
-            // create account
-            Send(stream, new ClientPackets.NewAccount
-            {
-                AccountID = AccountId,
-                Password = Password,
-                BirthDate = new DateTime(1990, 1, 1),
-                UserName = "Mac Tester",
-                SecretQuestion = "q",
-                SecretAnswer = "a",
-                EMailAddress = "test@test.local",
-            });
-            var newAccount = await WaitFor<ServerPackets.NewAccount>();
-            Console.WriteLine($"[Test] NewAccount result: {newAccount.Result} (8 = created, 7 = already exists)");
-
-            // login
-            Send(stream, new ClientPackets.Login { AccountID = AccountId, Password = Password });
-            var loginSuccess = await WaitFor<ServerPackets.LoginSuccess>();
-            Console.WriteLine($"[Test] LoginSuccess, characters on account: {loginSuccess.Characters.Count}");
-
-            int characterIndex;
-            if (loginSuccess.Characters.Count == 0)
-            {
-                Send(stream, new ClientPackets.NewCharacter
-                {
-                    Name = CharName,
-                    Gender = MirGender.Male,
-                    Class = MirClass.Warrior,
-                });
-                var newChar = await WaitFor<ServerPackets.NewCharacterSuccess>();
-                characterIndex = newChar.CharInfo.Index;
-                Console.WriteLine($"[Test] Created character '{newChar.CharInfo.Name}' index={characterIndex} level={newChar.CharInfo.Level}");
-            }
-            else
-            {
-                characterIndex = loginSuccess.Characters[0].Index;
-                Console.WriteLine($"[Test] Reusing character '{loginSuccess.Characters[0].Name}' index={characterIndex}");
-            }
-
-            // enter the world
-            Send(stream, new ClientPackets.StartGame { CharacterIndex = characterIndex });
-            var start = await WaitFor<ServerPackets.StartGame>();
-            Console.WriteLine($"[Test] StartGame result: {start.Result} (1 = allowed)");
-
-            // let the world stream in for a moment
-            var mapInfo = await WaitFor<ServerPackets.MapInformation>();
-            Console.WriteLine($"[Test] Entered map '{mapInfo.Title}' (file: {mapInfo.FileName})");
-
-            var userInfo = await WaitFor<ServerPackets.UserInformation>();
-            Console.WriteLine($"[Test] Player: name={userInfo.Name} gold={userInfo.Gold} objectID={userInfo.ObjectID}");
-
-            // the local player is built from UserInformation; walk and see the server confirm movement
-            Send(stream, new ClientPackets.Walk { Direction = MirDirection.Up });
-            var loc1 = await WaitFor<ServerPackets.UserLocation>();
-            Console.WriteLine($"[Test] Server confirmed walk: now at x={loc1.Location.X} y={loc1.Location.Y} facing {loc1.Direction}");
-
-            foreach (var dir in new[] { MirDirection.Right, MirDirection.Down, MirDirection.Left })
-            {
-                Send(stream, new ClientPackets.Walk { Direction = dir });
-                await Task.Delay(700);
-            }
-
-            // say something
-            Send(stream, new ClientPackets.Chat { Message = "Hello from a native macOS Crystal server!" });
-            await Task.Delay(1500);
-
-            Console.WriteLine("[Test] === packet counts by type ===");
-            var received = new List<Packet>();
-            while (Received.TryTake(out var p))
-                received.Add(p);
-            foreach (var group in received.GroupBy(p => p.GetType().Name).OrderByDescending(g => g.Count()))
-                Console.WriteLine($"  {group.Key,-22} x{group.Count()}");
-
-            Console.WriteLine("[Test] SUCCESS: account created, logged in, character entered world, walked and chatted.");
+            session.Walk(dir);
+            await Pump(session, sw, 650);
         }
 
-        static void Send(NetworkStream stream, Packet p)
+        session.SendChat("Hello from headless Client.Core!");
+        await Pump(session, sw, 1000);
+
+        Console.WriteLine($"[TestClient] SUCCESS: location={session.Player.Location}, entities={session.World.Entities.Count}, chat={session.ChatHistory.Count}");
+        session.LogOut();
+        await Pump(session, sw, 500);
+        return 0;
+    }
+
+    private static async Task WaitUntil(ClientSession session, Stopwatch sw, Func<bool> condition, int timeoutMs, string label)
+    {
+        long deadline = sw.ElapsedMilliseconds + timeoutMs;
+        while (sw.ElapsedMilliseconds < deadline)
         {
-            var bytes = p.GetPacketBytes().ToArray();
-            lock (SendLock)
-            {
-                stream.Write(bytes);
-                Console.WriteLine($"[{Elapsed}s SEND] {p.GetType().Name}");
-            }
+            session.Tick(sw.ElapsedMilliseconds);
+            if (condition()) return;
+            await Task.Delay(25);
         }
+        throw new TimeoutException($"Timed out waiting for {label} (stage={session.Stage}, status='{session.StatusMessage}')");
+    }
 
-        static double Elapsed => (DateTime.UtcNow - Process.StartUtc).TotalSeconds;
-
-        static void ReadLoop(NetworkStream stream)
+    private static async Task Pump(ClientSession session, Stopwatch sw, int durationMs)
+    {
+        long until = sw.ElapsedMilliseconds + durationMs;
+        while (sw.ElapsedMilliseconds < until)
         {
-            var buffer = new byte[8192];
-            var pending = Array.Empty<byte>();
-
-            try
-            {
-                while (true)
-                {
-                    var read = stream.Read(buffer, 0, buffer.Length);
-                    if (read == 0) { Console.WriteLine("[Test] Server closed connection."); return; }
-
-                    var data = new byte[pending.Length + read];
-                    Buffer.BlockCopy(pending, 0, data, 0, pending.Length);
-                    Buffer.BlockCopy(buffer, 0, data, pending.Length, read);
-
-                    Packet p;
-                    while ((p = Packet.ReceivePacket(data, out data)) != null)
-                    {
-                        if (p is ServerPackets.KeepAlive ka)
-                        {
-                            // keep the connection warm
-                            // (can't reply here safely; main flow sends enough traffic for this short test)
-                        }
-                        Console.WriteLine($"[{Elapsed:F1}s Recv] {p.GetType().Name} {Describe(p)}");
-                        Received.Add(p);
-                    }
-                    pending = data;
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("[Test] Read loop ended: " + ex.Message);
-            }
-        }
-
-        static async Task<T> WaitFor<T>(Func<T, bool> predicate = null, int timeoutSeconds = 20) where T : Packet
-        {
-            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-            while (DateTime.UtcNow < deadline)
-            {
-                // drain the shared queue into a local list first
-                var stash = new List<Packet>();
-                while (Received.TryTake(out var p))
-                {
-                    if (p is T match && (predicate == null || predicate(match))) return match;
-                    stash.Add(p);
-                }
-                foreach (var p in stash) Received.Add(p);
-                await Task.Delay(50);
-            }
-            throw new TimeoutException($"Timed out waiting for {typeof(T).Name}");
-        }
-
-        static string Describe(Packet p)
-        {
-            var sb = new StringBuilder();
-            foreach (var f in p.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Take(6))
-            {
-                var v = f.GetValue(p);
-                var text = v switch
-                {
-                    null => "null",
-                    IEnumerable<object> e => "[" + string.Join(",", e.Take(3)) + "]",
-                    _ => v.ToString(),
-                };
-                if (text.Length > 60) text = text[..60] + "...";
-                sb.Append($"{f.Name}={text} ");
-            }
-            return sb.ToString();
+            session.Tick(sw.ElapsedMilliseconds);
+            await Task.Delay(25);
         }
     }
 }

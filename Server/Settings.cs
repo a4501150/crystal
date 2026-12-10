@@ -74,7 +74,8 @@ namespace Server
         public static bool CheckVersion = true;
         public static List<byte[]> VersionHashes;
         public static string GMPassword = "C#Mir 4.0";
-        public static bool Multithreaded = true;
+        // legacy MobThreads object processing is superseded by MapActorScheduler (Stage 5D)
+        public static bool Multithreaded = false;
         public static int ThreadLimit = 2;
         public static bool TestServer = false;
         public static bool EnforceDBChecks = true;
@@ -132,6 +133,15 @@ namespace Server
         //Database
         public static int SaveDelay = 5;
         public static short CredxGold = 30;
+
+        //MySQL persistence (Stage 5D)
+        public static bool UseMySqlPersistence = true;
+        public static string MySqlConnectionString = "Server=127.0.0.1;Port=3306;Database=crystal_mir2;User ID=crystal;Password=crystal_dev;AllowUserVariables=True;";
+        public static bool AutoMigrateFromMirAdb = true;
+
+        //Actors (Stage 5D)
+        public static bool UseActorModel = true;
+        public static int ActorWorkerCount = 0; // 0 = auto (Clamp(ProcessorCount, 2, 8))
 
         //Game
         public static List<long> ExperienceList = new List<long>();
@@ -456,6 +466,11 @@ namespace Server
             //Database
             SaveDelay = Reader.ReadInt32("Database", "SaveDelay", SaveDelay);
             CredxGold = Reader.ReadInt16("Database", "CredxGold", CredxGold);
+            UseMySqlPersistence = Reader.ReadBoolean("Database", "UseMySqlPersistence", UseMySqlPersistence);
+            MySqlConnectionString = Reader.ReadString("Database", "MySqlConnectionString", MySqlConnectionString);
+            AutoMigrateFromMirAdb = Reader.ReadBoolean("Database", "AutoMigrateFromMirAdb", AutoMigrateFromMirAdb);
+            UseActorModel = Reader.ReadBoolean("Actors", "UseActorModel", UseActorModel);
+            ActorWorkerCount = Reader.ReadInt32("Actors", "ActorWorkerCount", ActorWorkerCount);
 
             //Game
             DropRate = Reader.ReadSingle("Game", "DropRate", DropRate);
@@ -740,6 +755,11 @@ namespace Server
             //Database
             Reader.Write("Database", "SaveDelay", SaveDelay);
             Reader.Write("Database", "CredxGold", CredxGold);
+            Reader.Write("Database", "UseMySqlPersistence", UseMySqlPersistence);
+            Reader.Write("Database", "MySqlConnectionString", MySqlConnectionString);
+            Reader.Write("Database", "AutoMigrateFromMirAdb", AutoMigrateFromMirAdb);
+            Reader.Write("Actors", "UseActorModel", UseActorModel);
+            Reader.Write("Actors", "ActorWorkerCount", ActorWorkerCount);
 
             //Game
             Reader.Write("Game", "DropRate", DropRate);

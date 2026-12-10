@@ -8,46 +8,102 @@ public abstract class Packet
     public virtual bool Compressed => false;
     public abstract short Index { get; }
 
+    public const int MaxPacketLength = ushort.MaxValue;
+
+    public static bool TryReceivePacket(byte[] buffer, int offset, int count, out int consumed, out Packet packet)
+    {
+        consumed = 0;
+        packet = null;
+
+        if (count < 4) return false; // | 2Bytes: Packet Size | 2Bytes: Packet ID |
+
+        var length = BitConverter.ToUInt16(buffer, offset);
+        var id = BitConverter.ToInt16(buffer, offset + 2);
+
+        if (length < 4)
+            throw new InvalidDataException($"Invalid packet length {length}");
+
+        if (length > count) return false;
+
+        try
+        {
+            var p = IsServer ? GetClientPacket(id) : GetServerPacket(id);
+            if (p == null)
+            {
+                consumed = count;
+                return false;
+            }
+
+            int payloadLength = length - 4;
+            using var ms = p.Compressed
+                ? new MemoryStream(p.DecompressPacket(buffer.AsSpan(offset + 4, payloadLength).ToArray()))
+                : new MemoryStream(buffer, offset + 4, payloadLength, writable: false);
+            using var reader = new BinaryReader(ms);
+
+            p.ReadPacket(reader);
+            consumed = length;
+            packet = p;
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException($"Failed to decode packet {id}", ex);
+        }
+    }
+
     public static Packet ReceivePacket(byte[] rawBytes, out byte[] extra)
     {
         extra = rawBytes;
 
-        Packet p;
-
-        if (rawBytes.Length < 4) return null; //| 2Bytes: Packet Size | 2Bytes: Packet ID |
-
-        var length = BitConverter.ToUInt16(rawBytes, 0);
-        var id = BitConverter.ToInt16(rawBytes, 2);
-
-        if (length > rawBytes.Length || length < 2) return null;
-
-        try
+        if (!TryReceivePacket(rawBytes, 0, rawBytes.Length, out int consumed, out Packet p))
         {
-            p = IsServer ? GetClientPacket(id) : GetServerPacket(id);
-            if (p == null)
-            {
-                //prevents server from getting stuck in a 'loop' (only on this connection)
-                //if the incomming data is corrupt/invalid > simply remove all data instead of trying to process it over and over again
-                extra = new byte[0];
-                return null;
-            }
-
-            using var ms = p.Compressed ?
-                new MemoryStream(p.DecompressPacket(rawBytes[4..(length - 4)])) :
-                new MemoryStream(rawBytes, 4, length - 4);
-            using var reader = new BinaryReader(ms);
-
-            p.ReadPacket(reader);
-        }
-        catch (Exception e)
-        {
-            throw new InvalidDataException();
+            if (consumed > 0)
+                extra = Array.Empty<byte>();
+            return null;
         }
 
-        extra = new byte[rawBytes.Length - length];
-        Buffer.BlockCopy(rawBytes, length, extra, 0, rawBytes.Length - length);
+        int remaining = rawBytes.Length - consumed;
+        if (remaining == 0)
+        {
+            extra = Array.Empty<byte>();
+        }
+        else
+        {
+            extra = new byte[remaining];
+            Buffer.BlockCopy(rawBytes, consumed, extra, 0, remaining);
+        }
 
         return p;
+    }
+
+    public void WritePacketTo(Stream destination)
+    {
+        if (Index < 0) return;
+
+        using var payloadStream = new MemoryStream();
+        using (var payloadWriter = new BinaryWriter(payloadStream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            WritePacket(payloadWriter);
+        }
+
+        byte[] payload = payloadStream.ToArray();
+        if (Compressed)
+            payload = CompressPacket(payload);
+
+        int totalLength = 4 + payload.Length;
+        if (totalLength > ushort.MaxValue)
+            throw new InvalidOperationException($"Packet {GetType().Name} exceeds maximum wire size ({totalLength} > {ushort.MaxValue})");
+
+        Span<byte> header = stackalloc byte[4];
+        BitConverter.TryWriteBytes(header, (ushort)totalLength);
+        BitConverter.TryWriteBytes(header.Slice(2), Index);
+        destination.Write(header);
+        if (payload.Length > 0)
+            destination.Write(payload, 0, payload.Length);
     }
 
     public IEnumerable<byte> GetPacketBytes()
@@ -399,6 +455,12 @@ public abstract class Packet
                 return new C.GuildTerritoryPage();
             case (short)ClientPacketIds.DeleteItem:
                 return new C.DeleteItem();
+            case (short)ClientPacketIds.SetLanguage:
+                return new C.SetLanguage();
+            case (short)ClientPacketIds.RequestWorldNavGraph:
+                return new C.RequestWorldNavGraph();
+            case (short)ClientPacketIds.QueryMonsterPositions:
+                return new C.QueryMonsterPositions();
             default:
                 return null;
         }
@@ -964,6 +1026,14 @@ public abstract class Packet
                 return new S.SetCompass();
             case (short)ServerPacketIds.GuildTerritoryPage:
                 return new S.GuildTerritoryPage();
+            case (short)ServerPacketIds.LanguageSynced:
+                return new S.LanguageSynced();
+            case (short)ServerPacketIds.WorldNavGraph:
+                return new S.WorldNavGraph();
+            case (short)ServerPacketIds.LocalizedCatalogRefresh:
+                return new S.LocalizedCatalogRefresh();
+            case (short)ServerPacketIds.MonsterPositions:
+                return new S.MonsterPositions();
             default:
                 return null;
         }

@@ -1,7 +1,9 @@
 using System.Drawing;
 using C = ClientPackets;
+using Server.MirActors;
 using Server.MirDatabase;
 using Server.MirEnvir;
+using Server.MirLocalization;
 using Server.MirNetwork;
 using S = ServerPackets;
 using System.Text.RegularExpressions;
@@ -429,6 +431,9 @@ namespace Server.MirObjects
             }
 
             CleanUp();
+
+            // Stage 5D: persist the final state of this character (coalesced by the PersistenceActor).
+            Envir.MarkPlayerDirty(this);
         }
         private string LogOutReason(byte reason)
         {
@@ -1019,12 +1024,15 @@ namespace Server.MirObjects
             var map = Envir.GetMap(mapInfo.Index);
             if (map == null) return;
 
+            string lang = Connection?.Language ?? Settings.Language;
+            var catalog = BilingualCatalog.Instance;
+
             var info = new ClientMapInfo()
             {
                 Width = map.Width,
                 Height = map.Height,
                 BigMap = mapInfo.BigMap,
-                Title = mapInfo.Title
+                Title = catalog.GetMapTitle(lang, mapInfo.Index, mapInfo.Title)
             };
 
             foreach (MovementInfo mInfo in mapInfo.Movements.Where(x => x.ShowOnBigMap))
@@ -1039,7 +1047,7 @@ namespace Server.MirObjects
                     Icon = mInfo.Icon
                 };
 
-                cmInfo.Title = destMap.Info.Title;
+                cmInfo.Title = catalog.GetMapTitle(lang, destMap.Info.Index, destMap.Info.Title);
 
                 info.Movements.Add(cmInfo);
             }
@@ -1048,6 +1056,7 @@ namespace Server.MirObjects
             {
                 ClientNPCInfo clientInfo = npc.Info.ClientInformation;
                 clientInfo.ObjectID = npc.ObjectID;
+                clientInfo.Name = catalog.GetNpcName(lang, npc.Info.Index, npc.Info.Name);
                 info.NPCs.Add(clientInfo);
             }
 
@@ -1066,6 +1075,93 @@ namespace Server.MirObjects
             BindLocation = szi.Location;
             BindMapIndex = CurrentMapIndex;
         }
+        /// <summary>
+        /// Formats a server system string in this player's connection language.
+        /// </summary>
+        public string Localize(ServerTextKeys key, params object[] args)
+        {
+            return BilingualCatalog.Instance.FormatServerText(Connection?.Language ?? Settings.Language, key, args);
+        }
+
+        /// <summary>
+        /// Builds a localized catalog snapshot (known items, quests, current map
+        /// title and nearby NPCs/monsters) for the given language so a client can
+        /// relabel already-sent data after switching language.
+        /// </summary>
+        public S.LocalizedCatalogRefresh BuildLocalizedCatalogRefresh(string language)
+        {
+            S.LocalizedCatalogRefresh refresh = new S.LocalizedCatalogRefresh { Language = language };
+            BilingualCatalog catalog = BilingualCatalog.Instance;
+
+            refresh.CurrentMapTitle = GetLocalizedMapTitle(language);
+
+            if (Connection != null)
+            {
+                foreach (ItemInfo item in Connection.SentItemInfo)
+                    if (item != null)
+                        refresh.ItemNames.Add(new KeyValuePair<int, string>(item.Index, catalog.GetItemRawName(language, item.Index, item.Name)));
+
+                foreach (QuestInfo quest in Connection.SentQuestInfo)
+                    if (quest != null)
+                        refresh.QuestTitles.Add(new KeyValuePair<int, string>(quest.Index, catalog.GetQuestName(language, quest.Index, quest.Name)));
+            }
+
+            if (CurrentMap != null)
+            {
+                // NPCs keep their own per-map list
+                foreach (NPCObject npc in CurrentMap.NPCs)
+                {
+                    if (npc == null || npc.Info == null || npc.Node == null) continue;
+                    if (!Functions.InRange(npc.CurrentLocation, CurrentLocation, Globals.DataRange)) continue;
+                    refresh.ObjectNames.Add(new KeyValuePair<uint, string>(npc.ObjectID, catalog.GetNpcName(language, npc.Info.Index, npc.Info.Name)));
+                }
+
+                // monsters & dropped items live in per-cell lists — scan the DataRange window around the player
+                int minX = Math.Max(0, CurrentLocation.X - Globals.DataRange);
+                int maxX = Math.Min(CurrentMap.Width - 1, CurrentLocation.X + Globals.DataRange);
+                int minY = Math.Max(0, CurrentLocation.Y - Globals.DataRange);
+                int maxY = Math.Min(CurrentMap.Height - 1, CurrentLocation.Y + Globals.DataRange);
+
+                var seenObjects = new HashSet<uint>();
+                for (int x = minX; x <= maxX; x++)
+                {
+                    for (int y = minY; y <= maxY; y++)
+                    {
+                        Cell cell = CurrentMap.Cells[x, y];
+                        if (cell == null || cell.Objects == null) continue;
+
+                        foreach (MapObject ob in cell.Objects)
+                        {
+                            if (ob == null || ob.Node == null) continue;
+                            if (!seenObjects.Add(ob.ObjectID)) continue;
+
+                            if (ob.Race == ObjectType.Monster && ob is MonsterObject mob && mob.Info != null)
+                            {
+                                string mobGameName = catalog.GetMonsterGameName(language, mob.Info.Index, mob.Info.GameName);
+                                string displayName = mob.Master == null ? mobGameName : string.Format("{0}({1})", mobGameName, mob.Master.Name);
+                                refresh.ObjectNames.Add(new KeyValuePair<uint, string>(mob.ObjectID, displayName));
+                            }
+                            else if (ob.Race == ObjectType.Item && ob is ItemObject itemObj && itemObj.Item?.Info != null)
+                            {
+                                string itemName = catalog.GetItemName(language, itemObj.Item.Info.Index, itemObj.Name);
+                                string displayName = itemObj.Item.Count > 1 ? string.Format("{0} ({1})", itemName, itemObj.Item.Count) : itemName;
+                                refresh.ObjectNames.Add(new KeyValuePair<uint, string>(itemObj.ObjectID, displayName));
+                            }
+                        }
+                    }
+                }
+            }
+
+            return refresh;
+        }
+
+        private string GetLocalizedMapTitle(string language)
+        {
+            return CurrentMap?.Info != null
+                ? BilingualCatalog.Instance.GetMapTitle(language, CurrentMap.Info.Index, CurrentMap.Info.Title)
+                : string.Empty;
+        }
+
         public void StartGame()
         {
             Map temp = Envir.GetMap(CurrentMapIndex);
@@ -1131,6 +1227,12 @@ namespace Server.MirObjects
             Connection.Stage = GameStage.Game;
 
             Enqueue(new S.StartGame { Result = 4, Resolution = Settings.AllowedResolution });
+
+            // localized world navigation graph + language sync (per-connection language)
+            string navLanguage = Connection?.Language ?? Settings.Language;
+            Enqueue(new S.WorldNavGraph { Graph = WorldNavGraphBuilder.Build(Envir, navLanguage) });
+            Enqueue(new S.LanguageSynced { Language = navLanguage, CurrentMapTitle = GetLocalizedMapTitle(navLanguage) });
+
             ReceiveChat(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.Welcome), GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.GameName)), ChatType.Hint);
 
             if (Settings.TestServer)
@@ -1348,6 +1450,24 @@ namespace Server.MirObjects
                 Envir.OnlineRankingCount[0]++;
                 Envir.OnlineRankingCount[(int)Class + 1]++;
             }
+
+            // --- Stage 5D actor hooks: register with the SocialActor, attach the connection to
+            // the owning MapActor (Game-stage packets now execute on the map's worker thread)
+            // and persist the freshly loaded character state. ---
+            if (Settings.UseActorModel && Envir.MapScheduler != null)
+            {
+                if (Envir.SocialActor != null && Connection != null)
+                    Envir.SocialActor.Post(new SocialRegisterPlayerMessage(
+                        Info.Index, Info.Name, MyGuild?.Name, Connection, CurrentMapIndex));
+
+                if (Connection != null &&
+                    Envir.MapScheduler.TryGetActor(CurrentMapIndex, out var mapActor) && mapActor != null)
+                {
+                    Connection.ActiveMapActor = mapActor;
+                }
+
+                Envir.MarkPlayerDirty(this);
+            }
         }
 
         private void StartGameFailed()
@@ -1389,6 +1509,56 @@ namespace Server.MirObjects
             GroupMemberMapNameChanged();
             GetPlayerLocation();
         }
+        /// <summary>
+        /// Replies with live world positions of alive monsters of the given species
+        /// (capped, nearest-to-requester first) so the client auto-pilot can route
+        /// to real mobs instead of the static nav-graph spawn point.
+        /// </summary>
+        public void QueryMonsterPositions(int monsterIndex, int mapIndex, int x, int y)
+        {
+            var packet = new S.MonsterPositions();
+            if (monsterIndex > 0)
+            {
+                var sameMap = new List<(int X, int Y, int Dist)>();
+                var otherMaps = new List<S.MonsterPositions.Entry>();
+
+                foreach (var ob in Envir.Objects)
+                {
+                    if (ob.Race != ObjectType.Monster || ob.Dead) continue;
+                    var mob = ob as MonsterObject;
+                    if (mob == null || mob.Info == null || mob.Info.Index != monsterIndex) continue;
+
+                    if (ob.CurrentMapIndex == mapIndex)
+                    {
+                        int d = Math.Abs(ob.CurrentLocation.X - x) + Math.Abs(ob.CurrentLocation.Y - y);
+                        sameMap.Add((ob.CurrentLocation.X, ob.CurrentLocation.Y, d));
+                    }
+                    else if (otherMaps.Count < 64)
+                    {
+                        otherMaps.Add(new S.MonsterPositions.Entry
+                        {
+                            MapIndex = ob.CurrentMapIndex,
+                            X = ob.CurrentLocation.X,
+                            Y = ob.CurrentLocation.Y,
+                        });
+                    }
+                }
+
+                sameMap.Sort((a, b) => a.Dist.CompareTo(b.Dist));
+                foreach (var m in sameMap)
+                {
+                    if (packet.Entries.Count >= 64) break;
+                    packet.Entries.Add(new S.MonsterPositions.Entry { MapIndex = mapIndex, X = m.X, Y = m.Y });
+                }
+                foreach (var e in otherMaps)
+                {
+                    if (packet.Entries.Count >= 64) break;
+                    packet.Entries.Add(e);
+                }
+            }
+            Enqueue(packet);
+        }
+
         public void TownRevive()
         {
             if (!Dead) return;
@@ -1415,6 +1585,28 @@ namespace Server.MirObjects
             SetMP(Stats[Stat.MP]);
             RefreshStats();
 
+            if (Settings.UseActorModel && Envir.MapScheduler != null && temp != CurrentMap && CurrentMap != null &&
+                Envir.MapScheduler.TryGetActor(CurrentMap.Info.Index, out var reviveSourceActor) && reviveSourceActor != null)
+            {
+                var transferBundle = reviveSourceActor.DetachPlayerForTransfer(
+                    this, temp.Info.Index, bindLocation, MapTransferReason.Teleport,
+                    randomizeIfBlocked: true,
+                    onCompleted: _ =>
+                    {
+                        Enqueue(new S.Revived());
+                        Broadcast(new S.ObjectRevived { ObjectID = ObjectID, Effect = true });
+                        InSafeZone = true;
+                        Fishing = false;
+                        Enqueue(GetFishInfo());
+                        GroupMemberMapNameChanged();
+                        GetPlayerLocation();
+                    });
+
+                if (Connection != null) Connection.IsTransferring = true;
+                Envir.MapScheduler.TransferPlayer(transferBundle);
+                return;
+            }
+
             CurrentMap.RemoveObject(this);
             Broadcast(new S.ObjectRemove { ObjectID = ObjectID });
 
@@ -1427,7 +1619,7 @@ namespace Server.MirObjects
             {
                 MapIndex = CurrentMap.Info.Index,
                 FileName = CurrentMap.Info.FileName,
-                Title = CurrentMap.Info.Title,
+                Title = GetLocalizedMapTitle(Connection?.Language ?? Settings.Language),
                 Weather = CurrentMap.Info.WeatherParticles,
                 MiniMap = CurrentMap.Info.MiniMap,
                 BigMap = CurrentMap.Info.BigMap,
@@ -1466,6 +1658,26 @@ namespace Server.MirObjects
                     ReceiveChat(GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.MapGroupRequirement, required), ChatType.System);
                     return false;
                 }
+            }
+
+            // --- Stage 5D: cross-map teleports are handed to the actor scheduler so the move
+            // executes strictly on the destination MapActor's worker thread. Same-map teleports
+            // stay synchronous & instant inside the current MapActor. ---
+            if (Settings.UseActorModel && Envir.MapScheduler != null && temp != CurrentMap && CurrentMap != null &&
+                Envir.MapScheduler.TryGetActor(CurrentMap.Info.Index, out var transferSourceActor) && transferSourceActor != null)
+            {
+                if (!temp.Info.RequiredGroup)
+                {
+                    LastValidMap = temp;
+                    LastValidLocation = location;
+                }
+
+                var transferBundle = transferSourceActor.DetachPlayerForTransfer(
+                    this, temp.Info.Index, location, MapTransferReason.Teleport);
+
+                if (Connection != null) Connection.IsTransferring = true;
+                Envir.MapScheduler.TransferPlayer(transferBundle);
+                return true;
             }
 
             if (!base.Teleport(temp, location, effects)) return false;
@@ -1711,11 +1923,12 @@ namespace Server.MirObjects
         }
         private void GetMapInfo(MirConnection c)
         {
+            string lang = c?.Language ?? Connection?.Language ?? Settings.Language;
             Enqueue(new S.MapInformation
             {
                 MapIndex = CurrentMap.Info.Index,
                 FileName = CurrentMap.Info.FileName,
-                Title = CurrentMap.Info.Title,
+                Title = BilingualCatalog.Instance.GetMapTitle(lang, CurrentMap.Info.Index, CurrentMap.Info.Title),
                 MiniMap = CurrentMap.Info.MiniMap,
                 Lights = CurrentMap.Info.Light,
                 BigMap = CurrentMap.Info.BigMap,
@@ -1740,6 +1953,12 @@ namespace Server.MirObjects
                 CheckRecipeInfo(Envir.RecipeInfoList[i]);
             }
         }
+        /// <summary>Stage 5D: full visibility refresh invoked by the destination MapActor after a cross-map transfer.</summary>
+        internal void RefreshVisibleObjectsForTransfer() => GetObjects();
+
+        /// <summary>Stage 5D: destination map entry rules (NoPets/NoHero/NoGroup/MapEnter) invoked by the destination MapActor.</summary>
+        internal void ApplyMapEntryRulesForTransfer(bool mapChanged) => ApplyMapEntryRules(mapChanged);
+
         private void GetObjects()
         {
             for (int y = CurrentLocation.Y - Globals.DataRange; y <= CurrentLocation.Y + Globals.DataRange; y++)
@@ -1808,11 +2027,11 @@ namespace Server.MirObjects
 
                             NPC.CheckVisible(this);
 
-                            if (NPC.VisibleLog[Info.Index] && NPC.Visible) Enqueue(ob.GetInfo(), c);
+                            if (NPC.VisibleLog[Info.Index] && NPC.Visible) Enqueue(ob.GetInfo(c?.Language ?? Connection?.Language), c);
                         }
                         else
                         {
-                            Enqueue(ob.GetInfo(), c);
+                            Enqueue(ob.GetInfo(c?.Language ?? Connection?.Language), c);
                         }
 
                         if (ob.Race == ObjectType.Player || ob.Race == ObjectType.Monster || ob.Race == ObjectType.Hero)
@@ -2736,6 +2955,7 @@ namespace Server.MirObjects
 
                             Envir.SaveArchivedCharacter(data);
 
+                            Envir.UnregisterCharacterLookup(data);
                             Envir.CharacterList.Remove(data);
                             account.Characters.Remove(data);
 
@@ -2819,6 +3039,7 @@ namespace Server.MirObjects
                                     data.AccountInfo = account;
 
                                     account.Characters.Add(data);
+                                    Envir.RegisterCharacterLookup(data);
                                     Envir.CharacterList.Add(data);
 
                                     data.Deleted = false;
@@ -4403,7 +4624,7 @@ namespace Server.MirObjects
 
             if (page.Length > 0)
             {
-                var script = NPCScript.Get(scriptid);
+                var script = NPCScript.GetLocalized(scriptid, Connection?.Language);
                 script.Call(this, npcid, page.ToUpper());
             }
         }
@@ -4472,6 +4693,7 @@ namespace Server.MirObjects
                 CallDefaultNPC(DefaultNPCType.MapCoord, CurrentMap.Info.FileName, activeCoord.X, activeCoord.Y);
             }
 
+
             //Map movements
             for (int i = 0; i < CurrentMap.Info.Movements.Count; i++)
             {
@@ -4503,16 +4725,66 @@ namespace Server.MirObjects
 
                 Map temp = Envir.GetMap(info.MapIndex);
 
-                if (temp == null || !temp.ValidPoint(info.Destination)) continue;
+                if (temp == null) continue;
+
+                // Some portal destinations in the map data point at blocked cells
+                // (e.g. the library exit lands on a wall in Bichon) — the teleport
+                // would silently abort and strand the player. Slide to the nearest
+                // valid arrival cell instead.
+                Point arrival = info.Destination;
+                if (!temp.ValidPoint(arrival))
+                {
+                    Point fixedArrival = FindNearestValidPoint(temp, arrival, 3);
+                    if (fixedArrival.IsEmpty) continue;
+                    arrival = fixedArrival;
+                }
+
+                // --- Stage 5D: cross-map portal movement is routed through the destination
+                // MapActor; skip the source-side pre-removal so DetachPlayerForTransfer owns it.
+                if (Settings.UseActorModel && Envir.MapScheduler != null && temp != CurrentMap && CurrentMap != null &&
+                    Envir.MapScheduler.TryGetActor(CurrentMap.Info.Index, out var portalSourceActor) && portalSourceActor != null)
+                {
+                    CompleteMapMovement(temp, arrival, CurrentMap, CurrentLocation);
+                    return true;
+                }
 
                 CurrentMap.RemoveObject(this);
                 Broadcast(new S.ObjectRemove { ObjectID = ObjectID });
 
-                CompleteMapMovement(temp, info.Destination, CurrentMap, CurrentLocation);
+                CompleteMapMovement(temp, arrival, CurrentMap, CurrentLocation);
                 return true;
             }
 
             return false;
+        }
+        /// <summary>Nearest walkable cell to the target within maxRadius
+        /// (Chebyshev spiral, ties broken by distance to the target). Point.Empty when none.</summary>
+        private static Point FindNearestValidPoint(Map map, Point target, int maxRadius)
+        {
+            for (int r = 1; r <= maxRadius; r++)
+            {
+                Point best = Point.Empty;
+                int bestDist = int.MaxValue;
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    for (int dy = -r; dy <= r; dy++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                        var candidate = new Point(target.X + dx, target.Y + dy);
+                        if (candidate.X < 0 || candidate.Y < 0 ||
+                            candidate.X >= map.Width || candidate.Y >= map.Height) continue;
+                        if (!map.ValidPoint(candidate)) continue;
+                        int d = Math.Abs(dx) + Math.Abs(dy);
+                        if (d < bestDist)
+                        {
+                            bestDist = d;
+                            best = candidate;
+                        }
+                    }
+                }
+                if (bestDist < int.MaxValue) return best;
+            }
+            return Point.Empty;
         }
         private void CompleteMapMovement(params object[] data)
         {
@@ -4544,6 +4816,19 @@ namespace Server.MirObjects
                 LastValidLocation = destination;
             }
 
+            // --- Stage 5D: cross-map movement is handed to the destination MapActor so the
+            // player, pets and hero re-attach strictly on the destination actor's thread. ---
+            if (Settings.UseActorModel && Envir.MapScheduler != null && temp != CurrentMap && CurrentMap != null &&
+                Envir.MapScheduler.TryGetActor(CurrentMap.Info.Index, out var movementSourceActor) && movementSourceActor != null)
+            {
+                var movementBundle = movementSourceActor.DetachPlayerForTransfer(
+                    this, temp.Info.Index, destination, MapTransferReason.Portal);
+
+                if (Connection != null) Connection.IsTransferring = true;
+                Envir.MapScheduler.TransferPlayer(movementBundle);
+                return;
+            }
+
             bool mapChanged = temp != CurrentMap;
 
             // --- Detach from source AFTER gate (no broadcast here) ---
@@ -4569,7 +4854,7 @@ namespace Server.MirObjects
             {
                 MapIndex = CurrentMap.Info.Index,
                 FileName = CurrentMap.Info.FileName,
-                Title = CurrentMap.Info.Title,
+                Title = GetLocalizedMapTitle(Connection?.Language ?? Settings.Language),
                 Weather = CurrentMap.Info.WeatherParticles,
                 MiniMap = CurrentMap.Info.MiniMap,
                 BigMap = CurrentMap.Info.BigMap,
@@ -7683,11 +7968,20 @@ namespace Server.MirObjects
         }
         public void SearchMap(string text)
         {
-            if (string.IsNullOrWhiteSpace(text) || text.Length < 3) return;
+            if (string.IsNullOrWhiteSpace(text)) return;
+            text = text.Trim();
 
             S.SearchMapResult p = new S.SearchMapResult();
+            string lang = Connection?.Language ?? Settings.Language;
+            var catalog = BilingualCatalog.Instance;
 
             Map map = Envir.GetWorldMap(text);
+            if (map == null)
+            {
+                map = Envir.MapList.FirstOrDefault(m =>
+                    m?.Info != null && m.Info.BigMap > 0 &&
+                    catalog.GetMapTitle(lang, m.Info.Index, m.Info.Title).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
             if (map != null)
             {
                 CheckMapInfo(map.Info);
@@ -7697,6 +7991,12 @@ namespace Server.MirObjects
             }
 
             NPCObject npc = Envir.GetWorldMapNPC(text);
+            if (npc == null)
+            {
+                npc = Envir.NPCs.FirstOrDefault(n =>
+                    n?.Info != null && n.Info.ShowOnBigMap && n.CurrentMap?.Info != null && n.CurrentMap.Info.BigMap > 0 &&
+                    catalog.GetNpcName(lang, n.Info.Index, n.Info.Name).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
             if (npc != null)
             {
                 CheckMapInfo(npc.CurrentMap.Info);
@@ -7759,6 +8059,9 @@ namespace Server.MirObjects
             Account.Gold += gold;
 
             Enqueue(new S.GainedGold { Gold = gold });
+
+            // Stage 5D: gold changes are persisted through the coalescing PersistenceActor.
+            Envir.MarkPlayerDirty(this);
         }
         public void GainCredit(uint credit)
         {
@@ -7970,7 +8273,7 @@ namespace Server.MirObjects
         {
             if (NPCObjectID != Envir.DefaultNPC.LoadedObjectID) return;
 
-            var script = NPCScript.Get(NPCScriptID);
+            var script = NPCScript.GetLocalized(NPCScriptID, Connection?.Language);
             script.Call(this, NPCObjectID, key.ToUpper());
 
             CallNPCNextPage();
@@ -7998,7 +8301,7 @@ namespace Server.MirObjects
                     scriptID = ob.ScriptID;
                 }
 
-                var script = NPCScript.Get(scriptID);
+                var script = NPCScript.GetLocalized(scriptID, Connection?.Language);
                 script.Call(this, objectID, key);
 
                 break;
@@ -9719,7 +10022,7 @@ namespace Server.MirObjects
                 return;
             }
 
-            var info = new HeroInfo(p) { Index = ++Envir.NextHeroID };
+            var info = new HeroInfo(p) { Index = Envir.AllocateHeroID() };
             Envir.HeroList.Add(info);
 
             if (itemInfo != null)
@@ -9927,7 +10230,7 @@ namespace Server.MirObjects
             }
 
             //make the guild
-            var guildInfo = new GuildInfo(this, guildName) { GuildIndex = ++Envir.NextGuildID };
+            var guildInfo = new GuildInfo(this, guildName) { GuildIndex = Envir.AllocateGuildID() };
             Envir.GuildList.Add(guildInfo);
 
             GuildObject guild = new GuildObject(guildInfo);
@@ -11650,6 +11953,30 @@ namespace Server.MirObjects
             return itemCollected;
         }
 
+        /// <summary>
+        /// True when an active quest's item task still needs this item and the
+        /// quest inventory can receive it. Mirrors CanGainQuestItem's space check
+        /// quietly (no chat noise) — used to guarantee quest-item drop rates.
+        /// </summary>
+        public bool NeedsQuestItem(ItemInfo info)
+        {
+            foreach (QuestProgressInfo quest in CurrentQuests.Where(e => e.ItemTaskCount.Count > 0))
+            {
+                if (!quest.ItemTaskCount.Any(t => t.Info?.Item == info && !t.Complete)) continue;
+
+                if (FreeSpace(Info.QuestInventory) > 0) return true;
+
+                if (info.StackSize > 1)
+                {
+                    for (int i = 0; i < Info.QuestInventory.Length; i++)
+                    {
+                        UserItem bagItem = Info.QuestInventory[i];
+                        if (bagItem != null && bagItem.Info == info && bagItem.Count < bagItem.Info.StackSize) return true;
+                    }
+                }
+            }
+            return false;
+        }
         public bool CheckNeedQuestItem(UserItem item, bool gainItem = true)
         {
             foreach (QuestProgressInfo quest in CurrentQuests.
@@ -11950,7 +12277,7 @@ namespace Server.MirObjects
             //Create parcel
             MailInfo mail = new MailInfo(player.Index, true)
             {
-                MailID = ++Envir.NextMailID,
+                MailID = Envir.AllocateMailID(),
                 Sender = Info.Name,
                 Message = message,
                 Gold = gold,
@@ -12370,7 +12697,7 @@ namespace Server.MirObjects
             {
                 MailInfo mail = new MailInfo(Info.Index)
                 {
-                    MailID = ++Envir.NextMailID,
+                    MailID = Envir.AllocateMailID(),
                     Sender = "BlackStone",
                     Message = GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.PetProducedBlackStoneInventoryFull),
                     Items = new List<UserItem> { item },
@@ -12743,7 +13070,7 @@ namespace Server.MirObjects
 
                         MailInfo mail = new MailInfo(Info.Index)
                         {
-                            MailID = ++Envir.NextMailID,
+                            MailID = Envir.AllocateMailID(),
                             Sender = "Refiner",
                             Message = GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.RefiningCancelledItemNotReturned),
                             Items = new List<UserItem> { temp },
@@ -14019,7 +14346,7 @@ namespace Server.MirObjects
 
             MailInfo mail = new MailInfo(Info.Index)
             {
-                MailID = ++Envir.NextMailID,
+                MailID = Envir.AllocateMailID(),
                 Sender = "Gameshop",
                 Message = GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.ThankYouPurchaseGameshop),
                 Items = mailItems,

@@ -47,7 +47,7 @@ switch (args[0])
             items = env.ItemInfoList.Select(i => new { Key = i.Index, i.Name, i.ToolTip }).ToArray(),
             monsters = env.MonsterInfoList.Select(m => new { Key = m.Index, m.Name, m.DropPath }).ToArray(),
             npcs = env.NPCInfoList.Select(n => new { Key = n.Index, n.Name, FileName = n.FileName }).ToArray(),
-            quests = env.QuestInfoList.Select(q => new { Key = q.Index, q.Name, q.Group, FileName = q.FileName, q.GotoMessage, q.KillMessage, q.ItemMessage, q.FlagMessage }).ToArray(),
+            quests = env.QuestInfoList.Select(q => new { Key = q.Index, q.Name, q.Group, FileName = q.FileName, q.GotoMessage, q.KillMessage, q.ItemMessage, q.FlagMessage, q.NpcIndex, q.FinishNpcIndex, q.RequiredMinLevel, q.RequiredMaxLevel, RequiredClass = q.RequiredClass.ToString(), Type = q.Type.ToString() }).ToArray(),
             magics = env.MagicInfoList.Select(m => new { Key = m.Name, Name = m.Name }).ToArray(),
             maps = env.MapInfoList.Select(m => new { Key = m.FileName, Name = m.Title }).ToArray(),
         };

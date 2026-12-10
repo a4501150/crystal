@@ -4,6 +4,9 @@ using System.IO.Compression;
 using Frame = Client.MirObjects.Frame;
 using Client.MirObjects;
 using System.Text.RegularExpressions;
+using Shared.Assets;
+using XnaRectangle = Microsoft.Xna.Framework.Rectangle;
+using XnaTexture2D = Microsoft.Xna.Framework.Graphics.Texture2D;
 
 namespace Client.MirGraphics
 {
@@ -198,16 +201,38 @@ namespace Client.MirGraphics
             // Settings paths use Windows separators; normalize for the host OS
             path = path.Replace('/', System.IO.Path.DirectorySeparatorChar);
 
-            if (!Directory.Exists(path))
+            int maxIndex = 0;
+
+            if (Directory.Exists(path))
             {
-                Directory.CreateDirectory(path);
+                foreach (string file in Directory.GetFiles(path, "*" + suffix + MLibrary.Extention, SearchOption.TopDirectoryOnly))
+                {
+                    var match = Regex.Match(Path.GetFileName(file), @"\d+");
+                    if (match.Success && int.TryParse(match.Value, out int num) && num > maxIndex)
+                        maxIndex = num;
+                }
             }
 
-            var allFiles = Directory.GetFiles(path, "*" + suffix + MLibrary.Extention, SearchOption.TopDirectoryOnly).OrderBy(x => int.Parse(Regex.Match(x, @"\d+").Value));
+            // Also discover libraries from compiled atlases so the client works even without raw .Lib files.
+            string subKey = AssetLibraryResolver.NormalizeKey(path);
+            if (!string.IsNullOrEmpty(subKey))
+            {
+                string atlasDir = Path.Combine(AssetLibraryResolver.AtlasRoot, subKey.Replace('/', Path.DirectorySeparatorChar));
+                if (Directory.Exists(atlasDir))
+                {
+                    foreach (string dir in Directory.GetDirectories(atlasDir))
+                    {
+                        string name = Path.GetFileName(dir);
+                        if (!string.IsNullOrEmpty(suffix) && !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var match = Regex.Match(name, @"\d+");
+                        if (match.Success && int.TryParse(match.Value, out int num) && num > maxIndex)
+                            maxIndex = num;
+                    }
+                }
+            }
 
-            var lastFile = allFiles.Count() > 0 ? Path.GetFileName(allFiles.Last()) : "0";
-
-            var count = int.Parse(Regex.Match(lastFile, @"\d+").Value) + 1;
+            var count = maxIndex + 1;
 
             library = new MLibrary[count];
 
@@ -472,6 +497,7 @@ namespace Client.MirGraphics
             }
             
             Loaded = true;
+            Console.WriteLine($"[Libraries] Ready: {MLibrary.AtlasBackedCount} compiled WebP atlases, {MLibrary.LegacyLibCount} legacy .Lib fallback");
         }
 
     }
@@ -481,82 +507,206 @@ namespace Client.MirGraphics
         public const string Extention = ".Lib";
         public const int LibVersion = 3;
 
+        private static int _atlasBackedCount;
+        private static int _legacyLibCount;
+        public static int AtlasBackedCount => Volatile.Read(ref _atlasBackedCount);
+        public static int LegacyLibCount => Volatile.Read(ref _legacyLibCount);
+
         private readonly string _fileName;
+        private readonly object _initLock = new object();
+
+        private AtlasLibrary _atlas;
+        private Size[] _atlasTrueSizes;
+        private bool _hasSkinOverrides;
 
         private MImage[] _images;
         private FrameSet _frames;
         private int[] _indexList;
         private int _count;
-        private bool _initialized;
+        private volatile bool _initialized;
 
         private BinaryReader _reader;
         private FileStream _fStream;
 
         public FrameSet Frames
         {
-            get { return _frames; }
+            get
+            {
+                if (!_initialized) Initialize();
+                return _frames;
+            }
         }
 
         public MLibrary(string filename)
         {
             // paths built from Settings use Windows separators; normalize for the host OS
             filename = filename.Replace('/', System.IO.Path.DirectorySeparatorChar);
-            _fileName = Path.ChangeExtension(filename, Extention);
+            _fileName = string.IsNullOrWhiteSpace(filename) ? string.Empty : Path.ChangeExtension(filename, Extention);
         }
 
         public void Initialize()
         {
-            _initialized = true;
-
-            if (!File.Exists(_fileName))
+            if (_initialized)
                 return;
 
-            try
+            lock (_initLock)
             {
-                _fStream = new FileStream(_fileName, FileMode.Open, FileAccess.Read);
-                _reader = new BinaryReader(_fStream);
-                int currentVersion = _reader.ReadInt32();
-                if (currentVersion < 2)
+                if (_initialized)
+                    return;
+
+                if (string.IsNullOrWhiteSpace(_fileName))
                 {
-                    System.Windows.Forms.MessageBox.Show("Wrong version, expecting lib version: " + LibVersion.ToString() + " found version: " + currentVersion.ToString() + ".", _fileName, System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error, System.Windows.Forms.MessageBoxDefaultButton.Button1);
-                    System.Windows.Forms.Application.Exit();
+                    _initialized = true;
                     return;
                 }
-                _count = _reader.ReadInt32();
 
-                int frameSeek = 0;
-                if (currentVersion >= 3)
+                // Prefer compiled 2x HD WebP atlases (GameData/AssetsCompiled/atlases) over raw .Lib streams.
+                if (AssetLibraryResolver.TryGetAtlas(_fileName, out AtlasLibrary atlas))
                 {
-                    frameSeek = _reader.ReadInt32();
+                    _atlas = atlas;
+                    _count = atlas.Count;
+                    _atlasTrueSizes = new Size[_count];
+                    _hasSkinOverrides = SkinOverrides.HasAnyForLibrary(_fileName);
+
+                    Dictionary<string, AtlasActionFrame> embedded = atlas.EmbeddedFrameSet;
+                    if (embedded != null && embedded.Count > 0)
+                    {
+                        var fs = new FrameSet();
+                        foreach (var kv in embedded)
+                        {
+                            if (!Enum.TryParse<MirAction>(kv.Key, ignoreCase: true, out MirAction action))
+                                continue;
+                            AtlasActionFrame af = kv.Value;
+                            fs[action] = new Frame(af.Start, af.Count, af.Skip, af.Interval,
+                                af.EffectStart, af.EffectCount, af.EffectSkip, af.EffectInterval)
+                            {
+                                Reverse = af.Reverse,
+                                Blend = af.Blend,
+                            };
+                        }
+                        if (fs.Count > 0)
+                            _frames = fs;
+                    }
+
+                    Interlocked.Increment(ref _atlasBackedCount);
+                    _initialized = true;
+                    return;
                 }
 
-                _images = new MImage[_count];
-                _indexList = new int[_count];
-
-                for (int i = 0; i < _count; i++)
-                    _indexList[i] = _reader.ReadInt32();
-
-                if (currentVersion >= 3)
+                if (!File.Exists(_fileName))
                 {
-                    _fStream.Seek(frameSeek, SeekOrigin.Begin);
+                    _initialized = true;
+                    return;
+                }
 
-                    var frameCount = _reader.ReadInt32();
-
-                    if (frameCount > 0)
+                try
+                {
+                    _fStream = new FileStream(_fileName, FileMode.Open, FileAccess.Read);
+                    _reader = new BinaryReader(_fStream);
+                    int currentVersion = _reader.ReadInt32();
+                    if (currentVersion < 2)
                     {
-                        _frames = new FrameSet();
-                        for (int i = 0; i < frameCount; i++)
+                        System.Windows.Forms.MessageBox.Show("Wrong version, expecting lib version: " + LibVersion.ToString() + " found version: " + currentVersion.ToString() + ".", _fileName, System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error, System.Windows.Forms.MessageBoxDefaultButton.Button1);
+                        System.Windows.Forms.Application.Exit();
+                        _initialized = true;
+                        return;
+                    }
+                    _count = _reader.ReadInt32();
+
+                    int frameSeek = 0;
+                    if (currentVersion >= 3)
+                    {
+                        frameSeek = _reader.ReadInt32();
+                    }
+
+                    _images = new MImage[_count];
+                    _indexList = new int[_count];
+
+                    for (int i = 0; i < _count; i++)
+                        _indexList[i] = _reader.ReadInt32();
+
+                    if (currentVersion >= 3)
+                    {
+                        _fStream.Seek(frameSeek, SeekOrigin.Begin);
+
+                        var frameCount = _reader.ReadInt32();
+
+                        if (frameCount > 0)
                         {
-                            _frames.Add((MirAction)_reader.ReadByte(), new Frame(_reader));
+                            _frames = new FrameSet();
+                            for (int i = 0; i < frameCount; i++)
+                            {
+                                _frames.Add((MirAction)_reader.ReadByte(), new Frame(_reader));
+                            }
                         }
                     }
+
+                    Interlocked.Increment(ref _legacyLibCount);
+                    _initialized = true;
+                }
+                catch (Exception)
+                {
+                    _initialized = false;
+                    throw;
                 }
             }
-            catch (Exception)
+        }
+
+        private bool TryResolveAtlas(int index,
+            out XnaTexture2D texture,
+            out XnaRectangle srcRect,
+            out Point offset,
+            out Size logicalSize,
+            out float pixelScale)
+        {
+            texture = null;
+            srcRect = XnaRectangle.Empty;
+            offset = Point.Empty;
+            logicalSize = Size.Empty;
+            pixelScale = 1f;
+
+            if (_atlas == null)
+                return false;
+
+            if (_hasSkinOverrides &&
+                SkinOverrides.TryGetAtlasOverride(_fileName, index, out XnaTexture2D skinTex, out int skinW, out int skinH))
             {
-                _initialized = false;
-                throw;
+                texture = skinTex;
+                srcRect = new XnaRectangle(0, 0, skinW, skinH);
+                offset = _atlas.GetOffSet(index);
+                logicalSize = new Size(skinW, skinH);
+                pixelScale = 1f;
+                return skinW > 0 && skinH > 0;
             }
+
+            if (!_atlas.TryGetTextureRegion(index, out texture, out srcRect, out offset, out pixelScale))
+                return false;
+
+            logicalSize = _atlas.GetSize(index);
+            return logicalSize.Width > 0 && logicalSize.Height > 0;
+        }
+
+        private bool AtlasVisiblePixelExact(int index, Point p)
+        {
+            if (_hasSkinOverrides &&
+                SkinOverrides.TryGetAtlasOverrideAlpha(_fileName, index, out byte[] skinAlpha, out int sw, out int sh))
+            {
+                if (p.X < 0 || p.Y < 0 || p.X >= sw || p.Y >= sh)
+                    return false;
+                return skinAlpha[p.Y * sw + p.X] != 0;
+            }
+
+            return _atlas.VisiblePixel(index, p.X, p.Y);
+        }
+
+        // Raw atlas region of a whole frame — lets custom draw code build
+        // 9-slice sub-rects (e.g. OrnatePanel stretched edge strips).
+        internal bool TryGetAtlasFrameRegion(int index, out XnaTexture2D texture, out XnaRectangle frameRect, out float pixelScale)
+        {
+            texture = null;
+            frameRect = XnaRectangle.Empty;
+            pixelScale = 1f;
+            return TryResolveAtlas(index, out texture, out frameRect, out _, out _, out pixelScale);
         }
 
         private bool CheckImage(int index)
@@ -588,6 +738,9 @@ namespace Client.MirGraphics
         {
             if (!_initialized) Initialize();
 
+            if (_atlas != null)
+                return _atlas.GetOffSet(index);
+
             if (_images == null || index < 0 || index >= _images.Length)
                 return Point.Empty;
 
@@ -602,6 +755,15 @@ namespace Client.MirGraphics
         public Size GetSize(int index)
         {
             if (!_initialized) Initialize();
+
+            if (_atlas != null)
+            {
+                if (_hasSkinOverrides &&
+                    SkinOverrides.TryGetAtlasOverride(_fileName, index, out _, out int sw, out int sh))
+                    return new Size(sw, sh);
+                return _atlas.GetSize(index);
+            }
+
             if (_images == null || index < 0 || index >= _images.Length)
                 return Size.Empty;
 
@@ -617,6 +779,81 @@ namespace Client.MirGraphics
         {
             if (!_initialized)
                 Initialize();
+
+            if (_atlas != null)
+            {
+                if (index < 0 || _atlasTrueSizes == null || index >= _atlasTrueSizes.Length)
+                    return Size.Empty;
+
+                if (!_atlasTrueSizes[index].IsEmpty)
+                    return _atlasTrueSizes[index];
+
+                Size size = GetSize(index);
+                if (size.Width <= 0 || size.Height <= 0)
+                    return Size.Empty;
+
+                int l = 0, t = 0, r = size.Width, b = size.Height;
+
+                bool visible = false;
+                for (int x = 0; x < r; x++)
+                {
+                    for (int y = 0; y < b; y++)
+                    {
+                        if (!AtlasVisiblePixelExact(index, new Point(x, y))) continue;
+                        visible = true;
+                        break;
+                    }
+                    if (!visible) continue;
+                    l = x;
+                    break;
+                }
+
+                visible = false;
+                for (int y = 0; y < b; y++)
+                {
+                    for (int x = l; x < r; x++)
+                    {
+                        if (!AtlasVisiblePixelExact(index, new Point(x, y))) continue;
+                        visible = true;
+                        break;
+                    }
+                    if (!visible) continue;
+                    t = y;
+                    break;
+                }
+
+                visible = false;
+                for (int x = r - 1; x >= l; x--)
+                {
+                    for (int y = 0; y < b; y++)
+                    {
+                        if (!AtlasVisiblePixelExact(index, new Point(x, y))) continue;
+                        visible = true;
+                        break;
+                    }
+                    if (!visible) continue;
+                    r = x + 1;
+                    break;
+                }
+
+                visible = false;
+                for (int y = b - 1; y >= t; y--)
+                {
+                    for (int x = l; x < r; x++)
+                    {
+                        if (!AtlasVisiblePixelExact(index, new Point(x, y))) continue;
+                        visible = true;
+                        break;
+                    }
+                    if (!visible) continue;
+                    b = y + 1;
+                    break;
+                }
+
+                Size trueSize = Rectangle.FromLTRB(l, t, r, b).Size;
+                _atlasTrueSizes[index] = trueSize;
+                return trueSize;
+            }
 
             if (_images == null || index < 0 || index >= _images.Length)
                 return Size.Empty;
@@ -647,6 +884,18 @@ namespace Client.MirGraphics
             if (x >= Settings.ScreenWidth || y >= Settings.ScreenHeight)
                 return;
 
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out _, out Size sz, out float ps))
+                    return;
+                if (x + sz.Width < 0 || y + sz.Height < 0)
+                    return;
+
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(x, y, sz.Width, sz.Height), Color.White, 1f, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -662,6 +911,19 @@ namespace Client.MirGraphics
         }
         public void Draw(int index, Point point, Color colour, bool offSet = false)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out Point off, out Size sz, out float ps))
+                    return;
+                if (offSet) point.Offset(off.X, off.Y);
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(point.X, point.Y, sz.Width, sz.Height), colour, 1f, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -679,6 +941,19 @@ namespace Client.MirGraphics
 
         public void Draw(int index, Point point, Color colour, bool offSet, float opacity)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out Point off, out Size sz, out float ps))
+                    return;
+                if (offSet) point.Offset(off.X, off.Y);
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(point.X, point.Y, sz.Width, sz.Height), colour, opacity, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -696,6 +971,23 @@ namespace Client.MirGraphics
 
         public void DrawBlend(int index, Point point, Color colour, bool offSet = false, float rate = 1)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out Point off, out Size sz, out float ps))
+                    return;
+                if (offSet) point.Offset(off.X, off.Y);
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                bool prevBlend = DXManager.Blending;
+                float prevRate = DXManager.BlendingRate;
+                DXManager.SetBlend(true, rate);
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(point.X, point.Y, sz.Width, sz.Height), colour, 1f, ps > 1.01f);
+                DXManager.SetBlend(prevBlend, prevRate);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -716,6 +1008,27 @@ namespace Client.MirGraphics
         }
         public void Draw(int index, Rectangle section, Point point, Color colour, bool offSet)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle baseSrc, out Point off, out Size sz, out float ps))
+                    return;
+                if (offSet) point.Offset(off.X, off.Y);
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                if (section.Right > sz.Width)
+                    section.Width -= section.Right - sz.Width;
+                if (section.Bottom > sz.Height)
+                    section.Height -= section.Bottom - sz.Height;
+                if (section.Width <= 0 || section.Height <= 0)
+                    return;
+
+                XnaRectangle subSrc = SliceAtlasRect(baseSrc, section, ps);
+                DXManager.DrawAtlas(tex, subSrc, new XnaRectangle(point.X, point.Y, section.Width, section.Height), colour, 1f, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -739,6 +1052,26 @@ namespace Client.MirGraphics
         }
         public void Draw(int index, Rectangle section, Point point, Color colour, float opacity)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle baseSrc, out _, out Size sz, out float ps))
+                    return;
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                if (section.Right > sz.Width)
+                    section.Width -= section.Right - sz.Width;
+                if (section.Bottom > sz.Height)
+                    section.Height -= section.Bottom - sz.Height;
+                if (section.Width <= 0 || section.Height <= 0)
+                    return;
+
+                XnaRectangle subSrc = SliceAtlasRect(baseSrc, section, ps);
+                DXManager.DrawAtlas(tex, subSrc, new XnaRectangle(point.X, point.Y, section.Width, section.Height), colour, opacity, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -760,6 +1093,20 @@ namespace Client.MirGraphics
         }
         public void Draw(int index, Point point, Size size, Color colour)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (size.Width <= 0 || size.Height <= 0)
+                    return;
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out _, out _, out _))
+                    return;
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + size.Width < 0 || point.Y + size.Height < 0)
+                    return;
+
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(point.X, point.Y, size.Width, size.Height), colour, 1f, useLinear: true);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -781,6 +1128,25 @@ namespace Client.MirGraphics
 
         public void DrawTinted(int index, Point point, Color colour, Color Tint, bool offSet = false)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out Point off, out Size sz, out float ps))
+                    return;
+                if (offSet) point.Offset(off.X, off.Y);
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                var dest = new XnaRectangle(point.X, point.Y, sz.Width, sz.Height);
+                DXManager.DrawAtlas(tex, src, dest, colour, 1f, ps > 1.01f);
+
+                if (_atlas.TryGetMaskTextureRegion(index, out XnaTexture2D maskTex, out XnaRectangle maskSrc, out _, out float maskPs))
+                {
+                    DXManager.DrawAtlas(maskTex, maskSrc, dest, Tint, 1f, maskPs > 1.01f);
+                }
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -806,6 +1172,19 @@ namespace Client.MirGraphics
             if (x >= Settings.ScreenWidth)
                 return;
 
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out _, out Size sz, out float ps))
+                    return;
+                y -= sz.Height;
+                if (y >= Settings.ScreenHeight || x + sz.Width < 0 || y + sz.Height < 0)
+                    return;
+
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(x, y, sz.Width, sz.Height), Color.White, 1f, ps > 1.01f);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -822,6 +1201,23 @@ namespace Client.MirGraphics
         }
         public void DrawUpBlend(int index, Point point)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (!TryResolveAtlas(index, out XnaTexture2D tex, out XnaRectangle src, out _, out Size sz, out float ps))
+                    return;
+                point.Y -= sz.Height;
+                if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + sz.Width < 0 || point.Y + sz.Height < 0)
+                    return;
+
+                bool prevBlend = DXManager.Blending;
+                float prevRate = DXManager.BlendingRate;
+                DXManager.SetBlend(true, 1f);
+                DXManager.DrawAtlas(tex, src, new XnaRectangle(point.X, point.Y, sz.Width, sz.Height), Color.White, 1f, ps > 1.01f);
+                DXManager.SetBlend(prevBlend, prevRate);
+                return;
+            }
+
             if (!CheckImage(index))
                 return;
 
@@ -842,8 +1238,38 @@ namespace Client.MirGraphics
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
 
+        private static XnaRectangle SliceAtlasRect(XnaRectangle baseSrc, Rectangle section, float pixelScale)
+        {
+            int sx = baseSrc.X + (int)MathF.Floor(section.X * pixelScale);
+            int sy = baseSrc.Y + (int)MathF.Floor(section.Y * pixelScale);
+            int sw = Math.Max(1, (int)MathF.Round(section.Width * pixelScale));
+            int sh = Math.Max(1, (int)MathF.Round(section.Height * pixelScale));
+
+            if (sx < baseSrc.X) sx = baseSrc.X;
+            if (sy < baseSrc.Y) sy = baseSrc.Y;
+            if (sx + sw > baseSrc.Right) sw = Math.Max(1, baseSrc.Right - sx);
+            if (sy + sh > baseSrc.Bottom) sh = Math.Max(1, baseSrc.Bottom - sy);
+
+            return new XnaRectangle(sx, sy, sw, sh);
+        }
+
         public bool VisiblePixel(int index, Point point, bool accuate)
         {
+            if (!_initialized) Initialize();
+            if (_atlas != null)
+            {
+                if (accuate)
+                    return AtlasVisiblePixelExact(index, point);
+
+                int acc = 2;
+                for (int x = -acc; x <= acc; x++)
+                    for (int y = -acc; y <= acc; y++)
+                        if (AtlasVisiblePixelExact(index, new Point(point.X + x, point.Y + y)))
+                            return true;
+
+                return false;
+            }
+
             if (!CheckImage(index))
                 return false;
 
@@ -1104,12 +1530,160 @@ namespace Client.MirGraphics
     }
 }
 
-    // Per-image art overrides: ClientRun/Skins/<LibName>/<index>.png replaces the
-    // baked-in (English) label art of that library image. RGBA PNG -> BGRA pixels.
+    // Per-image art overrides: GameData/Assets/Skins/<LibName>/<index>.png replaces the
+    // baked-in (English) label art of that library image.
     public static class SkinOverrides
     {
+        private sealed class AtlasSkinEntry
+        {
+            public XnaTexture2D Texture;
+            public byte[] Alpha;
+            public int Width;
+            public int Height;
+        }
+
         private static readonly Dictionary<string, Dictionary<int, byte[]>> Cache =
             new Dictionary<string, Dictionary<int, byte[]>>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly Dictionary<string, Dictionary<int, AtlasSkinEntry>> AtlasCache =
+            new Dictionary<string, Dictionary<int, AtlasSkinEntry>>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly HashSet<string> LibrariesWithSkins = DiscoverSkinLibraries();
+
+        private static HashSet<string> DiscoverSkinLibraries()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string root = System.IO.Path.Combine(Client.Settings.GameDataPath, "Assets", "Skins");
+                if (System.IO.Directory.Exists(root))
+                {
+                    foreach (string dir in System.IO.Directory.GetDirectories(root))
+                    {
+                        string name = System.IO.Path.GetFileName(dir);
+                        if (!string.IsNullOrEmpty(name))
+                            set.Add(name);
+                    }
+                }
+            }
+            catch (Exception) { }
+            return set;
+        }
+
+        public static bool HasAnyForLibrary(string libFileName)
+        {
+            string lib = System.IO.Path.GetFileNameWithoutExtension(libFileName ?? "");
+            return !string.IsNullOrEmpty(lib) && LibrariesWithSkins.Contains(lib);
+        }
+
+        public static bool TryGetAtlasOverride(string libFileName, int index,
+            out XnaTexture2D texture, out int width, out int height)
+        {
+            AtlasSkinEntry entry = GetOrLoadAtlasEntry(libFileName, index);
+            if (entry != null && entry.Texture != null && !entry.Texture.IsDisposed)
+            {
+                texture = entry.Texture;
+                width = entry.Width;
+                height = entry.Height;
+                return true;
+            }
+            texture = null;
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        public static bool TryGetAtlasOverrideAlpha(string libFileName, int index,
+            out byte[] alpha, out int width, out int height)
+        {
+            AtlasSkinEntry entry = GetOrLoadAtlasEntry(libFileName, index);
+            if (entry != null && entry.Alpha != null)
+            {
+                alpha = entry.Alpha;
+                width = entry.Width;
+                height = entry.Height;
+                return true;
+            }
+            alpha = null;
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        private static AtlasSkinEntry GetOrLoadAtlasEntry(string libFileName, int index)
+        {
+            string lib = System.IO.Path.GetFileNameWithoutExtension(libFileName ?? "");
+            if (string.IsNullOrEmpty(lib) || !LibrariesWithSkins.Contains(lib))
+                return null;
+
+            lock (AtlasCache)
+            {
+                if (AtlasCache.TryGetValue(lib, out var byIndex) && byIndex.TryGetValue(index, out var cached))
+                {
+                    if (cached == null || (cached.Texture != null && !cached.Texture.IsDisposed))
+                        return cached;
+                }
+            }
+
+            try
+            {
+                string path = System.IO.Path.Combine(Client.Settings.GameDataPath, "Assets", "Skins", lib, index + ".png");
+                if (!System.IO.File.Exists(path))
+                    return RememberAtlas(lib, index, null);
+
+                if (Client.MirGraphics.DXManager.GraphicsDevice == null)
+                    return null;
+
+                using var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(path);
+
+                int w = image.Width;
+                int h = image.Height;
+                var rgba = new byte[w * h * 4];
+                image.CopyPixelDataTo(rgba);
+
+                var alpha = new byte[w * h];
+                for (int i = 0; i < w * h; i++)
+                {
+                    int p = i * 4;
+                    byte a = rgba[p + 3];
+                    alpha[i] = a;
+                    if (a == 0)
+                    {
+                        rgba[p] = rgba[p + 1] = rgba[p + 2] = 0;
+                    }
+                    else if (a < 255)
+                    {
+                        rgba[p] = (byte)((rgba[p] * a + 127) / 255);
+                        rgba[p + 1] = (byte)((rgba[p + 1] * a + 127) / 255);
+                        rgba[p + 2] = (byte)((rgba[p + 2] * a + 127) / 255);
+                    }
+                }
+
+                var tex = new XnaTexture2D(Client.MirGraphics.DXManager.GraphicsDevice, w, h, false,
+                    Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color);
+                tex.SetData(rgba);
+
+                var entry = new AtlasSkinEntry { Texture = tex, Alpha = alpha, Width = w, Height = h };
+                Console.WriteLine($"[Skin] applied atlas override {lib}/{index}.png ({w}x{h})");
+                return RememberAtlas(lib, index, entry);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[Skin] atlas override error: " + ex.Message);
+                return RememberAtlas(lib, index, null);
+            }
+        }
+
+        private static AtlasSkinEntry RememberAtlas(string lib, int index, AtlasSkinEntry entry)
+        {
+            lock (AtlasCache)
+            {
+                if (!AtlasCache.TryGetValue(lib, out var byIndex))
+                    AtlasCache[lib] = byIndex = new Dictionary<int, AtlasSkinEntry>();
+                byIndex[index] = entry;
+                return entry;
+            }
+        }
 
         public static byte[] Load(string libFileName, int index, short width, short height)
         {

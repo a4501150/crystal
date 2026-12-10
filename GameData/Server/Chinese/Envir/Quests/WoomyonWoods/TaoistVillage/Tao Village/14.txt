@@ -1,8 +1,8 @@
 [@Description]
-请向 {比奇调查员/LimeGreen} 回报
+请向{考官托尼/LimeGreen}回报。
 
 [@TaskDescription]
-在 {比奇城/Yellow} 与 {比奇调查员/LimeGreen} 对话
+在{比奇城/Yellow}与{考官托尼/LimeGreen}对话。
 
 [@Completion]
 

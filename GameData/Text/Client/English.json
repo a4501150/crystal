@@ -117,7 +117,6 @@
     "HeroCharacter": "Hero Character ({0})",
     "HeroSkills": "Hero Skills ({0})",
     "HeroExperienceGained": "Hero Experience Gained {0}",
-    "HeroDesummonCountdown": "Your Hero recently left combat. Please wait {0} seconds before desummoning.",
     "ItemDescription": "Item Description",
     "RequiredLevel": "Required Level : {0}",
     "RequiredDC": "Required DC : {0}",
@@ -1097,15 +1096,13 @@
     "MirClass_Taoist": "Taoist",
     "MirClass_Assassin": "Assassin",
     "MirClass_Archer": "Archer",
-
     "RequiredClass_Warrior": "Warrior",
     "RequiredClass_Wizard": "Wizard",
     "RequiredClass_Taoist": "Taoist",
+    "RequiredClass_WarWizTao": "WarWizTao",
     "RequiredClass_Assassin": "Assassin",
     "RequiredClass_Archer": "Archer",
-    "RequiredClass_WarWizTao": "WarWizTao",
     "RequiredClass_None": "All Class",
-
     "Stat_MinAC": "MinAC",
     "Stat_MaxAC": "MaxAC",
     "Stat_MinMAC": "MinMAC",
@@ -1165,7 +1162,6 @@
     "Stat_TeleportManaPenaltyPercent": "TeleportManaPenalty",
     "Stat_Hero": "Hero",
     "Stat_Unknown": "Unknown",
-
     "BuffType_None": "None",
     "BuffType_TemporalFlux": "TemporalFlux",
     "BuffType_Hiding": "Hiding",

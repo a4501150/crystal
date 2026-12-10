@@ -65,6 +65,8 @@ namespace Client.MirObjects
         public bool Dead, Hidden, SitDown, Sneaking;
         public PoisonType Poison;
         public long DeadTime;
+        /// <summary>Last known victim of this object's attacks (from S.ObjectAttack) — used by the target portrait.</summary>
+        public uint CombatTargetID;
         public byte AI;
         public bool InTrapRock;
         public int JumpDistance;

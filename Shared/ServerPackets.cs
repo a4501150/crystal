@@ -2382,6 +2382,7 @@ namespace ServerPackets
         public Spell Spell;
         public byte Level;
         public byte Type;
+        public uint TargetID;
 
         protected override void ReadPacket(BinaryReader reader)
         {
@@ -2391,6 +2392,7 @@ namespace ServerPackets
             Spell = (Spell)reader.ReadByte();
             Level = reader.ReadByte();
             Type = reader.ReadByte();
+            TargetID = reader.ReadUInt32();
         }
 
         protected override void WritePacket(BinaryWriter writer)
@@ -2402,6 +2404,7 @@ namespace ServerPackets
             writer.Write((byte)Spell);
             writer.Write(Level);
             writer.Write(Type);
+            writer.Write(TargetID);
         }
     }
     public sealed class Struck : Packet
@@ -6826,6 +6829,132 @@ namespace ServerPackets
         protected override void WritePacket(BinaryWriter writer)
         {
             Info.Save(writer);
+        }
+    }
+
+    public sealed class LanguageSynced : Packet
+    {
+        public override short Index => (short)ServerPacketIds.LanguageSynced;
+        public override bool Observable => false;
+
+        public string Language = "English";
+        public string CurrentMapTitle = string.Empty;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Language = reader.ReadString();
+            CurrentMapTitle = reader.ReadString();
+        }
+
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Language ?? "English");
+            writer.Write(CurrentMapTitle ?? string.Empty);
+        }
+    }
+
+    public sealed class WorldNavGraph : Packet
+    {
+        public override short Index => (short)ServerPacketIds.WorldNavGraph;
+        public override bool Observable => false;
+        public override bool Compressed => true;
+
+        public Shared.Data.WorldNavGraphData Graph = new Shared.Data.WorldNavGraphData();
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Graph = new Shared.Data.WorldNavGraphData(reader);
+        }
+
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            (Graph ?? new Shared.Data.WorldNavGraphData()).Save(writer);
+        }
+    }
+
+    public sealed class LocalizedCatalogRefresh : Packet
+    {
+        public override short Index => (short)ServerPacketIds.LocalizedCatalogRefresh;
+        public override bool Observable => false;
+        public override bool Compressed => true;
+
+        public string Language = "English";
+        public string CurrentMapTitle = string.Empty;
+        public List<KeyValuePair<int, string>> ItemNames = new List<KeyValuePair<int, string>>();
+        public List<KeyValuePair<int, string>> QuestTitles = new List<KeyValuePair<int, string>>();
+        public List<KeyValuePair<uint, string>> ObjectNames = new List<KeyValuePair<uint, string>>();
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Language = reader.ReadString();
+            CurrentMapTitle = reader.ReadString();
+
+            int count = reader.ReadInt32();
+            ItemNames = new List<KeyValuePair<int, string>>(count);
+            for (int i = 0; i < count; i++) ItemNames.Add(new KeyValuePair<int, string>(reader.ReadInt32(), reader.ReadString()));
+
+            count = reader.ReadInt32();
+            QuestTitles = new List<KeyValuePair<int, string>>(count);
+            for (int i = 0; i < count; i++) QuestTitles.Add(new KeyValuePair<int, string>(reader.ReadInt32(), reader.ReadString()));
+
+            count = reader.ReadInt32();
+            ObjectNames = new List<KeyValuePair<uint, string>>(count);
+            for (int i = 0; i < count; i++) ObjectNames.Add(new KeyValuePair<uint, string>(reader.ReadUInt32(), reader.ReadString()));
+        }
+
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Language ?? "English");
+            writer.Write(CurrentMapTitle ?? string.Empty);
+
+            writer.Write(ItemNames.Count);
+            foreach (var kv in ItemNames) { writer.Write(kv.Key); writer.Write(kv.Value ?? string.Empty); }
+
+            writer.Write(QuestTitles.Count);
+            foreach (var kv in QuestTitles) { writer.Write(kv.Key); writer.Write(kv.Value ?? string.Empty); }
+
+            writer.Write(ObjectNames.Count);
+            foreach (var kv in ObjectNames) { writer.Write(kv.Key); writer.Write(kv.Value ?? string.Empty); }
+        }
+    }
+
+    public sealed class MonsterPositions : Packet
+    {
+        public sealed class Entry
+        {
+            public int MapIndex;
+            public int X;
+            public int Y;
+        }
+
+        public override short Index => (short)ServerPacketIds.MonsterPositions;
+        public override bool Observable => false;
+
+        public List<Entry> Entries = new List<Entry>();
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            int count = reader.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                Entries.Add(new Entry
+                {
+                    MapIndex = reader.ReadInt32(),
+                    X = reader.ReadInt32(),
+                    Y = reader.ReadInt32(),
+                });
+            }
+        }
+
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Entries.Count);
+            foreach (var e in Entries)
+            {
+                writer.Write(e.MapIndex);
+                writer.Write(e.X);
+                writer.Write(e.Y);
+            }
         }
     }
 }

@@ -294,7 +294,7 @@ namespace Server.MirObjects
                 return;
             }
 
-            player.Enqueue(GetInfo());
+            player.Enqueue(GetInfo((player as PlayerObject)?.Connection?.Language));
 
             //if (Race == ObjectType.Player)
             //{
@@ -342,7 +342,9 @@ namespace Server.MirObjects
                 throw new InvalidOperationException("Node is not null, Object already spawned");
 
             Node = Envir.Objects.AddLast(this);
-            if ((Race == ObjectType.Monster) && Settings.Multithreaded)
+            // Stage 5D: MapActorScheduler owns monster processing when the actor model is on —
+            // the legacy MobThreads lists are never initialised in that mode.
+            if ((Race == ObjectType.Monster) && Settings.Multithreaded && !Settings.UseActorModel)
             {
                 SpawnThread = CurrentMap.Thread;
                 NodeThreaded = Envir.MobThreads[SpawnThread].ObjectsList.AddLast(this);
@@ -362,7 +364,8 @@ namespace Server.MirObjects
             
             Broadcast(new S.ObjectRemove { ObjectID = ObjectID });
             Envir.Objects.Remove(Node);
-            if (Settings.Multithreaded && (Race == ObjectType.Monster))
+            // Stage 5D: no MobThreads lists when the actor model owns monster processing.
+            if (Settings.Multithreaded && !Settings.UseActorModel && (Race == ObjectType.Monster))
             {
                 Envir.MobThreads[SpawnThread].ObjectsList.Remove(NodeThreaded);
             }
@@ -421,7 +424,15 @@ namespace Server.MirObjects
 
         public virtual void BroadcastInfo()
         {
-            Broadcast(GetInfo());
+            if (CurrentMap == null) return;
+            for (int i = CurrentMap.Players.Count - 1; i >= 0; i--)
+            {
+                PlayerObject player = CurrentMap.Players[i];
+                if (player == this) continue;
+
+                if (Functions.InRange(CurrentLocation, player.CurrentLocation, Globals.DataRange))
+                    player.Enqueue(GetInfo(player.Connection?.Language));
+            }
             return;
         }
 
@@ -547,6 +558,11 @@ namespace Server.MirObjects
         public abstract void ReceiveChat(string text, ChatType type);
 
         public abstract Packet GetInfo();
+
+        public virtual Packet GetInfo(string language)
+        {
+            return GetInfo();
+        }
 
         public virtual void WinExp(uint amount, uint targetLevel = 0)
         {

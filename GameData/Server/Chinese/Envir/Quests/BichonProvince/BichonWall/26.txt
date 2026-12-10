@@ -1,12 +1,10 @@
 [@Description]
-The {Emperor/LIMEGREEN} is under my protection.
-The morale of the City is desire. Prove you are 
-worthey
+{国王/LimeGreen}正受我的保护。
+如今城中的士气低迷，证明你的实力吧。
  
 [@TaskDescription]
-Spread good morale about the {Emperor/LIMEGREEN} in the 
-City. And I will accompany you to give him 
-the status of the current morale.
+在城中鼓舞大家对{国王/LimeGreen}的信心，
+随后我会陪你前去禀报城中的士气情况。
 
 [@Completion]
 
@@ -15,9 +13,9 @@ the status of the current morale.
 [@ItemTasks]
 
 [@FlagTasks]
-539 "Spread morale of the Emperor"
-540 "Spread morale of the Emperor"
-541 "Spread morale of the Emperor"
+539 "宣扬国王的威望"
+540 "宣扬国王的威望"
+541 "宣扬国王的威望"
 
 [@CarryItems]
 

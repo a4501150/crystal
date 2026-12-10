@@ -10,6 +10,7 @@ using SlimDX.Direct3D9;
 using C = ClientPackets;
 using Font = System.Drawing.Font;
 
+using Client.MirUi;
 namespace Client.MirScenes.Dialogs
 {
     public sealed class QuestListDialog : MirImageControl
@@ -800,80 +801,366 @@ namespace Client.MirScenes.Dialogs
 
         public Font QuestFont = new Font(Settings.FontName, 8F);
 
-        private MirLabel _questNameLabel, _questTaskLabel;
+        private const int HeaderHeight = 20;
+        private const int PanelWidth = 220;
+
+        private readonly MirLabel _titleLabel;
+        private readonly MirLabel _advancedButton;
 
         public QuestTrackingDialog()
         {
             Movable = true;
-            Location = new Point(0, 100);
+            Location = new Point(4, 100);
             Sort = false;
+            Size = new Size(PanelWidth, HeaderHeight);
+            BackColour = Color.Transparent;
+
+            _titleLabel = new MirLabel
+            {
+                Text = "任务追踪",
+                AutoSize = true,
+                BackColour = Color.Transparent,
+                Font = QuestFont,
+                ForeColour = Color.FromArgb(222, 202, 146),
+                Location = new Point(8, 2),
+                OutLine = true,
+                Parent = this,
+                Visible = true,
+            };
+
+            _advancedButton = new MirLabel
+            {
+                Text = "进阶",
+                AutoSize = true,
+                BackColour = Color.Transparent,
+                Font = QuestFont,
+                ForeColour = Color.FromArgb(128, 132, 144),
+                Location = new Point(PanelWidth - 36, 2),
+                OutLine = true,
+                Parent = this,
+                Visible = true,
+            };
+            _advancedButton.Click += (o, e) =>
+            {
+                CrossMapAutoPilot.AdvancedMode = !CrossMapAutoPilot.AdvancedMode;
+                UpdateAdvancedButton();
+                GameScene.Scene?.ChatDialog?.ReceiveChat(
+                    CrossMapAutoPilot.AdvancedMode
+                        ? (string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase)
+                            ? "进阶模式已开启：自动顺序完成每个任务目标。"
+                            : "Advanced mode ON: auto-pilots each remaining task target in sequence.")
+                        : (string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase)
+                            ? "进阶模式已关闭。"
+                            : "Advanced mode OFF."),
+                    ChatType.Hint);
+            };
+            _advancedButton.MouseEnter += (o, e) => _advancedButton.ForeColour = Color.Gold;
+            _advancedButton.MouseLeave += (o, e) => UpdateAdvancedButton();
+        }
+
+        private void UpdateAdvancedButton()
+        {
+            _advancedButton.ForeColour = CrossMapAutoPilot.AdvancedMode
+                ? Color.FromArgb(255, 226, 148)
+                : Color.FromArgb(128, 132, 144);
+        }
+
+        // Cache of finish-NPC id -> map title, resolved via the nav graph.
+        private static readonly Dictionary<uint, string> _finishMapTitleCache = new Dictionary<uint, string>();
+
+        /// <summary>Map title of the quest's finish NPC (fallback: giver NPC).</summary>
+        internal static string ResolveFinishMapTitle(ClientQuestProgress quest)
+        {
+            var info = quest?.QuestInfo;
+            if (info == null) return null;
+
+            uint npcId = info.FinishNPCIndex != 0 ? info.FinishNPCIndex : info.NPCIndex;
+            if (npcId == 0) return null;
+
+            if (_finishMapTitleCache.TryGetValue(npcId, out string cached)) return cached;
+
+            string title = null;
+            var scene = GameScene.Scene;
+            if (scene?.AutoPilot != null && scene.AutoPilot.TryLocateNpcByObjectId(npcId, out int mapIndex, out _, out _))
+            {
+                var node = scene.WorldNavGraph?.Maps?.FirstOrDefault(m => m.MapIndex == mapIndex);
+                title = node?.Title;
+            }
+            _finishMapTitleCache[npcId] = title;
+            return title;
+        }
+
+        /// <summary>
+        /// Rewrites "返回293:603找到屠夫约翰" as "返回 比奇省 293:603 找到 屠夫约翰"
+        /// (map name inserted, spacing normalized).
+        /// </summary>
+        internal static string FormatTaskLine(string line, ClientQuestProgress quest)
+        {
+            if (string.IsNullOrEmpty(line)) return line;
+
+            var m = Regex.Match(line, @"^返回\s*(\d+):(\d+)\s*找到\s*(.+)$");
+            if (!m.Success) return line;
+
+            string mapTitle = ResolveFinishMapTitle(quest);
+            if (string.IsNullOrEmpty(mapTitle)) return line;
+
+            return $"返回 {mapTitle} {m.Groups[1].Value}:{m.Groups[2].Value} 找到 {m.Groups[3].Value}";
+        }
+
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+
+            int x = DisplayLocation.X;
+            int y = DisplayLocation.Y;
+
+            // Obsidian backdrop + Smoked-Gold border (matches TargetSelectorDialog)
+            DXManager.FillRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(204, 13, 15, 21));
+            DXManager.StrokeRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(220, 166, 132, 68), 1);
+            DXManager.FillRect(new Rectangle(x + 1, y + 1, Size.Width - 2, HeaderHeight - 1), Color.FromArgb(225, 24, 21, 18));
+            DXManager.FillRect(new Rectangle(x + 1, y + HeaderHeight - 1, Size.Width - 2, 1), Color.FromArgb(180, 140, 108, 54));
+
+            base.DrawControl();
         }
 
         public void DisplayQuests()
         {
-            foreach (MirLabel label in TaskLines)
-                label.Dispose();
-
-            List<ClientQuestProgress> questsToTrack = new List<ClientQuestProgress>();
-
-            questsToTrack.Clear();
-
-            questsToTrack.AddRange(from quest in MapObject.User.CurrentQuests from id in TrackedQuestsIds.Where(id => quest.Id == id) select quest);
-
-            if (questsToTrack.Count < 1)
+            // WorldNavGraph can arrive before UserInformation during login.
+            if (MapObject.User == null)
             {
                 Hide();
                 return;
             }
 
+            foreach (MirLabel label in TaskLines)
+                label.Dispose();
+
+            TaskLines.Clear();
+
+            List<ClientQuestProgress> questsToTrack = new List<ClientQuestProgress>();
+
+            questsToTrack.AddRange(from quest in MapObject.User.CurrentQuests from id in TrackedQuestsIds.Where(id => quest.Id == id) select quest);
+
+            List<ClientQuestInfo> available = GetAvailableQuestInfos();
+
+            if (questsToTrack.Count < 1 && available.Count < 1)
+            {
+                Hide();
+                return;
+            }
+
+            bool zh = string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+            string goCue = zh ? " [寻路]" : " [Go]";
+            string detailCue = zh ? "详情" : "Info";
+            Color detailColour = Color.FromArgb(222, 202, 146);
+
+            _titleLabel.Text = zh ? "任务追踪" : "Quest Tracking";
+            _advancedButton.Text = zh ? "进阶" : "Adv";
+            UpdateAdvancedButton();
+
             int y = 0;
 
             for (int i = 0; i < questsToTrack.Count; i++)
             {
-                _questNameLabel = new MirLabel
+                ClientQuestProgress tracked = questsToTrack[i];
+                var questRef = tracked;
+
+                MirLabel questNameLabel = new MirLabel
                 {
-                    Text = questsToTrack[i].QuestInfo.Name,
+                    Text = tracked.QuestInfo.Name + goCue,
                     AutoSize = true,
                     BackColour = Color.Transparent,
                     Font = QuestFont,
                     ForeColour = Color.LimeGreen,
-                    Location = new Point(5, 20 + y),
+                    Location = new Point(5, HeaderHeight + 2 + y),
                     OutLine = true,
                     Parent = this,
                     Visible = true,
                 };
+                questNameLabel.Click += (o, e) => GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(questRef);
+                questNameLabel.MouseEnter += (o, e) => questNameLabel.ForeColour = Color.Gold;
+                questNameLabel.MouseLeave += (o, e) => questNameLabel.ForeColour = Color.LimeGreen;
 
-                TaskLines.Add(_questNameLabel);
+                TaskLines.Add(questNameLabel);
 
-                foreach (string questToTrack in questsToTrack[i].TaskList)
+                // Per-quest pill that opens the full quest detail panel.
+                MirLabel detailButton = new MirLabel
                 {
-                    y += 15;
+                    Text = detailCue,
+                    AutoSize = true,
+                    BackColour = Color.Transparent,
+                    Font = QuestFont,
+                    ForeColour = detailColour,
+                    Location = new Point(PanelWidth - 36, HeaderHeight + 2 + y),
+                    OutLine = true,
+                    Parent = this,
+                    Visible = true,
+                };
+                detailButton.Click += (o, e) => GameScene.Scene?.QuestDetailDialog?.DisplayQuestDetails(questRef);
+                detailButton.MouseEnter += (o, e) => detailButton.ForeColour = Color.Gold;
+                detailButton.MouseLeave += (o, e) => detailButton.ForeColour = detailColour;
+
+                TaskLines.Add(detailButton);
+
+                foreach (string questToTrack in tracked.TaskList)
+                {
+                    y += 17;
 
                     string trackedQuest = questToTrack;
-                    _questTaskLabel = new MirLabel
+                    MirLabel questTaskLabel = new MirLabel
                     {
-                        Text = trackedQuest,
+                        Text = FormatTaskLine(trackedQuest, tracked),
                         AutoSize = true,
                         BackColour = Color.Transparent,
                         Font = QuestFont,
-                        ForeColour = Color.White, //trackedQuest.Contains("(Completed)") ? Color.LimeGreen : 
-                        Location = new Point(25, 20 + y),
+                        ForeColour = Color.White,
+                        Location = new Point(25, HeaderHeight + 2 + y),
                         OutLine = true,
                         Parent = this,
                         Visible = true,
                     };
+                    questTaskLabel.Click += (o, e) => GameScene.Scene?.AutoPilot?.StartQuestTaskAutoPilot(questRef, trackedQuest);
+                    questTaskLabel.MouseEnter += (o, e) => questTaskLabel.ForeColour = Color.Gold;
+                    questTaskLabel.MouseLeave += (o, e) => questTaskLabel.ForeColour = Color.White;
 
-                    TaskLines.Add(_questTaskLabel);
+                    TaskLines.Add(questTaskLabel);
                 }
 
                 if (i >= 5) break;
 
-                y += 30;
+                y += 32;
             }
 
-            //Size = new Size(150, 20 + y + 30);
+            // 可接任务 section: level/class-appropriate quests that can be picked
+            // up. Clicking routes to the quest's NPC (accept happens at the NPC).
+            if (available.Count > 0)
+            {
+                y += 4;
+
+                MirLabel availHeader = new MirLabel
+                {
+                    Text = zh ? "可接任务" : "Available Quests",
+                    AutoSize = true,
+                    BackColour = Color.Transparent,
+                    Font = QuestFont,
+                    ForeColour = Color.FromArgb(250, 216, 120),
+                    Location = new Point(5, HeaderHeight + 2 + y),
+                    OutLine = true,
+                    Parent = this,
+                    Visible = true,
+                };
+                TaskLines.Add(availHeader);
+
+                int shown = 0;
+                // Keep the panel on-screen: rows must fit above the bottom edge.
+                int maxBottom = Settings.ScreenHeight - 8;
+                foreach (ClientQuestInfo info in available)
+                {
+                    if (shown >= 6) break;
+                    if (HeaderHeight + 2 + y + 24 > maxBottom) break;
+                    y += 17;
+
+                    ClientQuestInfo captured = info;
+                    MirLabel availRow = new MirLabel
+                    {
+                        Text = $"Lv{info.MinLevelNeeded} {info.Name}",
+                        AutoSize = true,
+                        BackColour = Color.Transparent,
+                        Font = QuestFont,
+                        ForeColour = Color.FromArgb(255, 196, 120),
+                        Location = new Point(25, HeaderHeight + 2 + y),
+                        OutLine = true,
+                        Parent = this,
+                        Visible = true,
+                    };
+                    availRow.Click += (o, e) =>
+                    {
+                        var progress = new ClientQuestProgress { Id = captured.Index, QuestInfo = captured };
+                        GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(progress);
+                    };
+                    availRow.MouseEnter += (o, e) => availRow.ForeColour = Color.Gold;
+                    availRow.MouseLeave += (o, e) => availRow.ForeColour = Color.FromArgb(255, 196, 120);
+
+                    TaskLines.Add(availRow);
+                    shown++;
+                }
+
+                if (available.Count > shown)
+                {
+                    y += 17;
+                    TaskLines.Add(new MirLabel
+                    {
+                        Text = zh ? $"…还有 {available.Count - shown} 个" : $"…{available.Count - shown} more",
+                        AutoSize = true,
+                        BackColour = Color.Transparent,
+                        Font = QuestFont,
+                        ForeColour = Color.FromArgb(150, 150, 150),
+                        Location = new Point(25, HeaderHeight + 2 + y),
+                        OutLine = true,
+                        Parent = this,
+                        Visible = true,
+                    });
+                }
+            }
+
+            // Pad the bottom for the last label (~16px) and clamp to the screen.
+            Size = new Size(PanelWidth, Math.Min(HeaderHeight + 2 + y + 20, Settings.ScreenHeight - 8 - Location.Y));
 
             Show();
+        }
+
+        /// <summary>
+        /// Quests the character can currently accept: right level/class, not
+        /// taken, not completed, its prerequisite quest done, and bound to an
+        /// NPC we can route to. Shared with the big-map quest markers.
+        /// </summary>
+        internal static List<ClientQuestInfo> GetAvailableQuestInfos()
+        {
+            var result = new List<ClientQuestInfo>();
+            var user = MapObject.User;
+            if (user == null) return result;
+
+            var taken = new HashSet<int>();
+            foreach (ClientQuestProgress q in user.CurrentQuests) taken.Add(q.Id);
+            List<int> completed = user.CompletedQuests;
+
+            foreach (ClientQuestInfo info in GameScene.QuestInfoList)
+            {
+                if (info == null || info.NPCIndex == 0) continue;
+                if (taken.Contains(info.Index) || completed.Contains(info.Index)) continue;
+                if (!CanAcceptQuest(info)) continue;
+                result.Add(info);
+            }
+
+            result.Sort((a, b) => a.MinLevelNeeded.CompareTo(b.MinLevelNeeded));
+            return result;
+        }
+
+        /// <summary>Level/class/prerequisite gate, mirroring NPCObject.CanAccept.</summary>
+        internal static bool CanAcceptQuest(ClientQuestInfo quest)
+        {
+            var user = MapObject.User;
+            if (user == null) return false;
+
+            if (quest.MinLevelNeeded > user.Level || quest.MaxLevelNeeded < user.Level)
+                return false;
+
+            if (!quest.ClassNeeded.HasFlag(RequiredClass.None))
+            {
+                RequiredClass needed;
+                switch (user.Class)
+                {
+                    case MirClass.Warrior: needed = RequiredClass.Warrior; break;
+                    case MirClass.Wizard: needed = RequiredClass.Wizard; break;
+                    case MirClass.Taoist: needed = RequiredClass.Taoist; break;
+                    case MirClass.Assassin: needed = RequiredClass.Assassin; break;
+                    case MirClass.Archer: needed = RequiredClass.Archer; break;
+                    default: return false;
+                }
+                if (!quest.ClassNeeded.HasFlag(needed)) return false;
+            }
+
+            return quest.QuestNeeded <= 0 || user.CompletedQuests.Contains(quest.QuestNeeded);
         }
 
         public void AddQuest(ClientQuestProgress quest, bool New = false)
@@ -1007,8 +1294,7 @@ namespace Client.MirScenes.Dialogs
 
         private static readonly Regex C = new Regex(@"{(.*?/.*?)}");
 
-        private readonly MirLabel[] _textLabel;
-        private readonly List<MirLabel> _textButtons = new List<MirLabel>();
+        private readonly List<MirRichTextLine> _richLines = new List<MirRichTextLine>();
 
         public int TopLine;
         public int BottomLine;
@@ -1020,7 +1306,12 @@ namespace Client.MirScenes.Dialogs
         public Font Font = new Font(Settings.FontName, 8F);
         public List<string> CurrentLines = new List<string>();
 
-        private readonly string TaskTitle = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Tasks), ProgressTitle = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Progress), ReturnTitle = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.QuestReturn), TimeLimitTitle = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TimeLimit);
+        private const string AutoPilotLinePrefix = "\u0001AUTOPILOT:";
+
+        private static string TaskTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Tasks);
+        private static string ProgressTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Progress);
+        private static string ReturnTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.QuestReturn);
+        private static string TimeLimitTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TimeLimit);
 
         public QuestMessage(MirButton scrollUpButton, MirButton scrollDownButton, MirButton positionBar, int lineCount, bool displayProgress = false)
         {
@@ -1033,7 +1324,6 @@ namespace Client.MirScenes.Dialogs
             PositionBar.OnMoving += PositionBar_OnMoving;
 
             LineCount = lineCount;
-            _textLabel = new MirLabel[LineCount];
 
             PosX = PositionBar.Location.X;
             PosMinY = PositionBar.Location.Y;
@@ -1188,7 +1478,7 @@ namespace Client.MirScenes.Dialogs
 
                 foreach (string questgiver in Quest.QuestInfo.ReturnDescription)
                 {
-                    CurrentLines.Add(questgiver);
+                    CurrentLines.Add(QuestTrackingDialog.FormatTaskLine(questgiver, Quest));
                 }
             }
 
@@ -1210,6 +1500,16 @@ namespace Client.MirScenes.Dialogs
                     CurrentLines.Add(task);
                 }
             }
+
+            if (Quest?.QuestInfo != null &&
+                GameScene.Scene?.AutoPilot != null &&
+                GameScene.Scene.AutoPilot.TryGetQuestActionSummary(Quest, out string actionTarget))
+            {
+                bool zh = string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+                string label = zh ? $"[前往] {actionTarget}" : $"[Go] {actionTarget}";
+                CurrentLines.Add(" ");
+                CurrentLines.Add(AutoPilotLinePrefix + label);
+            }
         }
 
         private void NewText(List<string> lines, bool resetIndex = true)
@@ -1221,17 +1521,15 @@ namespace Client.MirScenes.Dialogs
                 UpdatePositionBar();
             }
 
-            foreach (MirLabel t in _textButtons.Where(t => t != null))
-                t.Dispose();
-
-            foreach (MirLabel t in _textLabel.Where(t => t != null))
-                t.Text = "";
-
-            _textButtons.Clear();
+            foreach (MirRichTextLine line in _richLines)
+                line.Dispose();
+            _richLines.Clear();
 
             int adjust = 0;
 
             BottomLine = lines.Count > LineCount ? ((LineCount + TopLine) > lines.Count ? lines.Count : (LineCount + TopLine)) : lines.Count;
+
+            int progressHeaderIndex = lines.IndexOf(ProgressTitle);
 
             for (int i = TopLine; i < BottomLine; i++)
             {
@@ -1250,51 +1548,79 @@ namespace Client.MirScenes.Dialogs
                     }
                 }
 
-                _textLabel[i - TopLine] = new MirLabel
-                {
-                    Font = font,
-                    ForeColour = fontColor,
-                    DrawFormat = TextFormatFlags.WordBreak,
-                    Visible = true,
-                    Parent = this,
-                    Size = new Size(Size.Width, 20),
-                    Location = new Point(title ? 15 : 0, 0 + (i - TopLine) * 15 + adjust),
-                    NotControl = true
-                };
+                int lineY = (i - TopLine) * 15 + adjust;
+                int lineX = title ? 15 : 0;
 
                 if (title)
-                {
                     adjust += 5;
-                }
 
-                if (i >= lines.Count)
-                {
-                    _textLabel[i - TopLine].Text = string.Empty;
+                if (i >= lines.Count || string.IsNullOrEmpty(lines[i]))
                     continue;
-                }
 
                 string currentLine = lines[i];
 
-                List<Match> matchList = C.Matches(currentLine).Cast<Match>().ToList();
+                // Direct one-click quest auto-pilot action line
+                if (currentLine.StartsWith(AutoPilotLinePrefix, StringComparison.Ordinal))
+                {
+                    string actionLabel = currentLine.Substring(AutoPilotLinePrefix.Length);
+                    var capturedQuest = Quest;
+                    var actionLineControl = new MirRichTextLine
+                    {
+                        Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                        OutLine = true,
+                        Visible = true,
+                        Parent = this,
+                        Size = new Size(Math.Max(1, Size.Width - lineX), 20),
+                        Location = new Point(lineX, lineY),
+                    };
+                    actionLineControl.MouseWheel += QuestMessage_MouseWheel;
+                    actionLineControl.SetSpans(new List<RichTextSpan>
+                    {
+                        new RichTextSpan
+                        {
+                            Text = actionLabel,
+                            Color = Color.LimeGreen,
+                            HoverColor = Color.Yellow,
+                            PressedColor = Color.Orange,
+                            Sound = SoundList.ButtonC,
+                            LinkTag = "AUTOPILOT:QUEST",
+                            OnClick = () =>
+                            {
+                                if (capturedQuest != null)
+                                    GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(capturedQuest);
+                            },
+                        }
+                    });
+                    _richLines.Add(actionLineControl);
+                    continue;
+                }
 
-                // Add link patterns (using static patterns from NPCDialog)
+                bool isProgressTaskLine = progressHeaderIndex >= 0 && i > progressHeaderIndex &&
+                    !string.IsNullOrWhiteSpace(currentLine) && !title;
+
+                var matchList = new List<Match>();
+                matchList.AddRange(C.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(NPCDialog.MonsterLink.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(NPCDialog.NPCLink.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(NPCDialog.ItemLink.Matches(currentLine).Cast<Match>());
-                
-                int oldLength = currentLine.Length;
 
-                foreach (Match match in matchList.OrderBy(o => o.Index).ToList())
+                var spans = new List<RichTextSpan>();
+                int cursor = 0;
+
+                foreach (Match match in matchList.OrderBy(o => o.Index))
                 {
-                    int offSet = oldLength - currentLine.Length;
+                    if (match.Index < cursor)
+                        continue;
 
-                    // Check if this is a link type
+                    if (match.Index > cursor)
+                        spans.Add(new RichTextSpan { Text = currentLine.Substring(cursor, match.Index - cursor), Color = fontColor });
+
                     string linkType = null;
-                    if (NPCDialog.MonsterLink.Match(match.Value).Success)
+                    if (NPCDialog.MonsterLink.IsMatch(match.Value))
                         linkType = "MONSTER";
-                    else if (NPCDialog.NPCLink.Match(match.Value).Success)
+                    else if (NPCDialog.NPCLink.IsMatch(match.Value))
                         linkType = "NPC";
-                    else if (NPCDialog.ItemLink.Match(match.Value).Success)
+                    else if (NPCDialog.ItemLink.IsMatch(match.Value))
                         linkType = "ITEM";
 
                     if (linkType != null)
@@ -1305,86 +1631,128 @@ namespace Client.MirScenes.Dialogs
                         if (string.IsNullOrEmpty(displayName))
                             displayName = $"LINK_{linkIdx}";
 
-                        int matchStart = match.Index - offSet;
-                        int matchLength = match.Length;
+                        string capturedType = linkType;
+                        string capturedIdx = linkIdx;
+                        string capturedDisplay = displayName;
+                        Action linkClick = null;
+                        if (capturedType == "NPC" && int.TryParse(capturedIdx, out int parsedNpcIdx))
+                        {
+                            linkClick = () => GameScene.Scene?.AutoPilot?.StartRouteToNpc(parsedNpcIdx, capturedDisplay);
+                        }
+                        else if (capturedType == "MONSTER" && int.TryParse(capturedIdx, out int parsedMobIdx))
+                        {
+                            linkClick = () => GameScene.Scene?.AutoPilot?.StartRouteToMonster(parsedMobIdx, capturedDisplay);
+                        }
 
-                        currentLine = currentLine.Remove(matchStart, matchLength).Insert(matchStart, displayName);
-                        string text2 = currentLine.Substring(0, matchStart);
-                        Point offset = NPCDialog.CalculateLinkOffset(text2, _textLabel[i - TopLine]);
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = displayName,
+                            Color = Color.Cyan,
+                            HoverColor = Color.Yellow,
+                            PressedColor = Color.Orange,
+                            Sound = linkClick != null ? SoundList.ButtonC : SoundList.None,
+                            LinkTag = $"{capturedType}:{capturedIdx}",
+                            OnClick = linkClick,
+                            OnMouseEnter = anchor => NPCDialog.ShowTooltipForLink(capturedType, capturedIdx, anchor),
+                            OnMouseLeave = NPCDialog.HideTooltipForLink,
+                        });
+                    }
+                    else if (C.IsMatch(match.Value))
+                    {
+                        string[] values = match.Groups[1].Captures[0].Value.Split('/');
+                        string spanText = values[0];
+                        string colorName = values.Length > 1 ? values[1].Trim() : string.Empty;
+                        Color spanColor = !string.IsNullOrEmpty(colorName) ? ColorCompat.FromName(colorName) : fontColor;
 
-                        Point anchorPoint = _textLabel[i - TopLine].Location.Add(offset);
-                        NewLink(displayName, linkType, linkIdx, anchorPoint);
+                        Action spanClick = null;
+                        string linkTag = null;
+                        var autoPilot = GameScene.Scene?.AutoPilot;
 
-                        continue;
+                        if (autoPilot != null)
+                        {
+                            bool isNpcTag = colorName.Equals("LimeGreen", StringComparison.OrdinalIgnoreCase);
+                            bool isMobTag = colorName.Equals("Crimson", StringComparison.OrdinalIgnoreCase);
+
+                            if (isNpcTag && autoPilot.TryResolveNpcTarget(spanText, Quest, out int npcMap, out Point npcLoc, out uint npcObjId, out string npcDisplay))
+                            {
+                                int cMap = npcMap;
+                                Point cLoc = npcLoc;
+                                uint cObjId = npcObjId;
+                                string cName = npcDisplay;
+                                linkTag = $"AUTOPILOT_NPC:{spanText}";
+                                spanClick = () => GameScene.Scene?.AutoPilot?.StartRouteToNpcAt(cMap, cLoc, cObjId, cName);
+                            }
+                            else if (isNpcTag && Quest?.QuestInfo != null)
+                            {
+                                uint fallbackNpcId = Quest.QuestInfo.FinishNPCIndex != 0 ? Quest.QuestInfo.FinishNPCIndex : Quest.QuestInfo.NPCIndex;
+                                if (fallbackNpcId != 0)
+                                {
+                                    uint cObjId = fallbackNpcId;
+                                    string cName = spanText;
+                                    linkTag = $"AUTOPILOT_NPC:{spanText}";
+                                    spanClick = () => GameScene.Scene?.AutoPilot?.StartRouteToNpcByObjectId(cObjId, cName);
+                                }
+                            }
+                            else if (isMobTag && autoPilot.TryResolveMonsterTarget(spanText, out int mobIdx, out string mobName))
+                            {
+                                int cMobIdx = mobIdx;
+                                string cMobName = mobName;
+                                linkTag = $"AUTOPILOT_MONSTER:{spanText}";
+                                spanClick = () => GameScene.Scene?.AutoPilot?.StartRouteToMonster(cMobIdx, cMobName);
+                            }
+                        }
+
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = spanText,
+                            Color = spanColor,
+                            HoverColor = spanClick != null ? Color.Yellow : (Color?)null,
+                            PressedColor = spanClick != null ? Color.Orange : (Color?)null,
+                            Sound = spanClick != null ? SoundList.ButtonC : SoundList.None,
+                            LinkTag = linkTag,
+                            OnClick = spanClick,
+                        });
                     }
 
-                    Capture capture = match.Groups[1].Captures[0];
-                    string[] values = capture.Value.Split('/');
-                    currentLine = currentLine.Remove(capture.Index - 1 - offSet, capture.Length + 2).Insert(capture.Index - 1 - offSet, values[0]);
-                    // the body label keeps the text (white) and the coloured
-                    // overlay draws on top — its x must be the EXACT ink
-                    // advance of the prefix or the two copies misregister.
-                    // The old MeasureText(TextBoxControl)-minus-10 hack
-                    // dropped the trailing space and fudged -10px, so the
-                    // coloured copy floated off the white text.
-                    string prefix = currentLine.Substring(0, capture.Index - 1 - offSet);
-                    Point colourOffset = NPCDialog.CalculateLinkOffset(prefix, _textLabel[i - TopLine]);
-
-                    if (C.Match(match.Value).Success)
-                        NewColour(values[0], values[1], _textLabel[i - TopLine].Location.Add(colourOffset));
+                    cursor = match.Index + match.Length;
                 }
 
-                _textLabel[i - TopLine].Text = currentLine;
-                _textLabel[i - TopLine].MouseWheel += QuestMessage_MouseWheel;
+                if (cursor < currentLine.Length)
+                {
+                    string tailText = currentLine.Substring(cursor);
+                    if (isProgressTaskLine && spans.Count == 0 && Quest != null)
+                    {
+                        var capturedQuest = Quest;
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = tailText,
+                            Color = Color.LimeGreen,
+                            HoverColor = Color.Yellow,
+                            PressedColor = Color.Orange,
+                            Sound = SoundList.ButtonC,
+                            LinkTag = "AUTOPILOT:PROGRESS",
+                            OnClick = () => GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(capturedQuest),
+                        });
+                    }
+                    else
+                    {
+                        spans.Add(new RichTextSpan { Text = tailText, Color = fontColor });
+                    }
+                }
+
+                var lineControl = new MirRichTextLine
+                {
+                    Font = font,
+                    OutLine = true,
+                    Visible = true,
+                    Parent = this,
+                    Size = new Size(Math.Max(1, Size.Width - lineX), 20),
+                    Location = new Point(lineX, lineY),
+                };
+                lineControl.MouseWheel += QuestMessage_MouseWheel;
+                lineControl.SetSpans(spans);
+                _richLines.Add(lineControl);
             }
-        }
-
-        private void NewColour(string text, string colour, Point p)
-        {
-            Color textColour = ColorCompat.FromName(colour);
-
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = textColour,
-                Font = Font
-            };
-            temp.MouseWheel += QuestMessage_MouseWheel;
-
-            _textButtons.Add(temp);
-        }
-
-        private void NewLink(string text, string linkType, string linkIdx, Point p)
-        {
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = Color.Cyan,
-                Font = Font
-            };
-
-            temp.MouseEnter += (o, e) =>
-            {
-                temp.ForeColour = Color.Orange;
-                NPCDialog.ShowTooltipForLink(linkType, linkIdx, temp.DisplayLocation);
-            };
-
-            temp.MouseLeave += (o, e) =>
-            {
-                temp.ForeColour = Color.Cyan;
-                NPCDialog.HideTooltipForLink();
-            };
-
-            temp.MouseWheel += QuestMessage_MouseWheel;
-            _textButtons.Add(temp);
         }
 
         protected override void Dispose(bool disposing)

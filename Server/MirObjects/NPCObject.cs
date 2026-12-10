@@ -380,10 +380,19 @@ namespace Server.MirObjects
 
         public override Packet GetInfo()
         {
+            return GetInfo(null);
+        }
+
+        public override Packet GetInfo(string language)
+        {
+            string localizedName = !string.IsNullOrWhiteSpace(language)
+                ? Server.MirLocalization.BilingualCatalog.Instance.GetNpcName(language, Info.Index, Name)
+                : Name;
+
             return new S.ObjectNPC
             {
                 ObjectID = ObjectID,
-                Name = Name,
+                Name = localizedName,
                 NameColour = NameColour,
                 Image = Info.Image,
                 Colour = Info.Colour,
@@ -455,8 +464,8 @@ namespace Server.MirObjects
                 return;
             }
 
-            if (Visible && !canSee) CurrentMap.Broadcast(GetInfo(), CurrentLocation, Player);
-            else if (Force && Visible) CurrentMap.Broadcast(GetInfo(), CurrentLocation, Player);
+            if (Visible && !canSee) CurrentMap.Broadcast(GetInfo(Player.Connection?.Language), CurrentLocation, Player);
+            else if (Force && Visible) CurrentMap.Broadcast(GetInfo(Player.Connection?.Language), CurrentLocation, Player);
 
             VisibleLog[Player.Info.Index] = true;
         }
@@ -489,7 +498,7 @@ namespace Server.MirObjects
         public int Weight { get; set; }
         public string Message { get; set; }
 
-        public int GetWeight(RandomProvider rnd, int max)
+        public int GetWeight(Random rnd, int max)
         {
             return rnd.Next(Weight, max + 100);
         }

@@ -1703,11 +1703,13 @@ namespace Server.MirObjects
 
             CurrentMap.AddObject(this);
 
+            string reviveMapTitle = Server.MirLocalization.BilingualCatalog.Instance.GetMapTitle(
+                (this as PlayerObject)?.Connection?.Language ?? Settings.Language, CurrentMap.Info.Index, CurrentMap.Info.Title);
             Enqueue(new S.MapChanged
             {
                 MapIndex = CurrentMap.Info.Index,
                 FileName = CurrentMap.Info.FileName,
-                Title = CurrentMap.Info.Title,
+                Title = reviveMapTitle,
                 Weather = CurrentMap.Info.WeatherParticles,
                 MiniMap = CurrentMap.Info.MiniMap,
                 BigMap = CurrentMap.Info.BigMap,
@@ -6992,11 +6994,13 @@ namespace Server.MirObjects
 
             if (!base.Teleport(temp, location, effects)) return false;
 
+            string teleportMapTitle = Server.MirLocalization.BilingualCatalog.Instance.GetMapTitle(
+                (this as PlayerObject)?.Connection?.Language ?? Settings.Language, CurrentMap.Info.Index, CurrentMap.Info.Title);
             Enqueue(new S.MapChanged
             {
                 MapIndex = CurrentMap.Info.Index,
                 FileName = CurrentMap.Info.FileName,
-                Title = CurrentMap.Info.Title,
+                Title = teleportMapTitle,
                 Weather = CurrentMap.Info.WeatherParticles,
                 MiniMap = CurrentMap.Info.MiniMap,
                 BigMap = CurrentMap.Info.BigMap,
@@ -7833,6 +7837,11 @@ namespace Server.MirObjects
 
             AddItem(item);
             RefreshBagWeight();
+
+            // Stage 5D: item gains (pickup, trade, mail collection) persist through the
+            // coalescing PersistenceActor. Heroes share HumanObject but hold no persistent row.
+            if (this is PlayerObject playerObject)
+                Envir.MarkPlayerDirty(playerObject);
         }
 
         private void DamageDura()
@@ -8462,7 +8471,7 @@ namespace Server.MirObjects
         }
         public override void Add(MonsterObject monster)
         {
-            Enqueue(monster.GetInfo());
+            Enqueue(monster.GetInfo((this as PlayerObject)?.Connection?.Language));
 
             monster.SendHealth(this);
         }

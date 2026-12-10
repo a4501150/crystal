@@ -606,12 +606,115 @@ namespace Server.MirDatabase
 
         #endregion
 
-        public ClientQuestProgress CreateClientQuestProgress()
+        public List<string> BuildLocalizedTaskList(string language)
         {
+            var catalog = Server.MirLocalization.BilingualCatalog.Instance;
+            string lang = catalog.NormalizeLanguage(language ?? Owner?.Connection?.Language ?? Settings.Language);
+            var localized = catalog.GetQuestData(lang, Index);
+            string completedSuffix = catalog.FormatServerText(lang, ServerTextKeys.TaskCompleted);
+
+            var list = new List<string>();
+
+            // Kill tasks
+            string killMessage = localized != null && localized.KillMessage.Length > 0 ? localized.KillMessage : Info.KillMessage;
+            if (killMessage.Length > 0 && Info.KillTasks.Count > 0)
+            {
+                bool allComplete = KillTaskCount.All(t => t.Complete);
+                list.Add(string.Format("{0} {1}", killMessage, allComplete ? completedSuffix : ""));
+            }
+            else
+            {
+                for (int i = 0; i < KillTaskCount.Count; i++)
+                {
+                    string customMsg = localized != null && i < localized.KillTaskMessages.Count && !string.IsNullOrEmpty(localized.KillTaskMessages[i])
+                        ? localized.KillTaskMessages[i]
+                        : Info.KillTasks[i].Message;
+                    if (string.IsNullOrEmpty(customMsg))
+                    {
+                        string mobName = catalog.GetMonsterGameName(lang, KillTaskCount[i].Info.Monster.Index, KillTaskCount[i].Info.Monster.GameName);
+                        list.Add(catalog.FormatServerText(lang, ServerTextKeys.KillCountProgress, mobName, KillTaskCount[i].Count,
+                            KillTaskCount[i].Info.Count, KillTaskCount[i].Complete ? completedSuffix : ""));
+                    }
+                    else
+                    {
+                        list.Add(string.Format("{0} {1}", customMsg, KillTaskCount[i].Complete ? completedSuffix : ""));
+                    }
+                }
+            }
+
+            // Item tasks
+            string itemMessage = localized != null && localized.ItemMessage.Length > 0 ? localized.ItemMessage : Info.ItemMessage;
+            if (itemMessage.Length > 0 && Info.ItemTasks.Count > 0)
+            {
+                bool allComplete = ItemTaskCount.All(t => t.Complete);
+                list.Add(string.Format("{0} {1}", itemMessage, allComplete ? completedSuffix : ""));
+            }
+            else
+            {
+                for (int i = 0; i < ItemTaskCount.Count; i++)
+                {
+                    string customMsg = localized != null && i < localized.ItemTaskMessages.Count && !string.IsNullOrEmpty(localized.ItemTaskMessages[i])
+                        ? localized.ItemTaskMessages[i]
+                        : Info.ItemTasks[i].Message;
+                    if (string.IsNullOrEmpty(customMsg))
+                    {
+                        string itemName = catalog.GetItemName(lang, Info.ItemTasks[i].Item.Index, Info.ItemTasks[i].Item.FriendlyName);
+                        list.Add(catalog.FormatServerText(lang, ServerTextKeys.CollectProgress, itemName, ItemTaskCount[i].Count,
+                            Info.ItemTasks[i].Count, ItemTaskCount[i].Complete ? completedSuffix : ""));
+                    }
+                    else
+                    {
+                        list.Add(string.Format("{0} {1}", customMsg, ItemTaskCount[i].Complete ? completedSuffix : ""));
+                    }
+                }
+            }
+
+            // Flag tasks
+            string flagMessage = localized != null && localized.FlagMessage.Length > 0 ? localized.FlagMessage : Info.FlagMessage;
+            if (flagMessage.Length > 0)
+            {
+                bool allComplete = FlagTaskSet.All(t => t.State);
+                list.Add(string.Format("{0} {1}", flagMessage, allComplete ? completedSuffix : ""));
+            }
+            else
+            {
+                for (int i = 0; i < FlagTaskSet.Count; i++)
+                {
+                    string customMsg = localized != null && i < localized.FlagTaskMessages.Count && !string.IsNullOrEmpty(localized.FlagTaskMessages[i])
+                        ? localized.FlagTaskMessages[i]
+                        : Info.FlagTasks[i].Message;
+                    if (string.IsNullOrEmpty(customMsg))
+                    {
+                        list.Add(catalog.FormatServerText(lang, ServerTextKeys.ActivateFlag, Info.FlagTasks[i].Number, FlagTaskSet[i].Complete ? completedSuffix : ""));
+                    }
+                    else
+                    {
+                        list.Add(string.Format("{0} {1}", customMsg, FlagTaskSet[i].Complete ? completedSuffix : ""));
+                    }
+                }
+            }
+
+            // Goto task
+            string gotoMessage = localized != null && localized.GotoMessage.Length > 0 ? localized.GotoMessage : Info.GotoMessage;
+            if (gotoMessage.Length > 0 && Completed)
+            {
+                list.Add(gotoMessage);
+            }
+
+            return list;
+        }
+
+        public ClientQuestProgress CreateClientQuestProgress(string language = null)
+        {
+            string targetLang = language ?? Owner?.Connection?.Language;
+            List<string> tasks = !string.IsNullOrWhiteSpace(targetLang)
+                ? BuildLocalizedTaskList(targetLang)
+                : TaskList;
+
             return new ClientQuestProgress
             {
                 Id = Index,
-                TaskList = TaskList,
+                TaskList = tasks,
                 Taken = Taken,
                 Completed = Completed,
                 New = New

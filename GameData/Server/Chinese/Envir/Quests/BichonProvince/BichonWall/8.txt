@@ -1,12 +1,11 @@
 [@Description]
-Hello young Mirian, I'm planning going to
-{MongchonProvince/Yellow} frequently, but i haven't left
-this town because of the snake on the way. 
-Do you think you can eliminate some of those 
-snakes?
+你好，年轻的旅人，我原本经常前往
+{盟重省/Yellow}，但因为路上的毒蛇太多，
+我一直不敢离开城池。
+你能帮我清理掉一些毒蛇吗？
 
 [@TaskDescription]
-Eliminate 15 {RedViper/Crimson} and {TigerViper's/Crimson}
+消灭15只{红蝰蛇/Crimson}和{虎蝰蛇/Crimson}。
 
 [@Completion]
 

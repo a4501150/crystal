@@ -1,7 +1,10 @@
-﻿using System.Collections.Concurrent;
+﻿using System.Buffers;
+using System.Collections.Concurrent;
 using System.Net.Sockets;
+using Server.MirActors;
 using Server.MirDatabase;
 using Server.MirEnvir;
+using Server.MirLocalization;
 using Server.MirObjects;
 using C = ClientPackets;
 using S = ServerPackets;
@@ -29,10 +32,13 @@ namespace Server.MirNetwork
 
         public GameStage Stage;
 
+        // per-connection UI/data language ("English" or "Chinese"); defaults to the server's configured language
+        public string Language { get; set; } = Settings.Language;
+
         private TcpClient _client;
         private ConcurrentQueue<Packet> _receiveList;
         private ConcurrentQueue<Packet> _sendList; 
-        private Queue<Packet> _retryList;
+        private ConcurrentQueue<Packet> _retryList;
 
         private bool _disconnecting;
         public bool Connected;
@@ -49,8 +55,17 @@ namespace Server.MirNetwork
         public readonly long TimeConnected;
         public long TimeDisconnected, TimeOutTime;
 
-        byte[] _rawData = new byte[0];
+        // Stage 5D: pooled receive accumulation buffer (replaces the O(n²) _rawData reallocs).
+        private byte[] _receiveBuffer = ArrayPool<byte>.Shared.Rent(8 * 1024);
+        private int _bufferedLength;
+        private bool _receiveBufferRented = true;
         byte[] _rawBytes = new byte[8 * 1024];
+
+        // Stage 5D: per-connection actor routing. Game-stage packets execute on the owning
+        // MapActor's worker thread; while a cross-map transfer is in flight they are buffered.
+        internal volatile MapActor ActiveMapActor;
+        internal volatile bool IsTransferring;
+        private readonly ConcurrentQueue<Packet> _transferPacketBuffer = new ConcurrentQueue<Packet>();
 
         public AccountInfo Account;
         public PlayerObject Player;
@@ -95,7 +110,7 @@ namespace Server.MirNetwork
             _receiveList = new ConcurrentQueue<Packet>();
             _sendList = new ConcurrentQueue<Packet>();
             _sendList.Enqueue(new S.Connected());
-            _retryList = new Queue<Packet>();
+            _retryList = new ConcurrentQueue<Packet>();
 
             Connected = true;
             BeginReceive();
@@ -160,15 +175,45 @@ namespace Server.MirNetwork
             {
                 byte[] rawBytes = result.AsyncState as byte[];
 
-                byte[] temp = _rawData;
-                _rawData = new byte[dataRead + temp.Length];
-                Buffer.BlockCopy(temp, 0, _rawData, 0, temp.Length);
-                Buffer.BlockCopy(rawBytes, 0, _rawData, temp.Length, dataRead);
+                if (!_receiveBufferRented) return; // released by Disconnect concurrently
 
+                // Grow the pooled accumulation buffer when the buffered stream plus the new
+                // segment does not fit (doubling amortises growth to O(log n) per byte).
+                int needed = _bufferedLength + dataRead;
+                if (needed > _receiveBuffer.Length)
+                {
+                    int newSize = _receiveBuffer.Length;
+                    while (newSize < needed) newSize *= 2;
+
+                    byte[] grown = ArrayPool<byte>.Shared.Rent(newSize);
+                    Buffer.BlockCopy(_receiveBuffer, 0, grown, 0, _bufferedLength);
+                    ArrayPool<byte>.Shared.Return(_receiveBuffer);
+                    _receiveBuffer = grown;
+                }
+
+                Buffer.BlockCopy(rawBytes, 0, _receiveBuffer, _bufferedLength, dataRead);
+                _bufferedLength += dataRead;
+
+                // Parse every complete packet front-to-back in place; no intermediate arrays.
                 Packet p;
-
-                while ((p = Packet.ReceivePacket(_rawData, out _rawData)) != null)
+                int consumedTotal = 0;
+                int consumed;
+                while (Packet.TryReceivePacket(_receiveBuffer, consumedTotal, _bufferedLength - consumedTotal,
+                           out consumed, out p))
+                {
+                    consumedTotal += consumed;
                     _receiveList.Enqueue(p);
+                }
+                consumedTotal += consumed; // an unparseable stream tail is consumed too
+
+                // Compact the unparsed remainder to the front of the pooled buffer.
+                if (consumedTotal > 0)
+                {
+                    int remaining = _bufferedLength - consumedTotal;
+                    if (remaining > 0)
+                        Buffer.BlockCopy(_receiveBuffer, consumedTotal, _receiveBuffer, 0, remaining);
+                    _bufferedLength = remaining;
+                }
             }
             catch
             {
@@ -203,15 +248,25 @@ namespace Server.MirNetwork
 
             BeginReceive();
         }
-        private void BeginSend(List<byte> data)
+        /// <summary>Returns the pooled receive accumulation buffer to the shared pool.</summary>
+        private void ReleaseReceiveBuffer()
         {
-            if (!Connected || data.Count == 0) return;
+            if (!_receiveBufferRented) return;
+            _receiveBufferRented = false;
+            _bufferedLength = 0;
+            ArrayPool<byte>.Shared.Return(_receiveBuffer);
+            _receiveBuffer = Array.Empty<byte>();
+        }
+
+        private void BeginSend(byte[] data)
+        {
+            if (!Connected || data.Length == 0) return;
 
             //Interlocked.Add(ref Network.Sent, data.Count);
 
             try
             {
-                _client.Client.BeginSend(data.ToArray(), 0, data.Count, SocketFlags.None, SendData, Disconnecting);
+                _client.Client.BeginSend(data, 0, data.Length, SocketFlags.None, SendData, Disconnecting);
             }
             catch
             {
@@ -255,14 +310,28 @@ namespace Server.MirNetwork
                 _lastPackets.Enqueue(p);
 
                 TimeOutTime = Envir.Time + Settings.TimeOut;
-                ProcessPacket(p);
+
+                // Stage 5D: in actor mode, Game-stage packets execute on the owning MapActor's
+                // worker thread. While a cross-map transfer is in flight they are buffered and
+                // replayed when the destination actor takes over (SwitchToMapActor).
+                if (Stage == GameStage.Game && Settings.UseActorModel && ActiveMapActor != null)
+                {
+                    if (IsTransferring)
+                        _transferPacketBuffer.Enqueue(p);
+                    else
+                        ActiveMapActor.Post(new MapConnectionPacketMessage(this, p));
+                }
+                else
+                {
+                    ProcessPacket(p);
+                }
 
                 if (_receiveList == null)
                     return;
             }
 
-            while (_retryList.Count > 0)
-                _receiveList.Enqueue(_retryList.Dequeue());
+            while (_retryList != null && _retryList.TryDequeue(out Packet retryPacket))
+                _receiveList.Enqueue(retryPacket);
 
             if (Envir.Time > TimeOutTime)
             {
@@ -272,17 +341,45 @@ namespace Server.MirNetwork
 
             if (_sendList == null || _sendList.Count <= 0) return;
 
-            List<byte> data = new List<byte>();
-
-            while (!_sendList.IsEmpty)
+            // Stage 5D: batched send — every packet is written straight into one stream and
+            // flushed with a single socket send (no per-packet intermediate arrays).
+            using (var dataStream = new MemoryStream())
             {
-                Packet p;
-                if (!_sendList.TryDequeue(out p) || p == null) continue;
-                data.AddRange(p.GetPacketBytes());
-            }
+                while (!_sendList.IsEmpty)
+                {
+                    Packet p;
+                    if (!_sendList.TryDequeue(out p) || p == null) continue;
+                    p.WritePacketTo(dataStream);
+                }
 
-            BeginSend(data);
+                if (dataStream.Length > 0)
+                    BeginSend(dataStream.ToArray());
+            }
         }
+        /// <summary>
+        /// Stage 5D: hands the connection over to the destination MapActor after a cross-map
+        /// transfer and replays the packets buffered while the transfer was in flight.
+        /// </summary>
+        internal void SwitchToMapActor(MapActor targetActor)
+        {
+            ActiveMapActor = targetActor;
+            IsTransferring = false;
+
+            if (targetActor == null) return;
+
+            while (_transferPacketBuffer.TryDequeue(out Packet buffered))
+                targetActor.Post(new MapConnectionPacketMessage(this, buffered));
+        }
+
+        /// <summary>
+        /// Stage 5D: executes a gameplay packet inside the owning MapActor's single-threaded
+        /// loop (the scheduler's PacketExecutor hook).
+        /// </summary>
+        internal void ProcessPacketOnMapThread(Packet p)
+        {
+            ProcessPacket(p);
+        }
+
         private void ProcessPacket(Packet p)
         {
             if (p == null || Disconnecting) return;
@@ -420,6 +517,9 @@ namespace Server.MirNetwork
                     break;
                 case (short)ClientPacketIds.TeleportToNPC:
                     TeleportToNPC((C.TeleportToNPC)p);
+                    break;
+                case (short)ClientPacketIds.QueryMonsterPositions:
+                    QueryMonsterPositions((C.QueryMonsterPositions)p);
                     break;
                 case (short)ClientPacketIds.SearchMap:
                     SearchMap((C.SearchMap)p);
@@ -751,10 +851,84 @@ namespace Server.MirNetwork
                 case (short)ClientPacketIds.DeleteItem:
                     DeleteItem((C.DeleteItem)p);
                     break;
+                case (short)ClientPacketIds.SetLanguage:
+                    SetLanguage((C.SetLanguage)p);
+                    break;
+                case (short)ClientPacketIds.RequestWorldNavGraph:
+                    RequestWorldNavGraph();
+                    break;
                 default:
                     MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.InvalidPacketReceived), p.Index));
                     break;
             }
+        }
+
+        private void SetLanguage(C.SetLanguage p)
+        {
+            Language = BilingualCatalog.Instance.NormalizeLanguage(p?.Language);
+
+            if (Player == null) return;
+
+            var catalog = BilingualCatalog.Instance;
+            string mapTitle = Player.CurrentMap?.Info != null
+                ? catalog.GetMapTitle(Language, Player.CurrentMapIndex, Player.CurrentMap.Info.Title)
+                : string.Empty;
+
+            Enqueue(new S.LanguageSynced { Language = Language, CurrentMapTitle = mapTitle });
+            Enqueue(Player.BuildLocalizedCatalogRefresh(Language));
+
+            // Re-send full localized quest definitions (titles, groups, descriptions, tasks, return text)
+            // and active quest progress task lists so Quest Diary, Quest Detail, Quest Tracker, and NPC Quest List update live.
+            foreach (QuestInfo quest in SentQuestInfo)
+            {
+                if (quest != null)
+                    Enqueue(new S.NewQuestInfo { Info = quest.CreateClientQuestInfo(Player) });
+            }
+
+            if (Player.Info?.CurrentQuests != null)
+            {
+                foreach (QuestProgressInfo progress in Player.Info.CurrentQuests)
+                {
+                    if (progress == null || progress.IsOrphan || progress.Info == null) continue;
+                    Enqueue(new S.ChangeQuest
+                    {
+                        Quest = progress.CreateClientQuestProgress(Language),
+                        QuestState = QuestState.Update,
+                        TrackQuest = false
+                    });
+                }
+            }
+
+            // Re-send localized monster/NPC tooltip info previously cached by this client
+            foreach (MonsterInfo mob in SentMonsterInfo)
+            {
+                if (mob == null) continue;
+                var ci = mob.ClientInformation;
+                ci.Name = catalog.GetMonsterName(Language, mob.Index, mob.Name);
+                ci.GameName = catalog.GetMonsterGameName(Language, mob.Index, mob.GameName);
+                Enqueue(new S.NewMonsterInfo { Info = ci });
+            }
+
+            foreach (NPCInfo npc in SentNPCInfo)
+            {
+                if (npc == null) continue;
+                var ci = npc.ClientInformation;
+                ci.Name = catalog.GetNpcName(Language, npc.Index, npc.Name);
+                Enqueue(new S.NewNPCInfo { Info = ci });
+            }
+
+            // Clear BigMap cache so map titles & NPC lists refresh in the new language
+            bool hadCurrentMap = Player.CurrentMap?.Info != null && SentMapInfo.Contains(Player.CurrentMap.Info);
+            SentMapInfo.Clear();
+            if (hadCurrentMap)
+                Player.CheckMapInfo(Player.CurrentMap.Info);
+
+            Enqueue(new S.WorldNavGraph { Graph = WorldNavGraphBuilder.Build(Envir, Language) });
+        }
+
+        private void RequestWorldNavGraph()
+        {
+            Enqueue(new S.WorldNavGraph { Graph = WorldNavGraphBuilder.Build(Envir, Language) });
         }
 
         public void SoftDisconnect(byte reason)
@@ -802,8 +976,9 @@ namespace Server.MirNetwork
 
             _sendList = null;
             _receiveList = null;
-            _retryList = null;
-            _rawData = null;
+            while (_retryList != null && _retryList.TryDequeue(out _)) { }
+
+            ReleaseReceiveBuffer();
 
             if (_client != null) _client.Client.Dispose();
             _client = null;
@@ -823,7 +998,7 @@ namespace Server.MirNetwork
 
             data.AddRange(new S.Disconnect { Reason = reason }.GetPacketBytes());
 
-            BeginSend(data);
+            BeginSend(data.ToArray());
             SoftDisconnect(reason);
         }
         public void CleanObservers()
@@ -860,7 +1035,7 @@ namespace Server.MirNetwork
 
                     data.AddRange(new S.ClientVersion { Result = 0 }.GetPacketBytes());
 
-                    BeginSend(data);
+                    BeginSend(data.ToArray());
                     SoftDisconnect(10);
                     MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.PlayerDisconnectedWrongClientVersion), SessionID));
                     return;
@@ -1409,6 +1584,13 @@ namespace Server.MirNetwork
             if (Stage != GameStage.Game) return;
 
             Player.TeleportToNPC(p.ObjectID);
+        }
+
+        private void QueryMonsterPositions(C.QueryMonsterPositions p)
+        {
+            if (Stage != GameStage.Game) return;
+
+            Player.QueryMonsterPositions(p.MonsterIndex, p.MapIndex, p.X, p.Y);
         }
 
         private void SearchMap(C.SearchMap p)
@@ -2297,7 +2479,8 @@ namespace Server.MirNetwork
                 observer.CheckItemInfo(info, dontLoop);
 
             if (SentItemInfo.Contains(info)) return;
-            Enqueue(new S.NewItemInfo { Info = info });
+            string localizedRaw = BilingualCatalog.Instance.GetItemRawName(Language, info.Index, info.Name);
+            Enqueue(new S.NewItemInfo { Info = info.WithLocalizedName(localizedRaw) });
             SentItemInfo.Add(info);
         }
 
@@ -2315,7 +2498,10 @@ namespace Server.MirNetwork
 
             if (SentMonsterInfo.Contains(info)) return;
 
-            Enqueue(new S.NewMonsterInfo { Info = info.ClientInformation });
+            var clientMob = info.ClientInformation;
+            clientMob.Name = BilingualCatalog.Instance.GetMonsterName(Language, info.Index, info.Name);
+            clientMob.GameName = BilingualCatalog.Instance.GetMonsterGameName(Language, info.Index, info.GameName);
+            Enqueue(new S.NewMonsterInfo { Info = clientMob });
             SentMonsterInfo.Add(info);
         }
 
@@ -2333,7 +2519,9 @@ namespace Server.MirNetwork
 
             if (SentNPCInfo.Contains(info)) return;
 
-            Enqueue(new S.NewNPCInfo { Info = info.ClientInformation });
+            var clientNpc = info.ClientInformation;
+            clientNpc.Name = BilingualCatalog.Instance.GetNpcName(Language, info.Index, info.Name);
+            Enqueue(new S.NewNPCInfo { Info = clientNpc });
             SentNPCInfo.Add(info);
         }
         public void CheckItem(UserItem item)

@@ -202,7 +202,12 @@ namespace Client.MirControls
 
         private void NewItemInfo(S.NewItemInfo info)
         {
-            GameScene.ItemInfoList.Add(info.Info);
+            if (info?.Info == null) return;
+            var existing = GameScene.ItemInfoList.FirstOrDefault(x => x.Index == info.Info.Index);
+            if (existing != null)
+                existing.Name = info.Info.Name;
+            else
+                GameScene.ItemInfoList.Add(info.Info);
             GameScene.OnItemInfoReceived(info.Info.Index);
         }
 
@@ -245,7 +250,25 @@ namespace Client.MirControls
 
         private void NewQuestInfo(S.NewQuestInfo info)
         {
-            GameScene.QuestInfoList.Add(info.Info);
+            if (info?.Info == null) return;
+            var existing = GameScene.QuestInfoList.FirstOrDefault(q => q.Index == info.Info.Index);
+            if (existing != null)
+            {
+                existing.Name = info.Info.Name;
+                existing.Group = info.Info.Group;
+                existing.Description = info.Info.Description;
+                existing.TaskDescription = info.Info.TaskDescription;
+                existing.ReturnDescription = info.Info.ReturnDescription;
+                existing.CompletionDescription = info.Info.CompletionDescription;
+                existing.NPCIndex = info.Info.NPCIndex;
+                existing.FinishNPCIndex = info.Info.FinishNPCIndex;
+            }
+            else
+            {
+                GameScene.QuestInfoList.Add(info.Info);
+            }
+
+            GameScene.Scene?.OnQuestInfoUpdated(info.Info.Index);
         }
 
         private void NewRecipeInfo(S.NewRecipeInfo info)

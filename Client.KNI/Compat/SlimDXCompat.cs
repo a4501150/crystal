@@ -95,25 +95,46 @@ namespace SlimDX.Direct3D9
     public class Texture
     {
         public Texture2D XnaTexture;
+        public float ContentScale { get; set; } = 1f;
         public bool Disposed => XnaTexture == null || XnaTexture.IsDisposed;
 
-        public Texture(Texture2D texture) { XnaTexture = texture; }
+        public Texture(Texture2D texture, float contentScale = 1f)
+        {
+            XnaTexture = texture;
+            ContentScale = MathF.Max(1f, contentScale);
+        }
 
         // legacy D3D9-style construction: render-target or plain texture
         public Texture(Device device, int width, int height, int levels, Usage usage, Format format, Pool pool)
         {
             if (usage == Usage.RenderTarget)
+            {
+                float scale = MathF.Max(1f, Client.MirGraphics.DXManager.DpiScale);
+                int maxDim = device.GraphicsDevice.GraphicsProfile == GraphicsProfile.Reach ? 2048 : 4096;
+                int lw = Math.Max(1, width);
+                int lh = Math.Max(1, height);
+                if (lw * scale > maxDim || lh * scale > maxDim)
+                    scale = MathF.Max(1f, MathF.Min((float)maxDim / lw, (float)maxDim / lh));
+
+                int pw = Math.Clamp((int)MathF.Round(lw * scale), 1, maxDim);
+                int ph = Math.Clamp((int)MathF.Round(lh * scale), 1, maxDim);
+                ContentScale = (float)pw / lw;
+
                 // D3D9 render targets keep their contents between frames
-                XnaTexture = new RenderTarget2D(device.GraphicsDevice, Math.Max(1, width), Math.Max(1, height), false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+                XnaTexture = new RenderTarget2D(device.GraphicsDevice, pw, ph, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+            }
             else
+            {
+                ContentScale = 1f;
                 XnaTexture = new Texture2D(device.GraphicsDevice, Math.Max(1, width), Math.Max(1, height));
+            }
         }
 
         public Surface GetSurfaceLevel(int level)
         {
             if (XnaTexture is RenderTarget2D target)
-                return new Surface(target, false);
-            return new Surface(null, false);
+                return new Surface(target, false, ContentScale);
+            return new Surface(null, false, ContentScale);
         }
 
         public void Dispose() { XnaTexture?.Dispose(); XnaTexture = null; }
@@ -122,16 +143,18 @@ namespace SlimDX.Direct3D9
     public class Surface
     {
         public RenderTarget2D XnaTarget;
+        public float ContentScale { get; set; } = 1f;
         // D3D9 GetSurfaceLevel hands out an extra reference; disposing it must
         // not destroy the render target the owning Texture keeps using.
         private readonly bool _ownsTarget;
 
         public bool Disposed => XnaTarget == null || XnaTarget.IsDisposed;
 
-        public Surface(RenderTarget2D target, bool ownsTarget = true)
+        public Surface(RenderTarget2D target, bool ownsTarget = true, float contentScale = 1f)
         {
             XnaTarget = target;
             _ownsTarget = ownsTarget;
+            ContentScale = MathF.Max(1f, contentScale);
         }
 
         public void Dispose()

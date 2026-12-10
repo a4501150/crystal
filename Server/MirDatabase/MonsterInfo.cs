@@ -507,9 +507,11 @@ namespace Server.MirDatabase
             return lines;
         }
 
-        public DropRewardInfo AttemptDrop(int itemDropRatePercentOffset = 0, int goldDropRatePercentOffset = 0)
+        public DropRewardInfo AttemptDrop(int itemDropRatePercentOffset = 0, int goldDropRatePercentOffset = 0, bool guaranteed = false)
         {
-            int rate = (int)(Chance / (Settings.DropRate));
+            // Guaranteed rolls (quest items the killer actually needs) skip the
+            // chance roll; the reward is still gated by the caller's quest check.
+            int rate = guaranteed ? 1 : (int)(Chance / (Settings.DropRate));
 
             if (itemDropRatePercentOffset > 0)
             {

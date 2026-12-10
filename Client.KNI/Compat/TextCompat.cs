@@ -65,17 +65,25 @@ namespace System.Drawing
         RightToLeft = 0x200000,
     }
 
-    // pixel-surface facade the ported controls draw into
+    // pixel-surface facade the ported controls draw into (supports Retina scale > 1x)
     public class Graphics : IDisposable
     {
         internal Image<Rgba32> Image;
-        public int Width => Image.Width;
-        public int Height => Image.Height;
+        public float Scale { get; }
+        public int LogicalWidth { get; }
+        public int LogicalHeight { get; }
+        public int Width => LogicalWidth;
+        public int Height => LogicalHeight;
         public float DpiX => 96f;
 
-        public Graphics(int width, int height)
+        public Graphics(int width, int height, float scale = 1f)
         {
-            Image = new Image<Rgba32>(Math.Max(1, width), Math.Max(1, height));
+            Scale = MathF.Max(1f, scale);
+            LogicalWidth = Math.Max(1, width);
+            LogicalHeight = Math.Max(1, height);
+            int pw = Math.Max(1, (int)MathF.Round(LogicalWidth * Scale));
+            int ph = Math.Max(1, (int)MathF.Round(LogicalHeight * Scale));
+            Image = new Image<Rgba32>(pw, ph);
         }
 
         public void Clear(Color colour)
@@ -86,7 +94,7 @@ namespace System.Drawing
         public void FillRectangle(Color colour, int x, int y, int width, int height)
         {
             Image.Mutate(ctx => ctx.Fill(new Rgba32(colour.R, colour.G, colour.B, colour.A),
-                new SixLabors.ImageSharp.RectangleF(x, y, width, height)));
+                new SixLabors.ImageSharp.RectangleF(x * Scale, y * Scale, width * Scale, height * Scale)));
         }
 
         public void Dispose() { Image.Dispose(); }
@@ -108,6 +116,7 @@ namespace System.Drawing
     {
         static FontCollection _collection;
         static FontFamily? _family;
+        static FontFamily[] _fallbacks = Array.Empty<FontFamily>();
 
         static TextRenderer()
         {
@@ -115,26 +124,94 @@ namespace System.Drawing
             TryLoadFont();
         }
 
+        static bool SupportsCjk(FontFamily family)
+        {
+            try
+            {
+                var probe = family.CreateFont(14f);
+                return probe.TryGetGlyphs(new SixLabors.Fonts.Unicode.CodePoint('传'), out var glyphs) && glyphs.Count > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        static float _visualSizeScale = 1f;
+
         static void TryLoadFont()
         {
-            // candidates: client-bundled font first, then system fonts (macOS)
+            // Load crisp macOS CJK + Latin fonts first, with full fallback chain so zero tofu boxes appear.
             string[] candidates =
             {
                 Path.Combine(AppContext.BaseDirectory, "Fonts", "Client.ttf"),
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                "/System/Library/Fonts/STHeiti Medium.ttc",
                 "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                 "/System/Library/Fonts/Helvetica.ttc",
                 "/System/Library/Fonts/SFNS.ttf",
             };
+
+            var loaded = new System.Collections.Generic.List<FontFamily>();
+            var seenNames = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var path in candidates)
             {
                 try
                 {
                     if (!File.Exists(path)) continue;
-                    _family = _collection.Add(path);
-                    return;
+                    if (path.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (var fam in _collection.AddCollection(path))
+                        {
+                            if (seenNames.Add(fam.Name))
+                                loaded.Add(fam);
+                        }
+                    }
+                    else
+                    {
+                        var fam = _collection.Add(path);
+                        if (seenNames.Add(fam.Name))
+                            loaded.Add(fam);
+                    }
                 }
                 catch { }
+            }
+
+            // Pick the first crisp CJK-capable family as primary, keep the rest as fallbacks.
+            foreach (var fam in loaded)
+            {
+                if (SupportsCjk(fam))
+                {
+                    _family = fam;
+                    break;
+                }
+            }
+
+            if (!_family.HasValue && loaded.Count > 0)
+                _family = loaded[0];
+
+            if (_family.HasValue)
+            {
+                var fb = new System.Collections.Generic.List<FontFamily>();
+                foreach (var fam in loaded)
+                {
+                    if (!string.Equals(fam.Name, _family.Value.Name, StringComparison.OrdinalIgnoreCase))
+                        fb.Add(fam);
+                }
+                _fallbacks = fb.ToArray();
+
+                // Hiragino Sans GB / STHeiti render ~13% taller than the Windows Tahoma / Arial metrics
+                // that Mir2's fixed 14-18px label boxes were authored for; normalize so glyphs fit
+                // comfortably inside every fixed-height container without clipping.
+                if (_family.Value.Name.IndexOf("Hiragino", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    _family.Value.Name.IndexOf("Heiti", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _visualSizeScale = 0.87f;
+                }
+
+                Console.WriteLine($"[TextRenderer] Primary font: {_family.Value.Name} (scale={_visualSizeScale:0.00}, +{_fallbacks.Length} fallbacks)");
+                return;
             }
 
             // last resort: let the OS resolve any installed family by name
@@ -154,19 +231,35 @@ namespace System.Drawing
 
         static SixLabors.Fonts.Font GetFont(Font font)
         {
-            if (_family.HasValue)
-                return _family.Value.CreateFont(font.Size);
-            return SystemFonts.Get("Arial").CreateFont(font.Size);
+            var family = _family ?? SystemFonts.Get("Arial");
+            var sixStyle = SixLabors.Fonts.FontStyle.Regular;
+            if (font != null)
+            {
+                if (font.Style == FontStyle.Bold) sixStyle = SixLabors.Fonts.FontStyle.Bold;
+                else if (font.Style == FontStyle.Italic) sixStyle = SixLabors.Fonts.FontStyle.Italic;
+            }
+            float rawSize = font?.Size > 0f ? font.Size : 8f;
+            float size = MathF.Max(5.5f, rawSize * _visualSizeScale);
+            try
+            {
+                return family.CreateFont(size, sixStyle);
+            }
+            catch
+            {
+                return family.CreateFont(size, SixLabors.Fonts.FontStyle.Regular);
+            }
         }
 
         // baseline-to-baseline distance in pixels (GDI+ Font.GetHeight equivalent),
-        // derived from measurement so it works across SixLabors versions
+        // derived from measurement with both Latin and CJK probe glyphs so CJK AutoSize
+        // boxes never under-size and clip the top strokes of tall Chinese characters.
         static float LineSpacingPx(SixLabors.Fonts.Font sixFont)
         {
-            var options = new TextOptions(sixFont) { Dpi = 96 };
-            var one = TextMeasurer.MeasureSize("Ag", options);
-            var two = TextMeasurer.MeasureSize("Ag\nAg", options);
-            return Math.Max(one.Height, two.Height - one.Height);
+            var options = new TextOptions(sixFont) { Dpi = 96, FallbackFontFamilies = _fallbacks };
+            var one = TextMeasurer.MeasureSize("Ag传", options);
+            var two = TextMeasurer.MeasureSize("Ag传\nAg传", options);
+            var ink = TextMeasurer.MeasureBounds("Ag传", options);
+            return MathF.Max(MathF.Max(one.Height, two.Height - one.Height), ink.Height + 2f);
         }
 
         public static Size MeasureText(string text, Font font)
@@ -174,8 +267,9 @@ namespace System.Drawing
             if (string.IsNullOrEmpty(text)) return Size.Empty;
 
             var sixFont = GetFont(font);
-            var options = new TextOptions(sixFont) { Dpi = 96 };
+            var options = new TextOptions(sixFont) { Dpi = 96, FallbackFontFamilies = _fallbacks };
             var size = TextMeasurer.MeasureSize(text, options);
+            var ink = TextMeasurer.MeasureBounds(text, options);
 
             // GDI+ compatibility: size containers with line-box metrics, not
             // tight ink bounds — ink bounds clip descenders (cut-off tooltips)
@@ -188,7 +282,9 @@ namespace System.Drawing
             int wrappedLines = Math.Max(1, (int)Math.Round(size.Height / lineSpacing));
             int lines = Math.Max(explicitLines, wrappedLines);
 
-            return new Size((int)Math.Ceiling(size.Width) + 2, (int)Math.Ceiling(lines * lineSpacing) + 1);
+            float h = MathF.Max(lines * lineSpacing, ink.Height + 2f);
+            float w = MathF.Max(size.Width, ink.Width + MathF.Max(0f, ink.X));
+            return new Size((int)Math.Ceiling(w) + 2, (int)Math.Ceiling(h) + 2);
         }
 
         public static Size MeasureText(Graphics graphics, string text, Font font)
@@ -215,10 +311,12 @@ namespace System.Drawing
                 {
                     Dpi = 96,
                     WrappingLength = proposedSize.Width,
+                    FallbackFontFamilies = _fallbacks,
                 };
                 var measured = TextMeasurer.MeasureSize(text, options);
-                int lines = Math.Max(1, (int)Math.Round(measured.Height / LineSpacingPx(sixFont)));
-                return new Size(proposedSize.Width, (int)Math.Ceiling(lines * LineSpacingPx(sixFont)) + 1);
+                float spacing = LineSpacingPx(sixFont);
+                int lines = Math.Max(1, (int)Math.Round(measured.Height / spacing));
+                return new Size(proposedSize.Width, (int)Math.Ceiling(lines * spacing) + 1);
             }
 
             return MeasureText(graphics, text, font, proposedSize);
@@ -229,7 +327,7 @@ namespace System.Drawing
         public static System.Drawing.Rectangle RenderInkBounds(string text, Font font)
         {
             var sixFont = GetFont(font);
-            var options = new TextOptions(sixFont) { Dpi = 96 };
+            var options = new TextOptions(sixFont) { Dpi = 96, FallbackFontFamilies = _fallbacks };
             var approx = TextMeasurer.MeasureSize(text, options);
             int w = (int)Math.Ceiling(approx.Width) + 16;
             int h = (int)Math.Ceiling(approx.Height) + 16;
@@ -238,7 +336,7 @@ namespace System.Drawing
 
             using (var image = new SixLabors.ImageSharp.Image<Rgba32>(w, h))
             {
-                image.Mutate(ctx => ctx.DrawText(new RichTextOptions(sixFont) { Dpi = 96 }, text,
+                image.Mutate(ctx => ctx.DrawText(new RichTextOptions(sixFont) { Dpi = 96, FallbackFontFamilies = _fallbacks }, text,
                     new Rgba32(255, 255, 255, 255)));
 
                 int minX = w, maxX = -1, minY = h, maxY = -1;
@@ -266,11 +364,79 @@ namespace System.Drawing
             }
         }
 
+        /// <summary>
+        /// Exact typographic advance width of a span (preserving leading and trailing spaces)
+        /// for single-pass inline rich-text layout.
+        /// </summary>
+        public static float MeasureAdvance(string text, Font font)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+
+            var sixFont = GetFont(font);
+            var options = new TextOptions(sixFont) { Dpi = 96f, FallbackFontFamilies = _fallbacks };
+            float adv = TextMeasurer.MeasureAdvance(text, options).Width;
+            if (adv > 0f) return adv;
+
+            // Fallback for whitespace-only spans if font advance reports 0.
+            float withProbes = TextMeasurer.MeasureAdvance("|" + text + "|", options).Width;
+            float probes = TextMeasurer.MeasureAdvance("||", options).Width;
+            return MathF.Max(0f, withProbes - probes);
+        }
+
+        /// <summary>
+        /// Computes one shared vertical draw origin (and underline Y) for all inline spans on a
+        /// rich-text line so plain, coloured, and hyperlink spans share the exact same baseline.
+        /// </summary>
+        public static float GetLineOriginY(Font font, int boundsHeight, out float underlineY)
+        {
+            var sixFont = GetFont(font);
+            var options = new TextOptions(sixFont) { Dpi = 96f, FallbackFontFamilies = _fallbacks };
+            FontRectangle probe = TextMeasurer.MeasureBounds("Ag传", options);
+
+            float originY = probe.Height > 0f && probe.Height <= boundsHeight
+                ? (boundsHeight - probe.Height) / 2f - probe.Y
+                : MathF.Max(0f, -probe.Y);
+
+            if (probe.Height > 0f && originY + probe.Y < 0.5f)
+                originY = 0.5f - probe.Y;
+
+            underlineY = probe.Height > 0f
+                ? MathF.Min(boundsHeight - 1f, originY + probe.Bottom + 0.5f)
+                : MathF.Max(1f, boundsHeight - 2f);
+
+            return originY;
+        }
+
+        /// <summary>
+        /// Draws a single inline rich-text span at exact logical coordinates (x, y) into a
+        /// Retina-scaled Graphics surface.
+        /// </summary>
+        public static void DrawSpan(Graphics graphics, string text, Font font, float x, float y, Color colour)
+        {
+            if (string.IsNullOrEmpty(text) || graphics == null) return;
+
+            var sixFont = GetFont(font);
+            float scale = graphics.Scale;
+            var options = new SixLabors.ImageSharp.Drawing.Processing.RichTextOptions(sixFont)
+            {
+                Origin = new SixLabors.ImageSharp.PointF(x * scale, y * scale),
+                Dpi = 96f * scale,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                WrappingLength = float.PositiveInfinity,
+                FallbackFontFamilies = _fallbacks,
+            };
+
+            graphics.Image.Mutate(ctx => ctx.DrawText(options, text,
+                new Rgba32(colour.R, colour.G, colour.B, colour.A)));
+        }
+
         public static void DrawText(Graphics graphics, string text, Font font, Rectangle bounds, Color colour, TextFormatFlags flags)
         {
             if (string.IsNullOrEmpty(text)) return;
 
             var sixFont = GetFont(font);
+            float scale = graphics?.Scale ?? 1f;
 
             // reproduce GDI+ rect semantics: alignment anchors INSIDE the rect.
             // SixLabors aligns relative to the Origin point (no layout rect in
@@ -279,33 +445,76 @@ namespace System.Drawing
             // (the minimap map-name rode above its header band).
             Size textSize = MeasureTextForDraw(text, font, bounds, flags);
 
-            var origin = new SixLabors.ImageSharp.PointF(bounds.X, bounds.Y);
-            if ((flags & TextFormatFlags.HorizontalCenter) != 0)
-                origin.X = bounds.X + Math.Max(0, (bounds.Width - textSize.Width) / 2f);
-            else if ((flags & TextFormatFlags.Right) != 0)
-                origin.X = Math.Max(bounds.X, bounds.Right - textSize.Width);
-            if ((flags & TextFormatFlags.VerticalCenter) != 0)
-                origin.Y = bounds.Y + Math.Max(0, (bounds.Height - textSize.Height) / 2f);
-            else if ((flags & TextFormatFlags.Bottom) != 0)
-                origin.Y = bounds.Bottom - textSize.Height;
-
             // WordBreak labels: only apply a wrapping length when the box
             // is genuinely multi-line. Single-line AutoSize boxes must NOT
             // re-wrap: ImageSharp's wrapped layout accumulates advance
             // rounding and breaks the tail onto a clipped second line even
             // when the natural width fits the box (CJK item tooltips were
             // cut mid-sentence).
-            float wrappingLength = float.PositiveInfinity;
-            if ((flags & TextFormatFlags.WordBreak) != 0 && bounds.Height > LineSpacingPx(sixFont) + 4)
-                wrappingLength = bounds.Width + 3;
+            bool multiLineWrap = (flags & TextFormatFlags.WordBreak) != 0 && bounds.Height > LineSpacingPx(sixFont) + 4;
+            float logicalWrap = multiLineWrap ? bounds.Width + 3 : float.PositiveInfinity;
+
+            // Measure actual glyph ink bounds so macOS CJK ascenders never clip above y=0
+            // and vertically-centered labels align optically rather than by em-box top.
+            var probeOpts = new TextOptions(sixFont)
+            {
+                Dpi = 96f,
+                WrappingLength = logicalWrap,
+                FallbackFontFamilies = _fallbacks,
+            };
+            FontRectangle ink = TextMeasurer.MeasureBounds(text, probeOpts);
+
+            var origin = new SixLabors.ImageSharp.PointF(bounds.X, bounds.Y);
+            if ((flags & TextFormatFlags.HorizontalCenter) != 0)
+            {
+                float inkW = ink.Width > 0f ? ink.Width : textSize.Width;
+                origin.X = bounds.X + Math.Max(0f, (bounds.Width - inkW) / 2f) - Math.Min(0f, ink.X);
+            }
+            else if ((flags & TextFormatFlags.Right) != 0)
+            {
+                origin.X = Math.Max(bounds.X, bounds.Right - textSize.Width);
+            }
+
+            bool singleLine = !multiLineWrap && !text.Contains('\n');
+
+            if ((flags & TextFormatFlags.VerticalCenter) != 0)
+            {
+                if (ink.Height > 0f && ink.Height <= bounds.Height)
+                    origin.Y = bounds.Y + (bounds.Height - ink.Height) / 2f - ink.Y;
+                else
+                    origin.Y = bounds.Y + Math.Max(0f, (bounds.Height - textSize.Height) / 2f);
+            }
+            else if ((flags & TextFormatFlags.Bottom) != 0)
+            {
+                origin.Y = ink.Height > 0f ? bounds.Bottom - ink.Bottom : bounds.Bottom - textSize.Height;
+            }
+            else if (singleLine && ink.Height > 0f && ink.Height <= bounds.Height)
+            {
+                // Single-line top-aligned labels (e.g. AutoSize HUD labels): place ink cleanly
+                // inside bounds with balanced top/bottom margin so ascenders and outlines never clip.
+                origin.Y = bounds.Y + (bounds.Height - ink.Height) / 2f - ink.Y;
+            }
+
+            // Guarantee the topmost glyph ink pixel never extends above bounds.Y (prevents
+            // the top pixels of CJK/ascender glyphs from getting cut off inside tight containers).
+            if (ink.Height > 0f && origin.Y + ink.Y < bounds.Y + 0.5f)
+                origin.Y = bounds.Y + 0.5f - ink.Y;
+
+            // Keep the bottommost ink pixel inside the container when the text fits,
+            // without ever pushing the top edge back above bounds.Y.
+            if (ink.Height > 0f && ink.Height + 1f <= bounds.Height && origin.Y + ink.Bottom > bounds.Bottom)
+                origin.Y = Math.Max(bounds.Y + 0.5f - ink.Y, bounds.Bottom - ink.Bottom);
+
+            float wrappingLength = float.IsPositiveInfinity(logicalWrap) ? float.PositiveInfinity : logicalWrap * scale;
 
             var options = new SixLabors.ImageSharp.Drawing.Processing.RichTextOptions(sixFont)
             {
-                Origin = origin,
-                Dpi = 96,
+                Origin = new SixLabors.ImageSharp.PointF(origin.X * scale, origin.Y * scale),
+                Dpi = 96f * scale,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 WrappingLength = wrappingLength,
+                FallbackFontFamilies = _fallbacks,
             };
 
             graphics.Image.Mutate(ctx => ctx.DrawText(options, text,
@@ -320,10 +529,11 @@ namespace System.Drawing
                 && bounds.Height > LineSpacingPx(GetFont(font)) + 4)
             {
                 var sixFont = GetFont(font);
-                var options = new TextOptions(sixFont) { Dpi = 96, WrappingLength = bounds.Width };
+                var options = new TextOptions(sixFont) { Dpi = 96, WrappingLength = bounds.Width, FallbackFontFamilies = _fallbacks };
                 var measured = TextMeasurer.MeasureSize(text, options);
-                int lines = Math.Max(1, (int)Math.Round(measured.Height / LineSpacingPx(sixFont)));
-                return new Size(bounds.Width, (int)Math.Ceiling(lines * LineSpacingPx(sixFont)) + 1);
+                float spacing = LineSpacingPx(sixFont);
+                int lines = Math.Max(1, (int)Math.Round(measured.Height / spacing));
+                return new Size(bounds.Width, (int)Math.Ceiling(lines * spacing) + 1);
             }
             return MeasureText(text, font);
         }

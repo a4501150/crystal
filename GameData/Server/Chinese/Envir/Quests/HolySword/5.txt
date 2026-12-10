@@ -1,5 +1,5 @@
 [@Description]
-聆听 Abel 的故事
+聆听阿贝尔的故事
 
 [@TaskDescription]
 
@@ -10,7 +10,7 @@
 [@ItemTasks]
 
 [@FlagTasks]
-531 "聆听 Abel 的故事"
+531 "聆听阿贝尔的故事"
 
 [@CarryItems]
 

@@ -68,6 +68,11 @@ namespace Client.MirScenes
         public StorageDialog StorageDialog;
         public BeltDialog BeltDialog;
         public MiniMapDialog MiniMapDialog;
+        public TargetSelectorDialog TargetSelectorDialog;
+        public TargetPortraitDialog TargetPortraitDialog;
+        public AutoPathBanner AutoPathBanner;
+        public CrossMapAutoPilot AutoPilot;
+        public Shared.Data.WorldNavGraphData WorldNavGraph;
         public InspectDialog InspectDialog;
         public OptionDialog OptionDialog;
         public MenuDialog MenuDialog;
@@ -301,6 +306,10 @@ namespace Client.MirScenes
             StorageDialog = new StorageDialog { Parent = this, Visible = false };
             CraftDialog = new CraftDialog { Parent = this, Visible = false };
             MiniMapDialog = new MiniMapDialog { Parent = this };
+            TargetSelectorDialog = new TargetSelectorDialog { Parent = this };
+            TargetPortraitDialog = new TargetPortraitDialog(TargetSelectorDialog) { Parent = this, Visible = false };
+            AutoPathBanner = new AutoPathBanner { Parent = this, Visible = false };
+            AutoPilot = new CrossMapAutoPilot();
             InspectDialog = new InspectDialog { Parent = this, Visible = false };
             OptionDialog = new OptionDialog { Parent = this, Visible = false };
             MenuDialog = new MenuDialog { Parent = this, Visible = false };
@@ -1162,6 +1171,12 @@ namespace Client.MirScenes
 
         protected internal override void DrawControl()
         {
+            // The HUD's draw callbacks (orbs, bars, buffs) read the player object;
+            // GameScene becomes the active scene a few frames before UserInformation
+            // arrives, so skip the whole HUD until the player exists.
+            if (MapObject.User == null)
+                return;
+
             if (MapControl != null && !MapControl.IsDisposed)
                 MapControl.DrawControl();
             base.DrawControl();
@@ -1280,19 +1295,33 @@ namespace Client.MirScenes
             if (ShowReviveMessage && CMain.Time > User.DeadTime && User.CurrentAction == MirAction.Dead)
             {
                 ShowReviveMessage = false;
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DiedTip), MirMessageBoxButtons.YesNo, false);
 
-                messageBox.YesButton.Click += (o, e) =>
+                // 挂机 grind / auto-pilot keep running through death: revive in town
+                // automatically instead of prompting, then the pilot re-plans.
+                bool autoRevive = (TargetSelectorDialog?.AutoAttackActive ?? false) ||
+                    (AutoPilot != null && (AutoPilot.IsActive || AutoPilot.ChainActive));
+
+                if (autoRevive)
                 {
-                    if (User.Dead) Network.Enqueue(new C.TownRevive());
-                };
-
-                messageBox.AfterDraw += (o, e) =>
+                    if (User.Dead)
+                        Network.Enqueue(new C.TownRevive());
+                }
+                else
                 {
-                    if (!User.Dead) messageBox.Dispose();
-                };
+                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DiedTip), MirMessageBoxButtons.YesNo, false);
 
-                messageBox.Show();
+                    messageBox.YesButton.Click += (o, e) =>
+                    {
+                        if (User.Dead) Network.Enqueue(new C.TownRevive());
+                    };
+
+                    messageBox.AfterDraw += (o, e) =>
+                    {
+                        if (!User.Dead) messageBox.Dispose();
+                    };
+
+                    messageBox.Show();
+                }
             }
 
             BuffsDialog.Process();
@@ -1303,6 +1332,9 @@ namespace Client.MirScenes
             InventoryDialog.Process();
             GameShopDialog.Process();
             MiniMapDialog.Process();
+            TargetSelectorDialog?.Tick();
+            TargetPortraitDialog?.Tick();
+            AutoPilot?.Tick();
 
             foreach (SkillBarDialog Bar in Scene.SkillBarDialogs)
                 Bar.Process();
@@ -2126,10 +2158,226 @@ namespace Client.MirScenes
                 case (short)ServerPacketIds.NewNPCInfo:
                     NewNPCInfo((S.NewNPCInfo)p);
                     break;
+                case (short)ServerPacketIds.LanguageSynced:
+                    LanguageSynced((S.LanguageSynced)p);
+                    break;
+                case (short)ServerPacketIds.LocalizedCatalogRefresh:
+                    LocalizedCatalogRefresh((S.LocalizedCatalogRefresh)p);
+                    break;
+                case (short)ServerPacketIds.WorldNavGraph:
+                    WorldNavGraphReceived((S.WorldNavGraph)p);
+                    break;
+                case (short)ServerPacketIds.MonsterPositions:
+                    AutoPilot?.OnMonsterPositions((S.MonsterPositions)p);
+                    break;
                 default:
                     base.ProcessPacket(p);
                     break;
             }
+        }
+
+        private bool _initialLanguageSynced;
+
+        public void SwitchLanguage(string language)
+        {
+            if (string.IsNullOrWhiteSpace(language))
+                return;
+
+            string normalized = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
+                                language.Equals("Chinese", StringComparison.OrdinalIgnoreCase)
+                ? "Chinese"
+                : "English";
+
+            Settings.Language = normalized;
+            _initialLanguageSynced = true;
+            try
+            {
+                string file = Path.Combine(Settings.GameDataPath, "Text", "Client", normalized + ".json");
+                if (File.Exists(file))
+                    GameLanguage.LoadClientLanguage(file);
+            }
+            catch (Exception ex)
+            {
+                CMain.SaveError($"SwitchLanguage load error: {ex.Message}");
+            }
+
+            if (Program.Form != null)
+            {
+                Program.Form.Window.Title = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameName);
+                Program.Form.Text = Program.Form.Window.Title;
+            }
+
+            ClearCachedBigMapRecords();
+
+            Network.Enqueue(new C.SetLanguage { Language = normalized });
+            Settings.Save();
+
+            // If an NPC dialog is currently open, re-open its main page in the newly selected language
+            if (NPCDialog != null && NPCDialog.Visible && NPCID != 0)
+            {
+                NPCTime = 0;
+                Network.Enqueue(new C.CallNPC { ObjectID = NPCID, Key = "[@Main]" });
+            }
+
+            // If BigMap is currently open, re-request the active map in the newly selected language
+            if (BigMapDialog != null && BigMapDialog.Visible && BigMapDialog.TargetMapIndex > 0)
+            {
+                BigMapDialog.SetTargetMap(BigMapDialog.TargetMapIndex);
+            }
+
+            TargetSelectorDialog?.RefreshLocalizedChrome();
+            AutoPathBanner?.Refresh();
+            RefreshOpenQuestDialogs();
+        }
+
+        private void ClearCachedBigMapRecords()
+        {
+            if (BigMapDialog != null)
+            {
+                BigMapDialog.SelectedNPC = null;
+                BigMapDialog.CurrentRecord = null;
+            }
+
+            foreach (var record in MapInfoList.Values)
+                DisposeBigMapRecordButtons(record);
+            MapInfoList.Clear();
+        }
+
+        private static void DisposeBigMapRecordButtons(BigMapRecord record)
+        {
+            if (record == null) return;
+            foreach (var btn in record.MovementButtons.Values)
+                btn?.Dispose();
+            record.MovementButtons.Clear();
+            foreach (var row in record.NPCButtons)
+                row?.Dispose();
+            record.NPCButtons.Clear();
+        }
+
+        private void LanguageSynced(S.LanguageSynced p)
+        {
+            if (p == null) return;
+
+            // On initial login, if saved client Settings.Language differs from server default, sync immediately once
+            if (!_initialLanguageSynced)
+            {
+                _initialLanguageSynced = true;
+                string desired = string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase)
+                    ? "Chinese"
+                    : "English";
+                if (!string.Equals(p.Language, desired, StringComparison.OrdinalIgnoreCase))
+                {
+                    SwitchLanguage(desired);
+                    return;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(p.CurrentMapTitle) && MapControl != null)
+            {
+                MapControl.Title = p.CurrentMapTitle;
+                if (MiniMapDialog?.MapNameLabel != null)
+                    MiniMapDialog.MapNameLabel.Text = p.CurrentMapTitle;
+            }
+
+            TargetSelectorDialog?.RefreshLocalizedChrome();
+            AutoPathBanner?.Refresh();
+            RefreshOpenQuestDialogs();
+
+            bool zh = string.Equals(p.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+            ChatDialog?.ReceiveChat(
+                zh ? $"语言已切换为中文 ({p.CurrentMapTitle})" : $"Language switched to English ({p.CurrentMapTitle})",
+                ChatType.Hint);
+        }
+
+        private void LocalizedCatalogRefresh(S.LocalizedCatalogRefresh p)
+        {
+            if (p == null) return;
+
+            if (!string.IsNullOrWhiteSpace(p.CurrentMapTitle) && MapControl != null)
+            {
+                MapControl.Title = p.CurrentMapTitle;
+                if (MiniMapDialog?.MapNameLabel != null)
+                    MiniMapDialog.MapNameLabel.Text = p.CurrentMapTitle;
+            }
+
+            if (p.ItemNames != null && p.ItemNames.Count > 0)
+            {
+                var itemByIndex = new Dictionary<int, ItemInfo>(ItemInfoList.Count);
+                foreach (var item in ItemInfoList)
+                    if (item != null) itemByIndex[item.Index] = item;
+
+                foreach (var kv in p.ItemNames)
+                {
+                    if (itemByIndex.TryGetValue(kv.Key, out var item) && !string.IsNullOrWhiteSpace(kv.Value))
+                        item.Name = kv.Value;
+                }
+            }
+
+            if (p.QuestTitles != null && p.QuestTitles.Count > 0)
+            {
+                var questByIndex = new Dictionary<int, ClientQuestInfo>(QuestInfoList.Count);
+                foreach (var q in QuestInfoList)
+                    if (q != null) questByIndex[q.Index] = q;
+
+                foreach (var kv in p.QuestTitles)
+                {
+                    if (questByIndex.TryGetValue(kv.Key, out var q) && !string.IsNullOrWhiteSpace(kv.Value))
+                        q.Name = kv.Value;
+                }
+            }
+
+            if (p.ObjectNames != null && p.ObjectNames.Count > 0)
+            {
+                foreach (var kv in p.ObjectNames)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Value)) continue;
+                    if (!MapControl.Objects.TryGetValue(kv.Key, out MapObject ob) || ob == null) continue;
+
+                    if (ob is MonsterObject mob && mob.MasterObjectId == 0 && mob.Rarity != MonsterType.Normal)
+                        mob.Name = $"{mob.Rarity.ToLocalizedString()}_{kv.Value}";
+                    else
+                        ob.Name = kv.Value;
+
+                    ob.CreateLabel();
+                }
+            }
+
+            TargetSelectorDialog?.RefreshLocalizedChrome();
+            AutoPathBanner?.Refresh();
+            RefreshOpenQuestDialogs();
+            DisposeItemLabel();
+            InventoryDialog?.Redraw();
+            CharacterDialog?.Redraw();
+        }
+
+        public void OnQuestInfoUpdated(int questIndex)
+        {
+            if (User?.CurrentQuests != null)
+            {
+                foreach (var q in User.CurrentQuests)
+                    BindQuest(q);
+            }
+
+            RefreshOpenQuestDialogs();
+        }
+
+        private void RefreshOpenQuestDialogs()
+        {
+            QuestTrackingDialog?.DisplayQuests();
+            if (QuestLogDialog != null && QuestLogDialog.Visible)
+                QuestLogDialog.DisplayQuests();
+            if (QuestDetailDialog != null && QuestDetailDialog.Visible && QuestDetailDialog.Quest != null)
+                QuestDetailDialog.DisplayQuestDetails(QuestDetailDialog.Quest);
+            if (QuestListDialog != null && QuestListDialog.Visible)
+                QuestListDialog.DisplayInfo();
+        }
+
+        private void WorldNavGraphReceived(S.WorldNavGraph p)
+        {
+            if (p?.Graph == null) return;
+            WorldNavGraph = p.Graph;
+            Console.WriteLine($"[Nav] WorldNavGraph received: {WorldNavGraph.Maps.Count} maps, {WorldNavGraph.Portals.Count} portals, {WorldNavGraph.Npcs.Count} npcs, {WorldNavGraph.Spawns.Count} spawns");
+            RefreshOpenQuestDialogs();
         }
 
         private void KeepAlive(S.KeepAlive p)
@@ -2167,9 +2415,25 @@ namespace Client.MirScenes
 
         private void NewMapInfo(S.NewMapInfo info)
         {
+            if (MapInfoList.TryGetValue(info.MapIndex, out var existing))
+            {
+                if (BigMapDialog != null && BigMapDialog.CurrentRecord == existing)
+                {
+                    BigMapDialog.SelectedNPC = null;
+                    BigMapDialog.CurrentRecord = null;
+                }
+                DisposeBigMapRecordButtons(existing);
+            }
+
             BigMapRecord newRecord = new BigMapRecord() { Index = info.MapIndex, MapInfo = info.Info };
             CreateBigMapButtons(newRecord);
-            MapInfoList.Add(info.MapIndex, newRecord);
+            MapInfoList[info.MapIndex] = newRecord;
+
+            if (BigMapDialog != null && BigMapDialog.TargetMapIndex == info.MapIndex)
+            {
+                BigMapDialog.CurrentRecord = newRecord;
+                BigMapDialog.Redraw();
+            }
         }
 
         private void CreateBigMapButtons(BigMapRecord record)
@@ -3145,6 +3409,13 @@ namespace Client.MirScenes
             {
                 Scene.QuestLogDialog.DisplayQuests();
             }
+
+            if (Scene.QuestDetailDialog != null && Scene.QuestDetailDialog.Visible && Scene.QuestDetailDialog.Quest != null)
+            {
+                var refreshed = User.CurrentQuests.FirstOrDefault(q => q.Id == Scene.QuestDetailDialog.Quest.Id);
+                if (refreshed != null)
+                    Scene.QuestDetailDialog.DisplayQuestDetails(refreshed);
+            }
         }
 
         private void PlayerUpdate(S.PlayerUpdate p)
@@ -3347,6 +3618,9 @@ namespace Client.MirScenes
 
             if (MapControl.Objects.TryGetValue(p.ObjectID, out var ob))
             {
+                // Remember the attacker's victim for the target portrait.
+                ob.CombatTargetID = p.TargetID;
+
                 if (ob.Race == ObjectType.Player)
                 {
                     action = new QueuedAction { Action = MirAction.Attack1, Direction = p.Direction, Location = p.Location, Params = new List<object>() };
@@ -4001,6 +4275,8 @@ namespace Client.MirScenes
             User.CurrentLocation = p.Location;
             User.MapLocation = p.Location;
             MapControl.AddObject(User);
+            AutoPilot?.OnMapChanged(p.MapIndex);
+            TargetSelectorDialog?.ClearLock();
 
             User.Direction = p.Direction;
 
@@ -10333,6 +10609,7 @@ namespace Client.MirScenes
 
         public PathFinder PathFinder;
         public List<Node> CurrentPath = null;
+        private long _lastOnPathTime;
 
         public static Point MapLocation
         {
@@ -11327,6 +11604,7 @@ namespace Client.MirScenes
                     {
                         AutoRun = false;
                         GameScene.Scene.MapControl.AutoPath = false;
+                        GameScene.Scene?.AutoPilot?.Cancel();
                         if (MapObject.MouseObject == null) return;
                         NPCObject npc = MapObject.MouseObject as NPCObject;
                         if (npc != null)
@@ -11348,6 +11626,7 @@ namespace Client.MirScenes
                 case MouseButtons.Right:
                     {
                         AutoRun = false;
+                        GameScene.Scene?.AutoPilot?.Cancel();
                         if (MapObject.MouseObject == null)
                         {
                             if (Settings.NewMove && MapLocation != MapObject.User.CurrentLocation && GameScene.Scene.MapControl.EmptyCell(MapLocation))
@@ -11763,39 +12042,70 @@ namespace Client.MirScenes
                     return;
                 }
 
-                var path = GameScene.Scene.MapControl.PathFinder.FindPath(MapObject.User.CurrentLocation, CurrentPath.Last().Location);
+                // Advance past the current tile if the player has already stepped onto it.
+                int currentIdx = CurrentPath.FindIndex(x => User.CurrentLocation == x.Location);
+                bool offPath = currentIdx < 0;
+                if (currentIdx >= 0)
+                {
+                    CurrentPath.RemoveRange(0, currentIdx + 1);
+                    _lastOnPathTime = CMain.Time;
+                }
 
-                if (path != null && path.Count > 0)
-                    GameScene.Scene.MapControl.CurrentPath = path;
-                else
+                if (CurrentPath.Count == 0)
                 {
                     AutoPath = false;
                     return;
                 }
 
-                Node currentNode = CurrentPath.SingleOrDefault(x => User.CurrentLocation == x.Location);
-                if (currentNode != null)
-                {
-                    while (true)
-                    {
-                        Node first = CurrentPath.First();
-                        CurrentPath.Remove(first);
+                // Only recompute A* when the next step is not adjacent or is currently blocked,
+                // rather than re-running full A* on every single movement tick. If the player
+                // deviated off the path (run overshoot on a turn, knockback, chase-walk) and
+                // stays off it, rebuild from the current position — otherwise the stale path
+                // head lies BEHIND the player and drags it backward (left-right ping-pong).
+                Point nextStep = CurrentPath[0].Location;
+                MirDirection nextDir = Functions.DirectionFromPoint(User.CurrentLocation, nextStep);
+                bool needRepath = (offPath && CMain.Time - _lastOnPathTime > 1200) ||
+                                  Functions.MaxDistance(User.CurrentLocation, nextStep) > 1 || !CanWalk(nextDir);
 
-                        if (first == currentNode)
-                            break;
+                if (needRepath)
+                {
+                    Point dest = CurrentPath[CurrentPath.Count - 1].Location;
+                    var path = GameScene.Scene.MapControl.PathFinder.FindPath(MapObject.User.CurrentLocation, dest);
+
+                    if (path != null && path.Count > 1)
+                    {
+                        GameScene.Scene.MapControl.CurrentPath = path;
+                        int idx = CurrentPath.FindIndex(x => User.CurrentLocation == x.Location);
+                        if (idx >= 0)
+                            CurrentPath.RemoveRange(0, idx + 1);
+                    }
+                    else
+                    {
+                        AutoPath = false;
+                        return;
                     }
                 }
 
                 if (CurrentPath.Count > 0)
                 {
-                    MirDirection dir = Functions.DirectionFromPoint(User.CurrentLocation, CurrentPath.First().Location);
+                    MirDirection dir = Functions.DirectionFromPoint(User.CurrentLocation, CurrentPath[0].Location);
 
-                    if (GameScene.CanRun && CanRun(dir) && CMain.Time > GameScene.NextRunTime && User.HP >= 10 && CurrentPath.Count > (User.RidingMount ? 2 : 1))
+                    // Only run when the run's landing tile is on the remaining path —
+                    // a 2-tile run through a turn lands off-path and the stale path
+                    // head then pulls the player backward on the next tick.
+                    Point runLanding = Functions.PointMove(User.CurrentLocation, dir, User.RidingMount ? 3 : 2);
+                    bool landingOnPath = false;
+                    for (int n = 0; n < CurrentPath.Count; n++)
+                    {
+                        if (CurrentPath[n].Location == runLanding) { landingOnPath = true; break; }
+                    }
+
+                    if (GameScene.CanRun && landingOnPath && CanRun(dir) && CMain.Time > GameScene.NextRunTime && User.HP >= 10 && CurrentPath.Count > (User.RidingMount ? 2 : 1))
                     {
                         User.QueuedAction = new QueuedAction { Action = MirAction.Running, Direction = dir, Location = Functions.PointMove(User.CurrentLocation, dir, User.RidingMount ? 3 : 2) };
                         return;
                     }
-                    if (CanWalk(dir))
+                    if (CanWalk(dir) && CheckDoorOpen(Functions.PointMove(User.CurrentLocation, dir, 1)))
                     {
                         User.QueuedAction = new QueuedAction { Action = MirAction.Walking, Direction = dir, Location = Functions.PointMove(User.CurrentLocation, dir, 1) };
 

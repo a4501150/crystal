@@ -82,12 +82,15 @@ namespace Client
         Point _lastMouse;
         bool _wasActive = true;
         static bool _capsToggled;
+        bool _retinaEnabled;
+        bool _retinaContextUpdated;
         #endregion
 
         public CMain()
         {
             _graphics = new GraphicsDeviceManager(this)
             {
+                GraphicsProfile = Microsoft.Xna.Framework.Graphics.GraphicsProfile.HiDef,
                 PreferredBackBufferWidth = Settings.ScreenWidth,
                 PreferredBackBufferHeight = Settings.ScreenHeight,
                 IsFullScreen = Settings.FullScreen,
@@ -115,12 +118,7 @@ namespace Client
 
             Window.IsBorderless = Settings.Borderless;
 
-            // macOS: layer-back the SDL content view; a plain NSView + GL swap
-            // flickers whenever the window is activated or receives event storms.
-            // Opt-in via CRYSTAL_LAYER_BACK=1: wrapping SDL's own GL layer in a
-            // second backing layer flashed whole-window purple garbage on every
-            // rapid redraw (button hover) — garbage never reaches the compositor
-            // so it is invisible to screen recording.
+            float detectedDpi = 1f;
             if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX))
             {
                 try
@@ -129,11 +127,25 @@ namespace Client
                     var info = SdlNative.GetWindowWMInfo(Window.Handle);
                     if (info.CocoaWindow != IntPtr.Zero)
                     {
+                        IntPtr contentView = ObjC.MsgSendPtr(info.CocoaWindow, ObjC.sel_getUid("contentView"));
                         if (Environment.GetEnvironmentVariable("CRYSTAL_LAYER_BACK") == "1")
                         {
-                            IntPtr contentView = ObjC.MsgSendPtr(info.CocoaWindow, ObjC.sel_getUid("contentView"));
                             ObjC.MsgSendBool(contentView, ObjC.sel_getUid("setWantsLayer:"), true);
                             Console.WriteLine("[CMain] contentView layer-backed (macOS flicker fix)");
+                        }
+
+                        // Enable native macOS Retina 2x OpenGL backing surface while preserving
+                        // 1x logical window bounds & mouse coordinates.
+                        if (Environment.GetEnvironmentVariable("CRYSTAL_RETINA") != "0")
+                        {
+                            double backingScale = ObjC.GetBackingScaleFactor(info.CocoaWindow);
+                            if (backingScale > 1.05 && backingScale <= 4.0)
+                            {
+                                ObjC.MsgSendBool(contentView, ObjC.sel_getUid("setWantsBestResolutionOpenGLSurface:"), true);
+                                UpdateMacOpenGlContext();
+                                detectedDpi = (float)backingScale;
+                                _retinaEnabled = true;
+                            }
                         }
                     }
                     else
@@ -143,18 +155,38 @@ namespace Client
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("[CMain] layer-back failed: " + ex.Message);
+                    Console.WriteLine("[CMain] macOS Retina/Cocoa init failed: " + ex.Message);
                 }
             }
 
             DXManager.Create(GraphicsDevice);
+            if (detectedDpi > 1.01f)
+                DXManager.SetDpiScale(detectedDpi);
             SoundManager.Create();
+
+            // Native SDL2 text input for macOS Chinese Pinyin IME + full Unicode support.
+            Window.TextInput += OnWindowTextInput;
+            try { SdlNative.SDL_StopTextInput(); } catch { }
 
             Console.WriteLine(
                 $"[CMain] window {Window.ClientBounds.Width}x{Window.ClientBounds.Height}" +
+                $" dpiScale={DXManager.DpiScale:0.00}x backbuffer={GraphicsDevice.PresentationParameters.BackBufferWidth}x{GraphicsDevice.PresentationParameters.BackBufferHeight}" +
                 $" borderless={Window.IsBorderless} fullscreen={_graphics.IsFullScreen}" +
                 $" settings(FullScreen={Settings.FullScreen}, Borderless={Settings.Borderless}," +
                 $" Screen={Settings.ScreenWidth}x{Settings.ScreenHeight})");
+        }
+
+        private static void UpdateMacOpenGlContext()
+        {
+            try
+            {
+                IntPtr glCtxClass = ObjC.objc_getClass("NSOpenGLContext");
+                if (glCtxClass == IntPtr.Zero) return;
+                IntPtr curCtx = ObjC.MsgSendPtr(glCtxClass, ObjC.sel_getUid("currentContext"));
+                if (curCtx != IntPtr.Zero)
+                    ObjC.MsgSendVoid(curCtx, ObjC.sel_getUid("update"));
+            }
+            catch { }
         }
 
         #region Form-compat behaviour
@@ -166,6 +198,32 @@ namespace Client
                 losing.Unfocus();
 
             _activeControl = value;
+
+            // Enable macOS IME only while a text field is focused so gameplay hotkeys stay crisp.
+            try
+            {
+                if (_activeControl is System.Windows.Forms.TextBox tb && !tb.IsDisposed)
+                {
+                    if (tb.Tag is MirTextBox mtb)
+                    {
+                        var loc = mtb.DisplayLocation;
+                        var rect = new SdlNative.SDL_Rect
+                        {
+                            X = loc.X,
+                            Y = loc.Y,
+                            W = Math.Max(1, mtb.Size.Width),
+                            H = Math.Max(1, mtb.Size.Height),
+                        };
+                        SdlNative.SDL_SetTextInputRect(ref rect);
+                    }
+                    SdlNative.SDL_StartTextInput();
+                }
+                else
+                {
+                    SdlNative.SDL_StopTextInput();
+                }
+            }
+            catch { }
         }
 
         public void Close()
@@ -212,6 +270,13 @@ namespace Client
         {
             if (!IsDrawTime())
                 return;
+
+            if (_retinaEnabled && !_retinaContextUpdated)
+            {
+                _retinaContextUpdated = true;
+                UpdateMacOpenGlContext();
+                DXManager.SyncMainViewport();
+            }
 
             RenderEnvironment();
             UpdateFrameTime();
@@ -535,14 +600,35 @@ namespace Client
             _pressedKeys = current;
         }
 
-        void OnHostKeyDown(Keys keyData)
+        void OnWindowTextInput(object sender, TextInputEventArgs e)
         {
-            // focused software text box consumes the stroke, like WinForms did
+            if (char.IsControl(e.Character))
+                return;
+
             if (ActiveControl is System.Windows.Forms.TextBox textBox &&
                 !textBox.IsDisposed && textBox.Visible)
             {
-                char? keyChar = CharFromKey(keyData, Shift || _capsToggled, Ctrl, Alt);
-                textBox.ProcessKey(keyData, keyChar ?? '\0');
+                textBox.ProcessTextInput(e.Character);
+            }
+        }
+
+        void OnHostKeyDown(Keys keyData)
+        {
+            // focused software text box consumes control strokes here; printable ASCII
+            // and macOS Chinese Pinyin IME characters arrive via Window.TextInput.
+            if (ActiveControl is System.Windows.Forms.TextBox textBox &&
+                !textBox.IsDisposed && textBox.Visible)
+            {
+                Keys keyCode = keyData & Keys.KeyCode;
+                char controlChar = keyCode switch
+                {
+                    Keys.Enter => '\r',
+                    Keys.Escape => '\x1b',
+                    Keys.Back => '\b',
+                    Keys.Tab => '\t',
+                    _ => '\0',
+                };
+                textBox.ProcessKey(keyData, controlChar);
                 UpdateModifiersFromKey(keyData);
                 return;
             }
@@ -1124,11 +1210,43 @@ namespace Client
 
         [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
         public static extern void MsgSendBool(IntPtr receiver, IntPtr sel, bool value);
+
+        [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
+        public static extern void MsgSendVoid(IntPtr receiver, IntPtr sel);
+
+        [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
+        private static extern double MsgSendDoubleArm64(IntPtr receiver, IntPtr sel);
+
+        [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend_fpret")]
+        private static extern double MsgSendDoubleX64(IntPtr receiver, IntPtr sel);
+
+        public static double GetBackingScaleFactor(IntPtr nsWindow)
+        {
+            IntPtr sel = sel_getUid("backingScaleFactor");
+            return System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+                ? MsgSendDoubleArm64(nsWindow, sel)
+                : MsgSendDoubleX64(nsWindow, sel);
+        }
     }
 
     static class SdlNative
     {
         const string Lib = "libSDL2.dylib";
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        public struct SDL_Rect { public int X, Y, W, H; }
+
+        [System.Runtime.InteropServices.DllImport(Lib)]
+        public static extern void SDL_StartTextInput();
+
+        [System.Runtime.InteropServices.DllImport(Lib)]
+        public static extern void SDL_StopTextInput();
+
+        [System.Runtime.InteropServices.DllImport(Lib)]
+        public static extern void SDL_SetTextInputRect(ref SDL_Rect rect);
+
+        [System.Runtime.InteropServices.DllImport(Lib)]
+        public static extern void SDL_GL_GetDrawableSize(IntPtr window, out int w, out int h);
 
         [System.Runtime.InteropServices.DllImport(Lib)]
         public static extern IntPtr SDL_GetKeyboardFocus();

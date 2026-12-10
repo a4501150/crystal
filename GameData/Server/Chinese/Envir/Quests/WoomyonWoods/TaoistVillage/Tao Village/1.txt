@@ -1,10 +1,9 @@
 [@Description]
-Thankyou for your assistance brave traveller. 
-Please can you return to {Helen/LimeGreen} and tell her the 
-news.
+感谢你的相助，勇敢的旅人。
+请回到{海伦/LimeGreen}那里，把消息告诉她吧。
 
 [@TaskDescription]
-Speak to {Heleny/LimeGreen} in {WoomyonWood's/Yellow}
+前往{沃玛森林/Yellow}与{海伦/LimeGreen}对话。
 
 [@Completion]
 

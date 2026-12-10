@@ -1,10 +1,12 @@
 using ClientPackets;
 using Server.Library.MirDatabase;
 using Server.Library.Utils;
+using Server.MirActors;
 using Server.MirDatabase;
 using Server.MirNetwork;
 using Server.MirObjects;
 using Server.MirObjects.Monsters;
+using Server.MirPersistence;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
@@ -72,7 +74,11 @@ namespace Server.MirEnvir
         private readonly DateTime _startTime = DateTime.UtcNow;
         public readonly Stopwatch Stopwatch = Stopwatch.StartNew();
 
-        public long Time { get; private set; }
+        /// <summary>
+        /// Thread-safe monotonic clock: reads the stopwatch directly so any MapActor
+        /// worker thread always observes a fresh, monotonic timestamp.
+        /// </summary>
+        public long Time => Stopwatch.ElapsedMilliseconds;
         public RespawnTimer RespawnTick = new RespawnTimer();
 
         private static List<string> DisabledCharNames = new List<string>();
@@ -88,8 +94,8 @@ namespace Server.MirEnvir
         public bool Running { get; private set; }
 
 
-        private static uint _objectID;
-        public uint ObjectID => ++_objectID;
+        private static int _objectID;
+        public uint ObjectID => (uint)Interlocked.Increment(ref _objectID);
 
         public static int _playerCount;
         public int PlayerCount => Players.Count;
@@ -97,7 +103,75 @@ namespace Server.MirEnvir
         public int[] OnlineRankingCount = new int[6];
         public int HeroCount => Heroes.Count;
 
-        public RandomProvider Random = new RandomProvider();
+        /// <summary>Thread-safe RNG (System.Random.Shared is safe for concurrent use on .NET 8).</summary>
+        public Random Random => System.Random.Shared;
+
+        // ----- Stage 5D: thread-safe ID allocation -----
+        // Counters stay public fields (legacy serialization + ref usages keep working);
+        // all allocation goes through Interlocked-backed helpers.
+
+        public int AllocateAccountID() => Interlocked.Increment(ref NextAccountID);
+        public int AllocateCharacterID() => Interlocked.Increment(ref NextCharacterID);
+        public int AllocateGuildID() => Interlocked.Increment(ref NextGuildID);
+        public int AllocateHeroID() => Interlocked.Increment(ref NextHeroID);
+        public ulong AllocateUserItemID() => Interlocked.Increment(ref NextUserItemID);
+        public ulong AllocateAuctionID() => Interlocked.Increment(ref NextAuctionID);
+        public ulong AllocateMailID() => Interlocked.Increment(ref NextMailID);
+
+        private PersistenceCounters CurrentCounters() => new PersistenceCounters(
+            NextAccountID, NextCharacterID, NextUserItemID, NextAuctionID, NextMailID, NextGuildID, NextHeroID);
+
+        // ----- Stage 5D: O(1) lookup indexes -----
+        // Populated at load time; every lookup falls back to the legacy linear scan when a
+        // key is absent, so direct list mutations (tools, GM commands) stay correct.
+
+        private readonly ConcurrentDictionary<int, Map> _mapsByIndex = new ConcurrentDictionary<int, Map>();
+        private readonly ConcurrentDictionary<int, ItemInfo> _itemsByIndex = new ConcurrentDictionary<int, ItemInfo>();
+        private readonly ConcurrentDictionary<int, CharacterInfo> _charsByIndex = new ConcurrentDictionary<int, CharacterInfo>();
+        private readonly ConcurrentDictionary<int, GuildObject> _guildsByIndex = new ConcurrentDictionary<int, GuildObject>();
+
+        public void RegisterCharacterLookup(CharacterInfo info)
+        {
+            if (info != null) _charsByIndex[info.Index] = info;
+        }
+
+        public void UnregisterCharacterLookup(CharacterInfo info)
+        {
+            if (info != null) _charsByIndex.TryRemove(info.Index, out _);
+        }
+
+        public void UnregisterGuildLookup(GuildObject guild)
+        {
+            if (guild != null) _guildsByIndex.TryRemove(guild.Guildindex, out _);
+        }
+
+        private void RebuildCharacterLookup()
+        {
+            _charsByIndex.Clear();
+            for (var i = 0; i < CharacterList.Count; i++)
+            {
+                var info = CharacterList[i];
+                if (info != null) _charsByIndex[info.Index] = info;
+            }
+        }
+
+        private void RebuildGuildLookup()
+        {
+            _guildsByIndex.Clear();
+            for (var i = 0; i < Guilds.Count; i++)
+            {
+                var guild = Guilds[i];
+                if (guild != null) _guildsByIndex[guild.Guildindex] = guild;
+            }
+        }
+
+        // ----- Stage 5D: actor instances -----
+
+        public IPersistenceStore PersistenceStore { get; private set; }
+        public PersistenceActor PersistenceActor { get; private set; }
+        public SocialActor SocialActor { get; private set; }
+        public EconomyActor EconomyActor { get; private set; }
+        public MapActorScheduler MapScheduler { get; private set; }
 
         private Thread _thread;
         private TcpListener _listener;
@@ -150,7 +224,7 @@ namespace Server.MirEnvir
 
         public LightSetting Lights;
         public LinkedList<MapObject> Objects = new LinkedList<MapObject>();
-        public Dictionary<int, NPCScript> Scripts = new Dictionary<int, NPCScript>();
+        public ConcurrentDictionary<int, NPCScript> Scripts = new ConcurrentDictionary<int, NPCScript>();
         public Dictionary<string, Timer> Timers = new Dictionary<string, Timer>();
 
         //multithread vars
@@ -174,7 +248,13 @@ namespace Server.MirEnvir
         public List<MapRespawn> SavedSpawns = new List<MapRespawn>();
 
         public List<RankCharacterInfo> RankTop = new List<RankCharacterInfo>();
-        public List<RankCharacterInfo>[] RankClass = new List<RankCharacterInfo>[5];
+        // element lists must exist before any AccountInfo deserialization (CheckRankUpdate
+        // indexes them; the MySQL load path does not run LoadAccounts' reset loop first)
+        public List<RankCharacterInfo>[] RankClass = new[]
+        {
+            new List<RankCharacterInfo>(), new List<RankCharacterInfo>(), new List<RankCharacterInfo>(),
+            new List<RankCharacterInfo>(), new List<RankCharacterInfo>(),
+        };
 
         static HttpServer http;
 
@@ -1997,8 +2077,6 @@ namespace Server.MirEnvir
         {
             try
             {
-                Time = Stopwatch.ElapsedMilliseconds;
-
                 var conTime = Time;
                 var saveTime = Time + Settings.SaveDelay * Settings.Minute;
                 var userTime = Time + Settings.Minute * 5;
@@ -2011,7 +2089,7 @@ namespace Server.MirEnvir
 
                 LinkedListNode<MapObject> current = null;
 
-                if (Settings.Multithreaded)
+                if (Settings.Multithreaded && !Settings.UseActorModel)
                 {
                     for (var j = 0; j < MobThreads.Length; j++)
                     {
@@ -2031,7 +2109,7 @@ namespace Server.MirEnvir
                     return;
                 }
 
-                if (Settings.Multithreaded)
+                if (Settings.Multithreaded && !Settings.UseActorModel)
                 {
                     for (var j = 0; j < MobThreads.Length; j++)
                     {
@@ -2048,12 +2126,18 @@ namespace Server.MirEnvir
                     http = new HttpServer();
                     http.Start();
                 }
+
+                if (Settings.UseActorModel && MapScheduler != null)
+                {
+                    // Stage 5D: lightweight control & lobby coordinator — zero busy-spin,
+                    // zero MobThreads, zero synchronous SaveDB()/BeginSaveAccounts() freezes.
+                    RunCoordinatorLoop(saveTime, userTime, lineMessageTime, processTime);
+                }
+                else
                 try
                 {
                     while (Running)
                     {
-                        Time = Stopwatch.ElapsedMilliseconds;
-
                         if (Time >= processTime)
                         {
                             LastCount = processCount;
@@ -2147,11 +2231,20 @@ namespace Server.MirEnvir
                         if (Time >= saveTime)
                         {
                             saveTime = Time + Settings.SaveDelay * Settings.Minute;
-                            BeginSaveAccounts();
-                            SaveDB();
-                            SaveGuilds();
-                            SaveGoods();
-                            SaveConquests();
+
+                            if (Settings.UseMySqlPersistence)
+                            {
+                                // MySQL mode: coalesced counters flush instead of a full-world save freeze.
+                                PersistenceActor?.EnqueueCounters(CurrentCounters());
+                            }
+                            else
+                            {
+                                BeginSaveAccounts();
+                                SaveDB();
+                                SaveGuilds();
+                                SaveGoods();
+                                SaveConquests();
+                            }
                         }
 
                         if (Time >= userTime)
@@ -2198,9 +2291,13 @@ namespace Server.MirEnvir
 
                 StopNetwork();
                 StopEnvir();
-                SaveAccounts();
-                SaveGuilds(true);
-                SaveConquests(true);
+                StopActors();
+                if (!Settings.UseMySqlPersistence)
+                {
+                    SaveAccounts();
+                    SaveGuilds(true);
+                    SaveConquests(true);
+                }
             }
             catch (Exception ex)
             {
@@ -2215,6 +2312,370 @@ namespace Server.MirEnvir
             }
 
             _thread = null;
+        }
+
+        /// <summary>
+        /// Stage 5D control &amp; lobby coordinator: the legacy WorkLoop body is replaced by the
+        /// MapActorScheduler workers, so this loop only handles connections in the Login/Select
+        /// stages (Game-stage packets are routed to the owning MapActor), flushes outgoing
+        /// queues, runs the global timers and periodically persists the ID counters. It sleeps
+        /// adaptively (15 ms with no players, 4 ms otherwise) — no busy-spinning at 100% CPU.
+        /// </summary>
+        private void RunCoordinatorLoop(long saveTime, long userTime, long lineMessageTime, long processTime)
+        {
+            var conTime = Time;
+            var processCount = 0;
+            var processRealCount = 0;
+
+            try
+            {
+                while (Running)
+                {
+                    if (Time >= processTime)
+                    {
+                        LastCount = processCount;
+                        LastRealCount = processRealCount;
+                        processCount = 0;
+                        processRealCount = 0;
+                        processTime = Time + 1000;
+                    }
+
+                    if (conTime != Time)
+                    {
+                        conTime = Time;
+
+                        AdjustLights();
+
+                        lock (Connections)
+                        {
+                            for (var i = Connections.Count - 1; i >= 0; i--)
+                            {
+                                Connections[i].Process();
+                            }
+                        }
+
+                        lock (StatusConnections)
+                        {
+                            for (var i = StatusConnections.Count - 1; i >= 0; i--)
+                            {
+                                StatusConnections[i].Process();
+                            }
+                        }
+                    }
+
+                    DragonSystem?.Process();
+
+                    Process();
+
+                    if (Time >= saveTime)
+                    {
+                        saveTime = Time + Settings.SaveDelay * Settings.Minute;
+                        PersistenceActor?.EnqueueCounters(CurrentCounters());
+                    }
+
+                    if (Time >= userTime)
+                    {
+                        userTime = Time + Settings.Minute * 5;
+                        Broadcast(new S.Chat
+                        {
+                            Message = GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.OnlinePlayers), Players.Count),
+                            Type = ChatType.Hint
+                        });
+                    }
+
+                    if (LineMessages.Count > 0 && Time >= lineMessageTime)
+                    {
+                        lineMessageTime = Time + Settings.Minute * Settings.LineMessageTimer;
+                        Broadcast(new S.Chat
+                        {
+                            Message = LineMessages[Random.Next(LineMessages.Count)],
+                            Type = ChatType.LineMessage
+                        });
+                    }
+
+                    Thread.Sleep(Players.Count == 0 ? 15 : 4);
+                }
+            }
+            catch (Exception ex)
+            {
+                lock (Connections)
+                {
+                    for (var i = Connections.Count - 1; i >= 0; i--)
+                        Connections[i].SendDisconnect(3);
+                }
+
+                var st = new StackTrace(ex, true);
+                var frame = st.GetFrame(0);
+                var line = frame.GetFileLineNumber();
+
+                MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.InnerWorkloopErrorLine), line, ex));
+            }
+        }
+
+        /// <summary>
+        /// Stage 5D MySQL persistence bootstrap: schema check, one-time flat-file migration,
+        /// full state load onto this Envir (plus live Guild/Conquest/Hero rebuild) and the
+        /// background PersistenceActor writer.
+        /// </summary>
+        private void StartMySqlPersistence()
+        {
+            var store = new MySqlPersistenceStore(Settings.MySqlConnectionString);
+            store.EnsureSchemaAsync().GetAwaiter().GetResult();
+
+            if (Settings.AutoMigrateFromMirAdb)
+                MirStateSerializer.ImportFromFlatFilesAsync(this, store).GetAwaiter().GetResult();
+
+            var loaded = store.LoadAllAsync().GetAwaiter().GetResult();
+            MirStateSerializer.ApplyLoadedStateToEnvir(this, loaded);
+
+            // Rebuild the live object graph exactly like the legacy loaders do.
+            RebuildLiveGuildsAndConquests();
+            RebuildCharacterLookup();
+
+            PersistenceStore = store;
+            PersistenceActor = new PersistenceActor(store);
+            PersistenceActor.Start();
+
+            MessageQueue.Enqueue(
+                $"Persistence: MySQL state loaded ({AccountList.Count} accounts, {CharacterList.Count} characters, " +
+                $"{GuildList.Count} guilds, {Auctions.Count} auctions, {HeroList.Count} heroes, {ConquestList.Count} conquests).");
+        }
+
+        /// <summary>
+        /// Rebuilds the live <see cref="GuildObject"/> and <see cref="ConquestObject"/> graphs from
+        /// the loaded <see cref="GuildList"/> / <see cref="ConquestList"/> — the MySQL equivalent of
+        /// the legacy LoadGuilds / LoadConquests behaviour.
+        /// </summary>
+        private void RebuildLiveGuildsAndConquests()
+        {
+            for (var i = 0; i < GuildList.Count; i++)
+            {
+                var guildInfo = GuildList[i];
+                if (guildInfo == null) continue;
+                if (GetGuild(guildInfo.GuildIndex) != null) continue;
+                new GuildObject(guildInfo);
+            }
+
+            RebuildGuildLookup();
+
+            Conquests.Clear();
+            for (var i = 0; i < MapList.Count; i++)
+                MapList[i].Conquest.Clear();
+
+            for (var i = 0; i < ConquestList.Count; i++)
+            {
+                var conquestGuildInfo = ConquestList[i];
+                if (conquestGuildInfo?.Info == null) continue;
+
+                var tempMap = GetMap(conquestGuildInfo.Info.MapIndex);
+                if (tempMap == null) continue;
+
+                var newConquest = new ConquestObject(conquestGuildInfo)
+                {
+                    ConquestMap = tempMap
+                };
+
+                for (var k = 0; k < Guilds.Count; k++)
+                {
+                    if (conquestGuildInfo.Owner != Guilds[k].Guildindex) continue;
+                    newConquest.Guild = Guilds[k];
+                    Guilds[k].Conquest = newConquest;
+                }
+
+                Conquests.Add(newConquest);
+                tempMap.Conquest.Add(newConquest);
+
+                newConquest.Bind();
+            }
+        }
+
+        /// <summary>Creates and starts the SocialActor, EconomyActor and MapActorScheduler.</summary>
+        private void StartActors()
+        {
+            if (!Settings.UseActorModel) return;
+
+            SocialActor = new SocialActor();
+            SocialActor.Start();
+
+            MapScheduler = new MapActorScheduler(Settings.ActorWorkerCount);
+
+            // Starter/town maps (those with a StartPoint safe zone) get dedicated hot actors.
+            var hotMaps = new HashSet<int>();
+            for (var i = 0; i < MapList.Count; i++)
+            {
+                var info = MapList[i].Info;
+                if (info?.SafeZones == null) continue;
+                for (var j = 0; j < info.SafeZones.Count; j++)
+                {
+                    if (info.SafeZones[j] != null && info.SafeZones[j].StartPoint)
+                    {
+                        hotMaps.Add(info.Index);
+                        break;
+                    }
+                }
+            }
+
+            MapScheduler.RegisterMaps(MapList, hotMaps);
+
+            MapScheduler.PacketExecutor = (connection, packet) => connection.ProcessPacketOnMapThread(packet);
+            MapScheduler.OnPlayerDirty = MarkPlayerDirty;
+            MapScheduler.OnPlayerMapUpdated = (characterIndex, mapIndex, mapTitle) =>
+                SocialActor?.Post(new SocialUpdatePlayerMapMessage(characterIndex, mapIndex, mapTitle));
+            MapScheduler.OnConnectionMapSwitched = (bundle, connection) =>
+            {
+                if (connection == null || bundle == null || bundle.Player == null) return;
+                if (MapScheduler.TryGetActor(bundle.Player.CurrentMapIndex, out var actor) && actor != null)
+                    connection.SwitchToMapActor(actor);
+            };
+            MapScheduler.OnRefundFallbackToMail = refund =>
+                EconomyActor?.Post(new EconomyDeliverMailMessage(
+                    refund.CharacterIndex,
+                    "Bichon Administrator",
+                    $"An economy transaction was rolled back ({refund.Reason}). Your reserved valuables have been returned by mail.",
+                    refund.Gold,
+                    refund.Item));
+
+            EconomyActor = new EconomyActor(
+                PersistenceStore,
+                (mapIndex, message) => MapScheduler != null && MapScheduler.RouteToMap(mapIndex, message),
+                characterIndex => SocialActor != null && SocialActor.TryGetPlayerMapIndex(characterIndex, out var mapIndex)
+                    ? mapIndex
+                    : (int?)null);
+
+            EconomyActor.SeedAuctions(Auctions);
+            EconomyActor.Start();
+            MapScheduler.Start();
+
+            MessageQueue.Enqueue(
+                $"Actors: MapActorScheduler started ({MapScheduler.WorkerCount} workers, {MapScheduler.ActorCount} map actors, {hotMaps.Count} hot).");
+        }
+
+        /// <summary>
+        /// Stops the actor pipeline (idempotent — <see cref="StopGracefullyAsync"/> may already
+        /// have done this during signal shutdown): scheduler workers, economy/social loops, then
+        /// a final PersistenceActor flush + stop so the counters and dirty records reach MySQL.
+        /// </summary>
+        private void StopActors()
+        {
+            try
+            {
+                MapScheduler?.StopAsync().GetAwaiter().GetResult();
+                EconomyActor?.StopAsync().GetAwaiter().GetResult();
+                SocialActor?.StopAsync().GetAwaiter().GetResult();
+
+                // Synchronous drain (see StopGracefullyAsync): never depends on async
+                // continuations being scheduled, which is unsafe during CLR shutdown.
+                PersistenceActor?.SyncFlush();
+            }
+            catch (Exception ex)
+            {
+                MessageQueue.Enqueue(ex);
+            }
+        }
+
+        /// <summary>
+        /// Snapshots the player's current account + character state into immutable records and
+        /// queues them to the PersistenceActor. Coalescing in the actor collapses bursts of
+        /// dirty marks (trades, pickups, gains) into one upsert per record.
+        /// </summary>
+        public void MarkPlayerDirty(PlayerObject player)
+        {
+            if (player == null || PersistenceActor == null) return;
+
+            var info = player.Info;
+            if (info == null) return;
+
+            try
+            {
+                var account = info.AccountInfo;
+
+                if (account != null)
+                {
+                    PersistenceActor.EnqueueAccount(new AccountRecord(
+                        account.Index, account.AccountID, account.Banned, account.Gold, account.Credit,
+                        MirStateSerializer.SerializeAccount(account)));
+                }
+
+                PersistenceActor.EnqueueCharacter(new CharacterRecord(
+                    info.Index,
+                    account?.Index ?? 0,
+                    info.Name,
+                    info.Deleted,
+                    info.Level,
+                    info.CurrentMapIndex,
+                    info.CurrentLocation.X,
+                    info.CurrentLocation.Y,
+                    MirStateSerializer.SerializeCharacter(info)));
+            }
+            catch (Exception ex)
+            {
+                // Snapshotting is best-effort: the periodic counters flush and the shutdown
+                // flush provide further opportunities; never let it break gameplay.
+                MessageQueue.Enqueue(ex);
+            }
+        }
+
+        /// <summary>
+        /// Clean Stage 5D shutdown: stops accepting work, flushes every online player's state,
+        /// drains the actor loops and finally flushes + stops the PersistenceActor (persisting
+        /// the final counters). No <see cref="Thread.Interrupt"/> anywhere.
+        /// </summary>
+        public async Task StopGracefullyAsync(CancellationToken ct = default)
+        {
+            Running = false;
+            Console.WriteLine("[Shutdown] 1. running flag cleared, flushing online players...");
+
+            try
+            {
+                if (PersistenceActor != null)
+                {
+                    var online = Players.ToArray();
+                    for (var i = 0; i < online.Length; i++)
+                        MarkPlayerDirty(online[i]);
+
+                    PersistenceActor.EnqueueCounters(CurrentCounters());
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageQueue.Enqueue(ex);
+            }
+
+            if (MapScheduler != null)
+            {
+                await MapScheduler.StopAsync(ct).ConfigureAwait(false);
+                Console.WriteLine("[Shutdown] 2. MapScheduler stopped.");
+            }
+
+            if (EconomyActor != null)
+            {
+                await EconomyActor.StopAsync(ct).ConfigureAwait(false);
+                Console.WriteLine("[Shutdown] 3. EconomyActor stopped.");
+            }
+
+            if (SocialActor != null)
+            {
+                await SocialActor.StopAsync(ct).ConfigureAwait(false);
+                Console.WriteLine("[Shutdown] 4. SocialActor stopped.");
+            }
+
+            if (PersistenceActor != null)
+            {
+                // Synchronous drain: during CLR shutdown, async continuations (the background
+                // worker's wake-up, MySQL I/O callbacks) may not run, so write the pending
+                // records directly from this thread.
+                PersistenceActor.SyncFlush(ct);
+                Console.WriteLine("[Shutdown] 5. PersistenceActor flushed (sync).");
+            }
+
+            // Wait for the WorkLoop to finish its own teardown (listener stop, cleanup).
+            var loopThread = _thread;
+            if (loopThread != null)
+            {
+                while (loopThread.IsAlive && !ct.IsCancellationRequested)
+                    await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+            Console.WriteLine("[Shutdown] 7. WorkLoop teardown complete.");
         }
 
         private void ThreadLoop(MobThread Info)
@@ -2822,6 +3283,8 @@ namespace Server.MirEnvir
         {
             lock (LoadLock)
             {
+                _itemsByIndex.Clear();
+
                 if (!File.Exists(DatabasePath))
                 {
                     SaveDB();
@@ -2936,6 +3399,10 @@ namespace Server.MirEnvir
                         RespawnTick = new RespawnTimer(reader);
                 }
                 Settings.LinkGuildCreationItems(ItemInfoList);
+
+                // O(1) item-index lookup (Stage 5D).
+                for (var i = 0; i < ItemInfoList.Count; i++)
+                    _itemsByIndex[ItemInfoList[i].Index] = ItemInfoList[i];
             }
 
             return true;
@@ -3083,6 +3550,9 @@ namespace Server.MirEnvir
                         }
                     }
                 }
+
+                // O(1) character-index lookup (Stage 5D).
+                RebuildCharacterLookup();
             }
         }
 
@@ -3113,6 +3583,9 @@ namespace Server.MirEnvir
                 }
 
                 if (count != GuildCount) GuildCount = count;
+
+                // O(1) guild-index lookup (Stage 5D).
+                RebuildGuildLookup();
             }
         }
 
@@ -3317,8 +3790,12 @@ namespace Server.MirEnvir
             CustomCommands.Clear();
             Heroes.Clear();
             MonsterCount = 0;
+            _mapsByIndex.Clear();
 
             LoadDB();
+
+            // per-language server text + DB name overlays for live bilingual localization
+            Server.MirLocalization.BilingualCatalog.Instance.Initialize(Settings.GameDataPath);
 
             BuffInfoList.Clear();
             foreach (var buff in BuffInfo.Load())
@@ -3379,6 +3856,10 @@ namespace Server.MirEnvir
 
             MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.MapsLoaded), MapInfoList.Count));
 
+            // O(1) map-index lookup (Stage 5D).
+            for (var i = 0; i < MapList.Count; i++)
+                _mapsByIndex[MapList[i].Info.Index] = MapList[i];
+
             for (var i = 0; i < ItemInfoList.Count; i++)
             {
                 if (ItemInfoList[i].StartItem)
@@ -3416,11 +3897,21 @@ namespace Server.MirEnvir
         {
             Connections.Clear();
 
-            LoadAccounts();
+            if (Settings.UseMySqlPersistence)
+            {
+                StartMySqlPersistence();
+            }
+            else
+            {
+                LoadAccounts();
 
-            LoadGuilds();
+                LoadGuilds();
 
-            LoadConquests();
+                LoadConquests();
+            }
+
+            StartActors();
+
             LoadGTInfo();
 
             _listener = new TcpListener(IPAddress.Parse(Settings.IPAddress), Settings.Port);
@@ -3440,6 +3931,11 @@ namespace Server.MirEnvir
         private void StopEnvir()
         {
             SaveGoods(true);
+
+            _mapsByIndex.Clear();
+            _itemsByIndex.Clear();
+            _charsByIndex.Clear();
+            _guildsByIndex.Clear();
 
             MapList.Clear();
             StartPoints.Clear();
@@ -3475,8 +3971,6 @@ namespace Server.MirEnvir
 
             while (Connections.Count != 0 && Stopwatch.ElapsedMilliseconds < expire)
             {
-                Time = Stopwatch.ElapsedMilliseconds;
-
                 for (var i = Connections.Count - 1; i >= 0; i--)
                     Connections[i].Process();
 
@@ -3489,8 +3983,6 @@ namespace Server.MirEnvir
             expire = Time + 10000;
             while (StatusConnections.Count != 0 && Stopwatch.ElapsedMilliseconds < expire)
             {
-                Time = Stopwatch.ElapsedMilliseconds;
-
                 for (var i = StatusConnections.Count - 1; i >= 0; i--)
                     StatusConnections[i].Process();
 
@@ -3725,7 +4217,7 @@ namespace Server.MirEnvir
                     return;
                 }
 
-                AccountList.Add(new AccountInfo(p) { Index = ++NextAccountID, CreationIP = c.IPAddress });
+                AccountList.Add(new AccountInfo(p) { Index = AllocateAccountID(), CreationIP = c.IPAddress });
 
 
                 c.Enqueue(new ServerPackets.NewAccount { Result = 8 });
@@ -3776,7 +4268,7 @@ namespace Server.MirEnvir
                     return 7;
                 }
 
-                AccountList.Add(new AccountInfo(p) { Index = ++NextAccountID, CreationIP = ip });
+                AccountList.Add(new AccountInfo(p) { Index = AllocateAccountID(), CreationIP = ip });
                 return 8;
             }
         }
@@ -4061,7 +4553,8 @@ namespace Server.MirEnvir
                     return;
                 }
 
-                var info = new CharacterInfo(p, c) { Index = ++NextCharacterID, AccountInfo = c.Account };
+                var info = new CharacterInfo(p, c) { Index = AllocateCharacterID(), AccountInfo = c.Account };
+                RegisterCharacterLookup(info);
 
                 c.Account.Characters.Add(info);
                 CharacterList.Add(info);
@@ -4314,7 +4807,7 @@ namespace Server.MirEnvir
 
         public void CreateAccountInfo()
         {
-            AccountList.Add(new AccountInfo { Index = ++NextAccountID });
+            AccountList.Add(new AccountInfo { Index = AllocateAccountID() });
         }
         public void CreateMapInfo()
         {
@@ -4393,7 +4886,7 @@ namespace Server.MirEnvir
         {
             var item = new UserItem(info)
             {
-                UniqueID = ++NextUserItemID,
+                UniqueID = AllocateUserItemID(),
                 CurrentDura = info.Durability,
                 MaxDura = info.Durability
             };
@@ -4412,7 +4905,7 @@ namespace Server.MirEnvir
 
             var item = new UserItem(info)
             {
-                UniqueID = ++NextUserItemID,
+                UniqueID = AllocateUserItemID(),
                 MaxDura = info.Durability,
                 CurrentDura = (ushort)Math.Min(info.Durability, Random.Next(info.Durability) + 1000)
             };
@@ -4588,7 +5081,12 @@ namespace Server.MirEnvir
 
         public Map GetMap(int index)
         {
-            return MapList.FirstOrDefault(t => t.Info.Index == index);
+            if (_mapsByIndex.TryGetValue(index, out var map)) return map;
+
+            // Fallback scan for maps added outside the load path; caches the hit.
+            var found = MapList.FirstOrDefault(t => t.Info.Index == index);
+            if (found != null) _mapsByIndex[index] = found;
+            return found;
         }
 
         public Map GetMap(string name, bool strict = true)
@@ -4693,6 +5191,10 @@ namespace Server.MirEnvir
                     return info;
                 }
             }
+
+            if (Server.MirLocalization.BilingualCatalog.Instance.TryGetMonsterIndexByAnyName(name, out int localizedIndex))
+                return GetMonsterInfo(localizedIndex);
+
             return null;
         }
         public PlayerObject GetPlayer(string name)
@@ -4722,6 +5224,10 @@ namespace Server.MirEnvir
 
         public CharacterInfo GetCharacterInfo(int index)
         {
+            // Fast path serves load-time/registered entries; the fallback scan (uncached)
+            // keeps lookups correct when CharacterList is mutated directly (GM commands, tools).
+            if (_charsByIndex.TryGetValue(index, out var cached)) return cached;
+
             for (var i = 0; i < CharacterList.Count; i++)
                 if (CharacterList[i].Index == index)
                     return CharacterList[i];
@@ -4735,6 +5241,10 @@ namespace Server.MirEnvir
 
         public ItemInfo GetItemInfo(int index)
         {
+            // Fast path serves load-time entries; the fallback scan (uncached) keeps lookups
+            // correct when ItemInfoList is mutated directly (editor tools).
+            if (_itemsByIndex.TryGetValue(index, out var cached)) return cached;
+
             for (var i = 0; i < ItemInfoList.Count; i++)
             {
                 var info = ItemInfoList[i];
@@ -4752,6 +5262,10 @@ namespace Server.MirEnvir
                 if (string.Compare(info.Name.Replace(" ", ""), name, StringComparison.OrdinalIgnoreCase) != 0) continue;
                 return info;
             }
+
+            if (Server.MirLocalization.BilingualCatalog.Instance.TryGetItemIndexByAnyName(name, out int localizedIndex))
+                return GetItemInfo(localizedIndex);
+
             return null;
         }
 
@@ -4844,6 +5358,10 @@ namespace Server.MirEnvir
         }
         public GuildObject GetGuild(int index)
         {
+            // Fast path serves load-time entries; the fallback scan (uncached) keeps lookups
+            // correct for guilds created after load (creation self-registers via GuildObject).
+            if (_guildsByIndex.TryGetValue(index, out var cached)) return cached;
+
             for (var i = 0; i < Guilds.Count; i++)
             {
                 if (Guilds[i].Guildindex == index)
@@ -5412,7 +5930,9 @@ namespace Server.MirEnvir
 
                 if (!string.IsNullOrEmpty(MonsterInfoList[i].DropPath))
                 {
-                    path = Path.Combine(Settings.DropPath, MonsterInfoList[i].DropPath + ".txt");
+                    // DB data often stores Windows separators; they are literal
+                    // filename characters on macOS.
+                    path = Path.Combine(Settings.DropPath, MonsterInfoList[i].DropPath.Replace('\\', '/') + ".txt");
                 }
 
                 MonsterInfoList[i].Drops.Clear();
@@ -5480,6 +6000,7 @@ namespace Server.MirEnvir
         public void DeleteGuild(GuildObject guild)
         {
             Guilds.Remove(guild);
+            UnregisterGuildLookup(guild);
             GuildList.Remove(guild.Info);
 
             GuildRefreshNeeded = true;

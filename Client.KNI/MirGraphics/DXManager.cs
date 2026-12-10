@@ -45,11 +45,13 @@ namespace Client.MirGraphics
         public static SlimDX.Direct3D9.PixelShader MagicPixelShader;
 
         public static bool GrayScale;
+        public static float DpiScale { get; private set; } = 1f;
 
         public static GraphicsDevice GraphicsDevice;
         static SpriteBatch SpriteBatch;
         static Texture2D WhiteTexture;
         static BlendState CurrentBlendState;
+        static SamplerState CurrentSamplerState;
         static bool BatchOpen;
 
         static readonly BlendState AlphaState = new BlendState
@@ -65,6 +67,18 @@ namespace Client.MirGraphics
             ColorSourceBlend = Blend.SourceAlpha,
             ColorDestinationBlend = Blend.One,
             AlphaSourceBlend = Blend.SourceAlpha,
+            AlphaDestinationBlend = Blend.One,
+        };
+
+        // Premultiplied blend states for compiled WebP AtlasLibrary textures
+        // (AtlasLibrary premultiplies decoded RGBA in-place to prevent halo fringes).
+        static readonly BlendState PremulAlphaState = BlendState.AlphaBlend;
+
+        static readonly BlendState PremulAdditiveState = new BlendState
+        {
+            ColorSourceBlend = Blend.One,
+            ColorDestinationBlend = Blend.One,
+            AlphaSourceBlend = Blend.One,
             AlphaDestinationBlend = Blend.One,
         };
 
@@ -110,13 +124,40 @@ namespace Client.MirGraphics
             WhiteTexture.SetData(new[] { Color.White });
 
             // back buffer surface
-            MainSurface = new Surface(null);
+            MainSurface = new Surface(null, false, DpiScale);
             CurrentSurface = MainSurface;
 
             RadarTexture = MakeSolidTexture(2, 2, Color.White);
             PoisonDotBackground = MakeSolidTexture(5, 5, Color.White);
 
             CreateLights();
+        }
+
+        public static void SetDpiScale(float scale)
+        {
+            DpiScale = MathF.Max(1f, scale);
+            if (MainSurface != null)
+                MainSurface.ContentScale = DpiScale;
+
+            SyncMainViewport();
+        }
+
+        public static void SyncMainViewport()
+        {
+            if (GraphicsDevice == null || CurrentSurface != MainSurface)
+                return;
+
+            int physW = Math.Max(1, (int)MathF.Round(Settings.ScreenWidth * DpiScale));
+            int physH = Math.Max(1, (int)MathF.Round(Settings.ScreenHeight * DpiScale));
+
+            if (GraphicsDevice.PresentationParameters.BackBufferWidth != physW)
+                GraphicsDevice.PresentationParameters.BackBufferWidth = physW;
+            if (GraphicsDevice.PresentationParameters.BackBufferHeight != physH)
+                GraphicsDevice.PresentationParameters.BackBufferHeight = physH;
+
+            Viewport vp = GraphicsDevice.Viewport;
+            if (vp.X != 0 || vp.Y != 0 || vp.Width != physW || vp.Height != physH)
+                GraphicsDevice.Viewport = new Viewport(0, 0, physW, physH);
         }
 
         static Texture MakeSolidTexture(int width, int height, Color colour)
@@ -178,15 +219,21 @@ namespace Client.MirGraphics
             }
         }
 
-        static void OpenBatch(BlendState state)
+        static void OpenBatch(BlendState state, SamplerState sampler = null)
         {
-            if (BatchOpen && state != CurrentBlendState)
+            sampler ??= SamplerState.PointClamp;
+
+            if (BatchOpen && (state != CurrentBlendState || sampler != CurrentSamplerState))
                 CloseBatch();
 
             if (BatchOpen) return;
 
             CurrentBlendState = state;
-            SpriteBatch.Begin(SpriteSortMode.Deferred, state, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
+            CurrentSamplerState = sampler;
+
+            float scale = CurrentSurface?.ContentScale ?? DpiScale;
+            Matrix? transform = scale > 1.001f ? Matrix.CreateScale(scale) : (Matrix?)null;
+            SpriteBatch.Begin(SpriteSortMode.Deferred, state, sampler, DepthStencilState.None, RasterizerState.CullNone, null, transform);
             BatchOpen = true;
         }
 
@@ -205,6 +252,8 @@ namespace Client.MirGraphics
             CloseBatch();
             CurrentSurface = surface;
             GraphicsDevice.SetRenderTarget(surface?.XnaTarget);
+            if (surface == MainSurface)
+                SyncMainViewport();
         }
 
         public static void SetGrayscale(bool value)
@@ -218,22 +267,38 @@ namespace Client.MirGraphics
             Draw(texture, sourceRect, position, color);
         }
 
+        static Rectangle? ScaleSourceRect(Texture texture, System.Drawing.Rectangle? sourceRect)
+        {
+            if (!sourceRect.HasValue)
+                return null;
+
+            float s = texture.ContentScale;
+            if (s <= 1.001f)
+                return new Rectangle(sourceRect.Value.X, sourceRect.Value.Y, sourceRect.Value.Width, sourceRect.Value.Height);
+
+            int texW = texture.XnaTexture.Width;
+            int texH = texture.XnaTexture.Height;
+            int sx = Math.Clamp((int)MathF.Floor(sourceRect.Value.X * s), 0, Math.Max(0, texW - 1));
+            int sy = Math.Clamp((int)MathF.Floor(sourceRect.Value.Y * s), 0, Math.Max(0, texH - 1));
+            int sw = Math.Clamp((int)MathF.Round(sourceRect.Value.Width * s), 1, Math.Max(1, texW - sx));
+            int sh = Math.Clamp((int)MathF.Round(sourceRect.Value.Height * s), 1, Math.Max(1, texH - sy));
+            return new Rectangle(sx, sy, sw, sh);
+        }
+
         public static void Draw(Texture texture, System.Drawing.Rectangle? sourceRect, SlimDX.Vector3? position, SlimDX.Color4 color)
         {
             if (texture?.XnaTexture == null) return;
 
             SlimDX.Vector3 drawPosition = position ?? SlimDX.Vector3.Zero;
+            bool hiRes = texture.ContentScale > 1.001f;
 
-            OpenBatch(Blending ? AdditiveState : AlphaState);
+            OpenBatch(Blending ? AdditiveState : AlphaState, hiRes ? SamplerState.LinearClamp : SamplerState.PointClamp);
 
-            Rectangle? source = null;
-            if (sourceRect.HasValue)
-                source = new Rectangle(sourceRect.Value.X, sourceRect.Value.Y, sourceRect.Value.Width, sourceRect.Value.Height);
+            Rectangle? source = ScaleSourceRect(texture, sourceRect);
 
-            var destination = new Rectangle(
-                (int)drawPosition.X, (int)drawPosition.Y,
-                sourceRect?.Width ?? texture.XnaTexture.Width,
-                sourceRect?.Height ?? texture.XnaTexture.Height);
+            int logicalW = sourceRect?.Width ?? (int)MathF.Round(texture.XnaTexture.Width / texture.ContentScale);
+            int logicalH = sourceRect?.Height ?? (int)MathF.Round(texture.XnaTexture.Height / texture.ContentScale);
+            var destination = new Rectangle((int)drawPosition.X, (int)drawPosition.Y, logicalW, logicalH);
 
             SpriteBatch.Draw(texture.XnaTexture, destination, source, color);
             CMain.DPSCounter++;
@@ -246,13 +311,56 @@ namespace Client.MirGraphics
         {
             if (texture?.XnaTexture == null) return;
 
-            OpenBatch(MultiplyState);
+            bool hiRes = texture.ContentScale > 1.001f;
+            OpenBatch(MultiplyState, hiRes ? SamplerState.LinearClamp : SamplerState.PointClamp);
 
+            Rectangle? source = ScaleSourceRect(texture, sourceRect);
             SpriteBatch.Draw(texture.XnaTexture,
                 new Microsoft.Xna.Framework.Rectangle((int)position.X, (int)position.Y, sourceRect.Width, sourceRect.Height),
-                new Microsoft.Xna.Framework.Rectangle?(
-                    new Microsoft.Xna.Framework.Rectangle(sourceRect.X, sourceRect.Y, sourceRect.Width, sourceRect.Height)),
+                source,
                 Microsoft.Xna.Framework.Color.White);
+            CMain.DPSCounter++;
+        }
+
+        /// <summary>
+        /// Draws a region from a premultiplied <see cref="AtlasLibrary"/> page texture.
+        /// Scales RGB+A by effective opacity (and <see cref="BlendingRate"/> in additive mode)
+        /// so premultiplied alpha/additive blending matches legacy D3D9 semantics cleanly.
+        /// </summary>
+        public static void DrawAtlas(Texture2D texture, Rectangle sourceRect, Rectangle destRect,
+            System.Drawing.Color colour, float opacity = 1f, bool useLinear = false, SpriteEffects effects = SpriteEffects.None)
+        {
+            if (texture == null || texture.IsDisposed || destRect.Width <= 0 || destRect.Height <= 0)
+                return;
+
+            SamplerState sampler = useLinear ? SamplerState.LinearClamp : SamplerState.PointClamp;
+            float baseAlpha = (colour.A / 255f) * Math.Clamp(opacity, 0f, 1f);
+
+            Color tint;
+            if (Blending)
+            {
+                float rate = BlendingRate > 0f ? Math.Clamp(BlendingRate, 0f, 1f) : 1f;
+                float factor = baseAlpha * rate;
+                tint = new Color(
+                    (byte)Math.Clamp(MathF.Round(colour.R * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(colour.G * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(colour.B * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(255f * factor), 0f, 255f));
+                OpenBatch(PremulAdditiveState, sampler);
+            }
+            else
+            {
+                float globalOpacity = (Opacity >= 0f && Opacity < 1f) ? Opacity : 1f;
+                float factor = baseAlpha * globalOpacity;
+                tint = new Color(
+                    (byte)Math.Clamp(MathF.Round(colour.R * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(colour.G * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(colour.B * factor), 0f, 255f),
+                    (byte)Math.Clamp(MathF.Round(255f * factor), 0f, 255f));
+                OpenBatch(PremulAlphaState, sampler);
+            }
+
+            SpriteBatch.Draw(texture, destRect, sourceRect, tint, 0f, Vector2.Zero, effects, 0f);
             CMain.DPSCounter++;
         }
 
@@ -261,17 +369,37 @@ namespace Client.MirGraphics
         {
             if (texture?.XnaTexture == null) return;
 
-            OpenBatch(AlphaState);
+            OpenBatch(AlphaState, SamplerState.LinearClamp);
 
-            Rectangle? source = null;
-            if (sourceRect.HasValue)
-                source = new Rectangle(sourceRect.Value.X, sourceRect.Value.Y, sourceRect.Value.Width, sourceRect.Value.Height);
-            else
-                source = texture.XnaTexture.Bounds;
+            Rectangle? source = ScaleSourceRect(texture, sourceRect) ?? texture.XnaTexture.Bounds;
             SpriteBatch.Draw(texture.XnaTexture,
                 new Rectangle(position.X, position.Y, size.Width, size.Height),
                 source, new Microsoft.Xna.Framework.Color(colour.R, colour.G, colour.B, colour.A));
             CMain.DPSCounter++;
+        }
+
+        public static void FillRect(System.Drawing.Rectangle rect, System.Drawing.Color colour)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0 || WhiteTexture == null) return;
+
+            OpenBatch(AlphaState, SamplerState.PointClamp);
+            SpriteBatch.Draw(WhiteTexture,
+                new Rectangle(rect.X, rect.Y, rect.Width, rect.Height),
+                new Microsoft.Xna.Framework.Color(colour.R, colour.G, colour.B, colour.A));
+            CMain.DPSCounter++;
+        }
+
+        public static void StrokeRect(System.Drawing.Rectangle rect, System.Drawing.Color colour, int thickness = 1)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0 || thickness <= 0 || WhiteTexture == null) return;
+
+            OpenBatch(AlphaState, SamplerState.PointClamp);
+            var c = new Microsoft.Xna.Framework.Color(colour.R, colour.G, colour.B, colour.A);
+            SpriteBatch.Draw(WhiteTexture, new Rectangle(rect.X, rect.Y, rect.Width, thickness), c);
+            SpriteBatch.Draw(WhiteTexture, new Rectangle(rect.X, rect.Bottom - thickness, rect.Width, thickness), c);
+            SpriteBatch.Draw(WhiteTexture, new Rectangle(rect.X, rect.Y, thickness, rect.Height), c);
+            SpriteBatch.Draw(WhiteTexture, new Rectangle(rect.Right - thickness, rect.Y, thickness, rect.Height), c);
+            CMain.DPSCounter += 4;
         }
 
         public static void DrawLine(Point start, Point end, System.Drawing.Color colour)
@@ -319,6 +447,7 @@ namespace Client.MirGraphics
             CloseBatch();
             GraphicsDevice.SetRenderTarget(null);
             CurrentSurface = MainSurface;
+            SyncMainViewport();
             GraphicsDevice.Clear(Color.Black);
         }
 
@@ -385,6 +514,7 @@ namespace Client.MirGraphics
 
                 c.DisposeTexture();
             }
+            AssetLibraryResolver.CleanUnusedPages(CMain.Time, Settings.CleanDelay);
         }
 
         static void CleanUp()

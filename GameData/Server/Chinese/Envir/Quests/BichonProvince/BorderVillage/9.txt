@@ -4,7 +4,7 @@
 奖励会在许多方面帮助到你。
 
 [@TaskDescription]
-与 {传奇向导 彼得/LimeGreen} 对话 坐标 328:258
+与{传奇向导彼得/LimeGreen}对话，坐标 328:258
 
 [@Completion]
 

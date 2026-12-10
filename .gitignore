@@ -375,6 +375,9 @@ GameData/Assets/Data/
 GameData/Assets/Map/
 GameData/Assets/Sound/
 
+# compiled WebP atlases + Opus audio output from AssetCompiler
+GameData/AssetsCompiled/
+
 
 # runtime state (accounts/characters, guilds, logs) — never commit
 Run/*

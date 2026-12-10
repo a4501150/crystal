@@ -58,7 +58,12 @@ namespace Server.MirObjects.Monsters
             {
                 DropInfo drop = Info.Drops[i];
 
-                var reward = drop.AttemptDrop(EXPOwner?.Stats[Stat.ItemDropRatePercent] ?? 0, EXPOwner?.Stats[Stat.GoldDropRatePercent] ?? 0);
+                // Same guarantee as MonsterObject.Drop: quest items the harvester
+                // needs skip the rate roll (100% collectable from the corpse).
+                bool guaranteed = drop.QuestRequired ||
+                    (drop.Item != null && EXPOwner is PlayerObject harvestOwner && harvestOwner.NeedsQuestItem(drop.Item));
+
+                var reward = drop.AttemptDrop(EXPOwner?.Stats[Stat.ItemDropRatePercent] ?? 0, EXPOwner?.Stats[Stat.GoldDropRatePercent] ?? 0, guaranteed);
 
                 if (reward != null)
                 {

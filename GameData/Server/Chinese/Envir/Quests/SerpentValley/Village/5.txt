@@ -1,10 +1,10 @@
 [@Description]
-你最近会去 {比奇/Yellow} 吗？如果你要去的话，能不能帮我把这个 {秘方/LightSteelBlue}
-交给 {工艺女士/LimeGreen}？我听说 {比奇/Yellow} 的那位 {工艺女士/LimeGreen}
-正想要我的 {秘方/LightSteelBlue}。我自己太忙，没法亲自去。
+你最近会去{比奇城/Yellow}吗？如果你要去的话，能不能帮我把这个{秘方/LightSteelBlue}
+交给{女工匠爱丽丝/LimeGreen}？我听说{比奇城/Yellow}的那位{女工匠/LimeGreen}
+正想要我的{秘方/LightSteelBlue}。我自己太忙，没法亲自去。
 
 [@TaskDescription]
-请把这份配方送到 {比奇城/Yellow} 的 {工艺女士/LimeGreen} 手中。
+请把这份配方送到{比奇城/Yellow}的{女工匠爱丽丝/LimeGreen}手中。
 
 [@Completion]
 

@@ -385,18 +385,28 @@ namespace Server.MirDatabase
 
         public ClientQuestInfo CreateClientQuestInfo(PlayerObject viewer = null)
         {
-            var description = LinkFormatter.ReplacePlaceholders(Description, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
-            var taskDescription = LinkFormatter.ReplacePlaceholders(TaskDescription, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
-            var returnDescription = LinkFormatter.ReplacePlaceholders(ReturnDescription, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
-            var completionDescription = LinkFormatter.ReplacePlaceholders(CompletionDescription, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
+            string language = viewer?.Connection?.Language ?? Settings.Language;
+            var localized = Server.MirLocalization.BilingualCatalog.Instance.GetQuestData(language, Index);
+
+            string questName = !string.IsNullOrWhiteSpace(localized?.Name) ? localized.Name : Name;
+            string questGroup = !string.IsNullOrWhiteSpace(localized?.Group) ? localized.Group : Group;
+            var rawDesc = localized != null && localized.Description.Count > 0 ? localized.Description : Description;
+            var rawTaskDesc = localized != null && localized.TaskDescription.Count > 0 ? localized.TaskDescription : TaskDescription;
+            var rawReturnDesc = localized != null && localized.ReturnDescription.Count > 0 ? localized.ReturnDescription : ReturnDescription;
+            var rawCompletionDesc = localized != null && localized.CompletionDescription.Count > 0 ? localized.CompletionDescription : CompletionDescription;
+
+            var description = LinkFormatter.ReplacePlaceholders(rawDesc, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
+            var taskDescription = LinkFormatter.ReplacePlaceholders(rawTaskDesc, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
+            var returnDescription = LinkFormatter.ReplacePlaceholders(rawReturnDesc, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
+            var completionDescription = LinkFormatter.ReplacePlaceholders(rawCompletionDesc, (type, index) => EnsureLinkInfo(viewer, type, index)) ?? new List<string>();
 
             return new ClientQuestInfo
             {
                 Index = Index,
                 NPCIndex = NpcIndex,
                 FinishNPCIndex = FinishNpcIndex,
-                Name = Name,
-                Group = Group,
+                Name = questName,
+                Group = questGroup,
                 Description = description,
                 TaskDescription = taskDescription,
                 ReturnDescription = returnDescription,

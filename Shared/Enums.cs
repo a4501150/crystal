@@ -1712,6 +1712,10 @@ public enum ServerPacketIds : short
     GuildTerritoryPage,
     StorageUnlockResult,
     StoragePasswordResult,
+    LanguageSynced,
+    WorldNavGraph,
+    LocalizedCatalogRefresh,
+    MonsterPositions,
 }
 
 public enum ClientPacketIds : short
@@ -1876,6 +1880,9 @@ public enum ClientPacketIds : short
     UnlockStorage,
     SetStoragePassword,
     RemoveStoragePassword,
+    SetLanguage,
+    RequestWorldNavGraph,
+    QueryMonsterPositions,
 }
 
 public enum ConquestType : byte

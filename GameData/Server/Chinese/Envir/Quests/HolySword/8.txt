@@ -1,7 +1,7 @@
 [@Description]
-现在想要获得 {邪猿心/LightSteelBlue}，你需要击杀
+现在想要获得{邪猿心/LightSteelBlue}，你需要击杀
 {灰色邪恶巨猿/Crimson}。通过一扇隐藏的门就能找到它们。
-这扇门在通往 {王者之室(RedMoonEvil)/Yellow} 的五层，
+这扇门在通往{赤月老巢/Yellow}的五层，
 坐标 182:179。
 走向角落，你就能通过那扇隐藏的门。
 

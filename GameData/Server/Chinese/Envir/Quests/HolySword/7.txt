@@ -1,8 +1,8 @@
 [@Description]
 现在，让我再测试你一次。
-通过我准备的试炼，并带一些 EvilApeOil 给我。
+通过我准备的试炼，并带一些{邪猿油/LightSteelBlue}给我。
 如果你做到这一点，我就会告诉你获得
-赤月剑 的方法。
+{赤月剑/Yellow}的方法。
 
 [@TaskDescription]
 

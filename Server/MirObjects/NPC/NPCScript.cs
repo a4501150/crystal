@@ -1,6 +1,7 @@
 using System.Drawing;
 using Server.MirDatabase;
 using Server.MirEnvir;
+using Server.MirLocalization;
 using System.Text.RegularExpressions;
 using S = ServerPackets;
 
@@ -20,12 +21,12 @@ namespace Server.MirObjects
 
         public static NPCScript Get(int index)
         {
-            return Envir.Scripts[index];
+            return Envir.Scripts.TryGetValue(index, out NPCScript script) ? script : null;
         }
 
         public static NPCScript GetOrAdd(uint loadedObjectID, string fileName, NPCScriptType type)
         {
-            var script = Envir.Scripts.SingleOrDefault(x => x.Value.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase) && x.Value.LoadedObjectID == loadedObjectID).Value;
+            var script = Envir.Scripts.FirstOrDefault(x => !x.Value.IsLocalizedClone && x.Value.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase) && x.Value.LoadedObjectID == loadedObjectID).Value;
 
             if (script != null)
             {
@@ -36,9 +37,22 @@ namespace Server.MirObjects
         }
 
         public readonly int ScriptID;
+        public readonly int BaseScriptID;
+        public readonly bool IsLocalizedClone;
         public readonly uint LoadedObjectID;
         public readonly NPCScriptType Type;
         public readonly string FileName;
+
+        // per-(language,baseScriptID) cache of lazily created alternate-language script instances
+        private static readonly object _localizedScriptLock = new object();
+        private static readonly Dictionary<(string Language, int BaseScriptID), int> _localizedScriptCache = new Dictionary<(string, int), int>();
+
+        // when non-null, this instance reads its script file from that root NPCs directory
+        // (e.g. GameData/Server/<language>/Envir/NPCs) instead of Settings.NPCPath
+        private readonly string _baseNpcPath;
+
+        // matching Envir root for #INSERT/#INCLUDE resolution (e.g. GameData/Server/<language>/Envir)
+        private readonly string _baseEnvirPath;
 
         public const string
             MainKey = "[@MAIN]",
@@ -91,15 +105,128 @@ namespace Server.MirObjects
 
         private NPCScript(uint loadedObjectID, string fileName, NPCScriptType type)
         {
-            ScriptID = ++Envir.ScriptIndex;
+            ScriptID = Interlocked.Increment(ref Envir.ScriptIndex);
+            BaseScriptID = ScriptID;
+            IsLocalizedClone = false;
 
             LoadedObjectID = loadedObjectID;
             FileName = fileName;
             Type = type;
+            _baseNpcPath = null;
+            _baseEnvirPath = null;
 
             Load();
 
-            Envir.Scripts.Add(ScriptID, this);
+            Envir.Scripts[ScriptID] = this;
+        }
+
+        private NPCScript(NPCScript baseScript, string baseNpcPath, string baseEnvirPath)
+        {
+            ScriptID = Interlocked.Increment(ref Envir.ScriptIndex);
+            BaseScriptID = baseScript.BaseScriptID;
+            IsLocalizedClone = true;
+
+            LoadedObjectID = baseScript.LoadedObjectID;
+            FileName = baseScript.FileName;
+            Type = baseScript.Type;
+            _baseNpcPath = baseNpcPath;
+            _baseEnvirPath = baseEnvirPath;
+
+            // Load only localized dialog pages; share live Goods/Types/CraftGoods from the base script
+            // so we never wipe loadedNPC.UsedGoods, duplicate loadedNPC.Speech, or re-mutate QuestInfo.
+            LoadLocalizedInfo(baseScript);
+
+            Envir.Scripts[ScriptID] = this;
+        }
+
+        /// <summary>
+        /// Returns the script instance matching the player's language: when an
+        /// alternate-language copy of the script file exists under
+        /// GameData/Server/&lt;language&gt;/Envir/NPCs, a lazily created (and cached)
+        /// instance keyed by (language, baseScriptID) is served so players of
+        /// different languages can talk to the same NPC simultaneously; otherwise
+        /// the base script is returned.
+        /// </summary>
+        public static NPCScript GetLocalized(int scriptID, string language)
+        {
+            NPCScript current = Get(scriptID);
+            if (current == null) return null;
+
+            NPCScript baseScript = current.IsLocalizedClone ? (Get(current.BaseScriptID) ?? current) : current;
+            if (string.IsNullOrWhiteSpace(language)) return baseScript;
+
+            string normalizedLang = BilingualCatalog.Instance.NormalizeLanguage(language);
+            string serverLang = BilingualCatalog.Instance.NormalizeLanguage(Settings.Language);
+            if (string.Equals(normalizedLang, serverLang, StringComparison.OrdinalIgnoreCase))
+                return baseScript;
+
+            lock (_localizedScriptLock)
+            {
+                var key = (normalizedLang, baseScript.ScriptID);
+
+                if (_localizedScriptCache.TryGetValue(key, out int cachedID) &&
+                    Envir.Scripts.TryGetValue(cachedID, out NPCScript cached) &&
+                    cached != null)
+                    return cached;
+
+                string relativeFile = NormalizeScriptPath(baseScript.FileName) + ".txt";
+                string defaultPath = Path.Combine(Settings.NPCPath, relativeFile);
+                string localizedPath = BilingualCatalog.Instance.ResolveNpcScriptPath(normalizedLang, relativeFile, defaultPath);
+
+                if (string.Equals(localizedPath, defaultPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    _localizedScriptCache[key] = baseScript.ScriptID;
+                    return baseScript;
+                }
+
+                string npcRoot = BilingualCatalog.Instance.GetNpcRootPath(normalizedLang);
+                string envirRoot = BilingualCatalog.Instance.GetEnvirRootPath(normalizedLang);
+                NPCScript localized = new NPCScript(baseScript, npcRoot, envirRoot);
+
+                // If the alternate-language file failed to parse any pages, fall back cleanly to baseScript
+                if (localized.NPCPages.Count == 0 && baseScript.NPCPages.Count > 0)
+                {
+                    _localizedScriptCache[key] = baseScript.ScriptID;
+                    return baseScript;
+                }
+
+                _localizedScriptCache[key] = localized.ScriptID;
+                return localized;
+            }
+        }
+
+        private void LoadLocalizedInfo(NPCScript baseScript)
+        {
+            ClearInfo();
+
+            string npcPath = _baseNpcPath ?? Settings.NPCPath;
+            string fileName = Path.Combine(npcPath, NormalizeScriptPath(FileName) + ".txt");
+
+            if (File.Exists(fileName))
+            {
+                List<string> lines = File.ReadAllLines(fileName).ToList();
+                lines = ParseInsert(lines);
+                lines = ParseInclude(lines);
+
+                switch (Type)
+                {
+                    case NPCScriptType.Normal:
+                    default:
+                        NPCPages.AddRange(ParsePages(lines));
+                        break;
+                    case NPCScriptType.AutoPlayer:
+                    case NPCScriptType.AutoMonster:
+                    case NPCScriptType.Robot:
+                        ParseDefault(lines);
+                        break;
+                }
+            }
+
+            // Share shop/craft metadata with the base script (so Buy/Sell/Repair/Craft work in any language)
+            Goods = baseScript.Goods;
+            Types = baseScript.Types;
+            UsedTypes = baseScript.UsedTypes;
+            CraftGoods = baseScript.CraftGoods;
         }
 
         public void Load()
@@ -143,9 +270,11 @@ namespace Server.MirObjects
         {
             ClearInfo();
 
-            if (!Directory.Exists(Settings.NPCPath)) return;
+            string npcPath = _baseNpcPath ?? Settings.NPCPath;
 
-            string fileName = Path.Combine(Settings.NPCPath, NormalizeScriptPath(FileName) + ".txt");
+            if (!Directory.Exists(npcPath)) return;
+
+            string fileName = Path.Combine(npcPath, NormalizeScriptPath(FileName) + ".txt");
 
             if (File.Exists(fileName))
             {
@@ -318,7 +447,10 @@ namespace Server.MirObjects
 
                 if (split.Length < 2) continue;
 
-                string path = Path.Combine(Settings.EnvirPath, NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2)));
+                string relInsert = NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2));
+                string path = Path.Combine(_baseEnvirPath ?? Settings.EnvirPath, relInsert);
+                if (!File.Exists(path) && _baseEnvirPath != null)
+                    path = Path.Combine(Settings.EnvirPath, relInsert);
 
                 if (!File.Exists(path))
                     MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.InsertScriptNotFound), path));
@@ -341,7 +473,10 @@ namespace Server.MirObjects
 
                 string[] split = lines[i].Split(' ');
 
-                string path = Path.Combine(Settings.EnvirPath, NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2)));
+                string relInclude = NormalizeScriptPath(split[1].Substring(1, split[1].Length - 2));
+                string path = Path.Combine(_baseEnvirPath ?? Settings.EnvirPath, relInclude);
+                if (!File.Exists(path) && _baseEnvirPath != null)
+                    path = Path.Combine(Settings.EnvirPath, relInclude);
                 string page = ("[" + split[2] + "]").ToUpper();
 
                 bool start = false, finish = false;

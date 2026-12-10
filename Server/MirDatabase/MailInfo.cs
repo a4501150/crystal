@@ -45,7 +45,7 @@ namespace Server.MirEnvir
 
         public MailInfo(int recipientIndex, bool canReply = false)
         {
-            MailID = ++Envir.NextMailID;
+            MailID = Envir.AllocateMailID();
             RecipientIndex = recipientIndex;
 
             CanReply = canReply;

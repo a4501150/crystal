@@ -364,15 +364,25 @@ namespace Server.MirObjects
 
         public override Packet GetInfo()
         {
+            return GetInfo(null);
+        }
+
+        public override Packet GetInfo(string language)
+        {
             if (Item != null)
+            {
+                string localizedItemName = !string.IsNullOrWhiteSpace(language) && Item.Info != null
+                    ? Server.MirLocalization.BilingualCatalog.Instance.GetItemName(language, Item.Info.Index, Name)
+                    : Name;
                 return new S.ObjectItem
                     {
                         ObjectID = ObjectID,
-                        Name = Item.Count > 1 ? string.Format("{0} ({1})", Name, Item.Count) : Name,
+                        Name = Item.Count > 1 ? string.Format("{0} ({1})", localizedItemName, Item.Count) : localizedItemName,
                         NameColour = NameColour,
                         Location = CurrentLocation,
                         Image = Item.Image
                     };
+            }
 
             return new S.ObjectGold
                 {

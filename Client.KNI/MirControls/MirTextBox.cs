@@ -328,7 +328,7 @@ namespace Client.MirControls
 
             Point caret = GetCaretPosition();
 
-            using (Graphics graphics = new Graphics(Size.Width, Size.Height))
+            using (Graphics graphics = new Graphics(Size.Width, Size.Height, DXManager.DpiScale))
             {
                 graphics.Clear(BackColour);
 
@@ -343,7 +343,7 @@ namespace Client.MirControls
                     graphics.FillRectangle(ForeColour, caret.X + 1, caret.Y, 1, TextBox.Font.Height);
 
                 ControlTexture?.Dispose();
-                ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice));
+                ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice), graphics.Scale);
             }
 
             TextureValid = true;

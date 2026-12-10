@@ -1,10 +1,10 @@
 [@Description]
-欢迎来到 {边境村/Yellow}，年轻的旅人。
-在你开始旅程之前，
-能请你帮我一个小忙吗？
+欢迎来到{边境村/Yellow}，年轻的旅人。
+在你踏上旅程之前，
+能帮我一个小忙吗？
 
 [@TaskDescription]
-递送{食人花叶/LightSteelBlue} 给 {工艺女士/LimeGreen}
+将{食人花叶/LightSteelBlue}交给{女工匠裘德/LimeGreen}。
 
 [@Completion]
 

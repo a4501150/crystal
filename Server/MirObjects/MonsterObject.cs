@@ -1105,7 +1105,15 @@ namespace Server.MirObjects
             {
                 DropInfo drop = Info.Drops[i];
 
-                var reward = drop.AttemptDrop(totalItemBonus, totalGoldBonus);
+                // Quest items bypass the rate roll: when the killer actually needs
+                // the item for an active quest it always drops (and is delivered
+                // straight to the quest inventory by CheckGroupQuestItem below).
+                // QuestRequired drops for players without the quest are discarded
+                // further down, so guaranteeing them costs nothing.
+                bool guaranteed = drop.QuestRequired ||
+                    (drop.Item != null && EXPOwner is PlayerObject questOwner && questOwner.NeedsQuestItem(drop.Item));
+
+                var reward = drop.AttemptDrop(totalItemBonus, totalGoldBonus, guaranteed);
 
                 if (reward != null)
                 {
@@ -2160,7 +2168,7 @@ namespace Server.MirObjects
             }
 
             Direction = Functions.DirectionFromPoint(CurrentLocation, Target.CurrentLocation);
-            Broadcast(new S.ObjectAttack { ObjectID = ObjectID, Direction = Direction, Location = CurrentLocation });
+            Broadcast(new S.ObjectAttack { ObjectID = ObjectID, Direction = Direction, Location = CurrentLocation, TargetID = Target.ObjectID });
 
             ActionTime = Envir.Time + 300;
             AttackTime = Envir.Time + AttackSpeed;
@@ -2879,6 +2887,17 @@ namespace Server.MirObjects
             };
         }
 
+        public override Packet GetInfo(string language)
+        {
+            Packet p = GetInfo();
+            if (p is S.ObjectMonster om && Info != null && !string.IsNullOrWhiteSpace(language))
+            {
+                string localizedGameName = Server.MirLocalization.BilingualCatalog.Instance.GetMonsterGameName(language, Info.Index, Info.GameName);
+                om.Name = Master == null ? localizedGameName : string.Format("{0}({1})", localizedGameName, Master.Name);
+            }
+            return p;
+        }
+
         public override void ReceiveChat(string text, ChatType type)
         {
             throw new NotSupportedException();
@@ -3488,7 +3507,7 @@ namespace Server.MirObjects
 
         public override void Add(HumanObject player)
         {
-            player.Enqueue(GetInfo());
+            player.Enqueue(GetInfo((player as PlayerObject)?.Connection?.Language));
             SendHealth(player);
         }
 

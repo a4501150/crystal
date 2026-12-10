@@ -15,6 +15,12 @@ namespace Client.MirSounds.Libraries
 
         public static LoopProvider TryCreate(int index, string fileName, int volume, bool loop)
         {
+            // compiled tier first: GameData/AssetsCompiled/audio/*.opus resolved
+            // through sound_manifest.json (falls through when nothing is compiled)
+            if (OpusAudioLoader.TryGetOpusPath(index, fileName, out string opusPath))
+                return new LoopProvider(index, opusPath, volume, loop);
+
+            // legacy tier: .wav under GameData/Assets/Sound
             fileName = Path.Combine(Settings.SoundPath, fileName);
             string fileType = Path.GetExtension(fileName);
 
@@ -69,7 +75,7 @@ namespace Client.MirSounds.Libraries
 
             if (_instance == null)
             {
-                var effect = CachedSound.LoadSound(_fileName);
+                var effect = LoadEffect(_fileName);
                 if (effect == null)
                     return;
 
@@ -79,6 +85,21 @@ namespace Client.MirSounds.Libraries
 
             _instance.Volume = ScaleVolume(volume);
             _instance.Play();
+        }
+
+        // decodes by extension: compiled .opus via Concentus, legacy .wav via
+        // the shared RIFF/PCM loader
+        private static SoundEffect LoadEffect(string fileName)
+        {
+            if (string.Equals(Path.GetExtension(fileName), OpusAudioLoader.OpusExtension,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return OpusAudioLoader.TryLoadSoundEffect(fileName, out SoundEffect effect)
+                    ? effect
+                    : null;
+            }
+
+            return CachedSound.LoadSound(fileName);
         }
 
         public void SetVolume(int vol)

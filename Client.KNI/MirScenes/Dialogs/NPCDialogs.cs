@@ -28,8 +28,7 @@ namespace Client.MirScenes.Dialogs
         public static Regex ItemLink = new Regex(@"\[ITEM:(?<idx>\d+)(\|(?<name>[^\]]+))?\]|<\$ITEM:(?<idx>\d+)>", RegexOptions.IgnoreCase);
 
         public MirButton CloseButton, UpButton, DownButton, PositionBar, QuestButton, HelpButton;
-        public MirLabel[] TextLabel;
-        public List<MirLabel> TextButtons;
+        public List<MirRichTextLine> RichLines;
         public List<BigButton> BigButtons;
         public BigButtonDialog BigButtonDialog;
 
@@ -57,8 +56,7 @@ namespace Client.MirScenes.Dialogs
             // Hide tooltip when dialog is clicked
             this.MouseDown += (o, e) => HideTooltip();
             
-            TextLabel = new MirLabel[30];
-            TextButtons = new List<MirLabel>();
+            RichLines = new List<MirRichTextLine>();
             BigButtons = new List<BigButton>();
             Size = Size;
             AutoSize = false;
@@ -395,226 +393,151 @@ namespace Client.MirScenes.Dialogs
 
             QuestButton.Location = new Point(172, Size.Height - 30);
 
-            for (int i = 0; i < TextButtons.Count; i++)
-                TextButtons[i].Dispose();
-
-            for (int i = 0; i < TextLabel.Length; i++)
-            {
-                if (TextLabel[i] != null) TextLabel[i].Text = "";
-            }
-
-            TextButtons.Clear();
+            for (int i = 0; i < RichLines.Count; i++)
+                RichLines[i].Dispose();
+            RichLines.Clear();
 
             int lastLine = lines.Count > MaximumLines ? ((MaximumLines + _index) > lines.Count ? lines.Count : (MaximumLines + _index)) : lines.Count;
 
             for (int i = _index; i < lastLine; i++)
             {
-                TextLabel[i] = new MirLabel
-                {
-                    Font = font,
-                    DrawFormat = TextFormatFlags.WordBreak,
-                    Visible = true,
-                    Parent = this,
-                    Size = new Size(420, 20),
-                    Location = new Point(8, 34 + (i - _index) * 18),
-                    NotControl = true
-                };
-
                 if (i >= lines.Count)
-                {
-                    TextLabel[i].Text = string.Empty;
                     continue;
-                }
 
                 string currentLine = lines[i];
-                List<Match> matchList = R.Matches(currentLine).Cast<Match>().ToList();
+                if (string.IsNullOrEmpty(currentLine))
+                    continue;
+
+                var matchList = new List<Match>();
+                matchList.AddRange(R.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(C.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(L.Matches(currentLine).Cast<Match>());
-
                 matchList.AddRange(MonsterLink.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(NPCLink.Matches(currentLine).Cast<Match>());
                 matchList.AddRange(ItemLink.Matches(currentLine).Cast<Match>());
 
-                int oldLength = currentLine.Length;
+                var spans = new List<RichTextSpan>();
+                int cursor = 0;
 
-                foreach (Match match in matchList.OrderBy(o => o.Index).ToList())
+                foreach (Match match in matchList.OrderBy(o => o.Index))
                 {
-                    int offSet = oldLength - currentLine.Length;
+                    if (match.Index < cursor)
+                        continue;
 
-                    // Handle new link types FIRST (Monster, NPC, Item)
-                    bool isMonsterLink = MonsterLink.Match(match.Value).Success;
-                    bool isNPCLink = NPCLink.Match(match.Value).Success;
-                    bool isItemLink = ItemLink.Match(match.Value).Success;
+                    if (match.Index > cursor)
+                    {
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = currentLine.Substring(cursor, match.Index - cursor),
+                            Color = Color.White,
+                        });
+                    }
+
+                    bool isMonsterLink = MonsterLink.IsMatch(match.Value);
+                    bool isNPCLink = NPCLink.IsMatch(match.Value);
+                    bool isItemLink = ItemLink.IsMatch(match.Value);
 
                     if (isMonsterLink || isNPCLink || isItemLink)
                     {
-                        // Extract the index from the link
                         string linkIdx = match.Groups["idx"].Captures.Count > 0 ? match.Groups["idx"].Captures[0].Value : match.Groups["idx"].Value;
                         string providedName = match.Groups["name"].Success ? match.Groups["name"].Captures[0].Value : null;
-
-                        string linkType = "ITEM";
-                        switch (true)
-                        {
-                            case true when isMonsterLink:
-                                linkType = "MONSTER";
-                                break;
-                            case true when isNPCLink:
-                                linkType = "NPC";
-                                break;
-                        }
-
+                        string linkType = isMonsterLink ? "MONSTER" : isNPCLink ? "NPC" : "ITEM";
                         string displayName = GetDisplayNameForLink(linkType, linkIdx, providedName);
                         if (string.IsNullOrEmpty(displayName)) displayName = $"LINK_{linkIdx}";
 
-                        int matchStart = match.Index - offSet;
-                        int matchLength = match.Length;
-                        currentLine = currentLine.Remove(matchStart, matchLength).Insert(matchStart, displayName);
-
-                        string textUpToLink = currentLine.Substring(0, matchStart);
-                        Point offset = CalculateLinkOffset(textUpToLink, TextLabel[i]);
-
-                        NewLink(displayName, linkType, linkIdx, TextLabel[i].Location.Add(offset));
-
+                        string capturedType = linkType;
+                        string capturedIdx = linkIdx;
+                        spans.Add(new RichTextSpan
+                        {
+                            Text = displayName,
+                            Color = Color.Cyan,
+                            HoverColor = Color.Orange,
+                            LinkTag = $"{capturedType}:{capturedIdx}",
+                            OnMouseEnter = anchor => ShowTooltip(capturedType, capturedIdx, anchor),
+                            OnMouseLeave = HideTooltip,
+                            OnClick = HideTooltip,
+                        });
+                        cursor = match.Index + match.Length;
                         continue;
                     }
 
                     bool hasMultipleGroups = match.Groups.Count > 3 && match.Groups[2].Captures.Count > 0 && match.Groups[3].Captures.Count > 0;
-
                     if (hasMultipleGroups)
                     {
-                        Capture capture = match.Groups[1].Captures[0];
                         string txt = match.Groups[2].Captures[0].Value;
                         string action = match.Groups[3].Captures[0].Value;
 
-                        currentLine = currentLine.Remove(capture.Index - 1 - offSet, capture.Length + 2).Insert(capture.Index - 1 - offSet, txt);
-                        // link x = the exact advance of the text before the
-                        // marker (ink-based; MeasureText drops the trailing
-                        // space, which crept inline links left and compressed
-                        // multi-link lines)
-                        string text2 = currentLine.Substring(0, capture.Index - 1 - offSet);
-                        Point offset2 = CalculateLinkOffset(text2, TextLabel[i]);
-
-                        if (R.Match(match.Value).Success)
+                        if (R.IsMatch(match.Value))
                         {
-                            // scripts may omit the @ (<Candle/candle>); the
-                            // server's sections are always [@name]. C matches
-                            // carry a colour name here instead — don't touch.
+                            // scripts may omit the @ (<Candle/candle>); server sections are always [@name].
                             if (!action.StartsWith("@")) action = "@" + action;
-                            NewButton(txt, action, TextLabel[i].Location.Add(offset2));
+                            string capturedKey = action;
+                            spans.Add(new RichTextSpan
+                            {
+                                Text = txt,
+                                Color = Color.Yellow,
+                                HoverColor = Color.Red,
+                                PressedColor = Color.Orange,
+                                Sound = SoundList.ButtonC,
+                                LinkTag = capturedKey,
+                                OnClick = () => ButtonClicked(capturedKey),
+                            });
                         }
-
-                        if (C.Match(match.Value).Success)
-                            NewColour(txt, action, TextLabel[i].Location.Add(offset2));
-
-                        if (L.Match(match.Value).Success)
-                            NewButton(txt, null, TextLabel[i].Location.Add(offset2), action);
+                        else if (C.IsMatch(match.Value))
+                        {
+                            spans.Add(new RichTextSpan
+                            {
+                                Text = txt,
+                                Color = ColorCompat.FromName(action),
+                            });
+                        }
+                        else if (L.IsMatch(match.Value))
+                        {
+                            string capturedUrl = action;
+                            spans.Add(new RichTextSpan
+                            {
+                                Text = txt,
+                                Color = Color.Yellow,
+                                HoverColor = Color.Red,
+                                PressedColor = Color.Orange,
+                                Sound = SoundList.ButtonC,
+                                LinkTag = capturedUrl,
+                                OnClick = () =>
+                                {
+                                    if (capturedUrl.StartsWith("http://", true, CultureInfo.InvariantCulture) ||
+                                        capturedUrl.StartsWith("https://", true, CultureInfo.InvariantCulture))
+                                    {
+                                        Process.Start(new ProcessStartInfo { FileName = capturedUrl, UseShellExecute = true });
+                                    }
+                                },
+                            });
+                        }
+                        cursor = match.Index + match.Length;
                     }
                 }
-                TextLabel[i].Text = currentLine;
-                TextLabel[i].MouseWheel += NPCDialog_MouseWheel;
-            }
-        }
 
-        private void NewButton(string text, string key, Point p, string link = "")
-        {
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = Color.Yellow,
-                Sound = SoundList.ButtonC,
-                Font = font
-            };
-
-            temp.MouseEnter += (o, e) => temp.ForeColour = Color.Red;
-            temp.MouseLeave += (o, e) => temp.ForeColour = Color.Yellow;
-            temp.MouseDown += (o, e) => temp.ForeColour = Color.Yellow;
-            temp.MouseUp += (o, e) => temp.ForeColour = Color.Red;
-
-            if (!string.IsNullOrEmpty(link))
-            {
-                temp.Click += (o, e) =>
+                if (cursor < currentLine.Length)
                 {
-                    if (link.StartsWith("http://", true, CultureInfo.InvariantCulture))
+                    spans.Add(new RichTextSpan
                     {
-                        System.Diagnostics.Process.Start(new ProcessStartInfo
-                        {
-                            FileName = link,
-                            UseShellExecute = true
-                        });
-                    }
-                };
-            }
-            else
-            {
-                temp.Click += (o, e) =>
+                        Text = currentLine.Substring(cursor),
+                        Color = Color.White,
+                    });
+                }
+
+                var lineControl = new MirRichTextLine
                 {
-                    ButtonClicked(key);
+                    Font = font,
+                    OutLine = true,
+                    Visible = true,
+                    Parent = this,
+                    Size = new Size(420, 20),
+                    Location = new Point(8, 34 + (i - _index) * 18),
                 };
+                lineControl.MouseWheel += NPCDialog_MouseWheel;
+                lineControl.SetSpans(spans);
+                RichLines.Add(lineControl);
             }
-
-            temp.MouseWheel += NPCDialog_MouseWheel;
-
-            TextButtons.Add(temp);
-        }
-               
-        private void NewColour(string text, string colour, Point p)
-        {
-            Color textColour = ColorCompat.FromName(colour);
-
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = textColour,
-                Font = font
-            };
-            temp.MouseWheel += NPCDialog_MouseWheel;
-
-            TextButtons.Add(temp);
-        }
-
-        private void NewLink(string text, string linkType, string linkName, Point p)
-        {
-            MirLabel temp = new MirLabel
-            {
-                AutoSize = true,
-                Visible = true,
-                Parent = this,
-                Location = p,
-                Text = text,
-                ForeColour = Color.Cyan,
-                Font = font,
-                NotControl = false // Make sure it can receive mouse events
-            };
-
-            temp.MouseEnter += (o, e) =>
-            {
-                temp.ForeColour = Color.Orange;
-
-                // All link types (MONSTER, NPC, ITEM) now use the custom ShowTooltip method
-                ShowTooltip(linkType, linkName, temp.DisplayLocation);
-            };
-
-            temp.MouseLeave += (o, e) =>
-            {
-                temp.ForeColour = Color.Cyan;
-                HideTooltip();
-            };
-
-            temp.Click += (o, e) =>
-            {
-                HideTooltip();
-            };
-
-            temp.MouseWheel += NPCDialog_MouseWheel;
-            TextButtons.Add(temp);
         }
 
         private void ShowTooltip(string linkType, string linkName, Point anchor)
@@ -976,34 +899,6 @@ namespace Client.MirScenes.Dialogs
         {
             if (GameScene.Scene.NPCDialog == null) return;
             GameScene.Scene.NPCDialog.HideTooltip();
-        }
-
-        internal static Point CalculateLinkOffset(string text, MirLabel label)
-        {
-            if (label == null || string.IsNullOrEmpty(text))
-                return Point.Empty;
-
-            // exact advance of the prefix: render prefix + probe glyph and take
-            // the ink right edge minus the probe glyph's own ink — per-character
-            // accumulation gave spaces zero width and misplaced links
-            int y = 0;
-            int lastNl = -1;
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (text[i] == '\r') continue;
-                if (text[i] == '\n')
-                {
-                    y += label.Font.Height;
-                    lastNl = i;
-                }
-            }
-
-            string prefix = lastNl >= 0 ? text[(lastNl + 1)..] : text;
-            var probe = TextRenderer.RenderInkBounds("H", label.Font);
-            var ink = TextRenderer.RenderInkBounds(prefix + "H", label.Font);
-
-            int x = Math.Max(0, ink.Right - probe.Width - probe.X);
-            return new Point(x, y);
         }
 
         public void CheckQuestButtonDisplay()

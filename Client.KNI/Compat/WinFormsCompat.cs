@@ -575,6 +575,20 @@ namespace System.Windows.Forms
             }
         }
 
+        /// <summary>
+        /// Native SDL2/IME text input entry point (macOS Pinyin CJK + Unicode + printable ASCII).
+        /// </summary>
+        public void ProcessTextInput(char c)
+        {
+            if (IsDisposed || c < ' ') return;
+
+            var pressArgs = new KeyPressEventArgs(c);
+            KeyPress?.Invoke(this, pressArgs);
+
+            if (!pressArgs.Handled && !ReadOnly)
+                ApplyChar(c);
+        }
+
         public void ProcessKeyUp(Keys keyData)
         {
             if (IsDisposed) return;
@@ -594,6 +608,12 @@ namespace System.Windows.Forms
 
         void ApplyControlKey(Keys keyCode, bool control, bool shift)
         {
+            if (control && keyCode == Keys.A)
+            {
+                SelectAll();
+                return;
+            }
+
             switch (keyCode)
             {
                 case Keys.Back:
