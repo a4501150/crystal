@@ -940,8 +940,6 @@ namespace Server
             if (reader == null)
                 reader = new InIReader(path);
             
-            WorldMapSetup.Enabled = reader.ReadBoolean("Setup", "Enabled", false);
-
             int c = 0;
             while (true)
             {

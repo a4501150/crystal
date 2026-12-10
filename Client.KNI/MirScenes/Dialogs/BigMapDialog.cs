@@ -300,7 +300,8 @@ namespace Client.MirScenes.Dialogs
 
         public void WorldMapSetup(WorldMapSetup setup)
         {
-            WorldButton.Visible = setup.Enabled;
+            // WORLD MAP always opens our chunked world overview; the legacy
+            // server-side Enabled flag was removed with it.
             WorldMap.MakeButtons(setup.Icons);
         }
 

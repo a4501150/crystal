@@ -1,0 +1,1324 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Net.Sockets;
+using System.Text;
+using Client.MirControls;
+using Client.MirGraphics;
+using Client.MirObjects;
+using Client.MirScenes;
+using Client.MirScenes.Dialogs;
+using Client.MirUi;
+using SlimDX;
+
+namespace Client.Debug
+{
+    // Debug-only control bridge (DEBUG builds with DebugMode=True).
+    // Exposes the live control tree over HTTP so automated tests can read the
+    // UI, click buttons and fill text boxes deterministically. Actions are
+    // marshalled onto the game thread through TickQueue.
+    public static class DebugServer
+    {
+        public static readonly ConcurrentQueue<Action> TickQueue = new ConcurrentQueue<Action>();
+
+        static readonly Dictionary<string, MirControl> _ids = new Dictionary<string, MirControl>();
+        static readonly Dictionary<string, MirControl> _paths = new Dictionary<string, MirControl>();
+        static TcpListener _listener;
+
+        public static void Start(int port)
+        {
+            _listener = new TcpListener(System.Net.IPAddress.Loopback, port);
+            _listener.Start();
+            var thread = new System.Threading.Thread(AcceptLoop) { IsBackground = true, Name = "DebugBridge" };
+            thread.Start();
+            Console.WriteLine($"[DebugBridge] listening on http://127.0.0.1:{port}");
+        }
+
+        static void AcceptLoop()
+        {
+            while (true)
+            {
+                TcpClient client;
+                try { client = _listener.AcceptTcpClient(); }
+                catch { return; }
+                var t = new System.Threading.Thread(() => Serve(client)) { IsBackground = true };
+                t.Start();
+            }
+        }
+
+        static void Serve(TcpClient client)
+        {
+            try
+            {
+                client.ReceiveTimeout = 5000;
+                client.SendTimeout = 5000;
+                using (client)
+                using (var stream = client.GetStream())
+                {
+                    if (!ReadHttpRequest(stream, out string method, out string path, out string body))
+                        return;
+
+                    object response;
+                    string responseType = null;
+                    switch (method + " " + path.Split('?')[0])
+                    {
+                        case "GET /tree":
+                            response = BuildTree();
+                            break;
+                        case "GET /state":
+                            response = BuildState();
+                            break;
+                        case "GET /player":
+                            response = BuildPlayer();
+                            break;
+                        case "GET /nearby":
+                            response = BuildNearby(path);
+                            break;
+                        case "GET /targets":
+                            response = BuildTargets();
+                            break;
+                        case "GET /nav":
+                            response = BuildNav();
+                            break;
+                        case "GET /corpses":
+                            response = BuildCorpses();
+                            break;
+                        case "GET /portals":
+                            response = BuildPortals(path);
+                            break;
+                        case "GET /loot":
+                            response = BuildLootState();
+                            break;
+                        case "GET /quests":
+                            response = BuildQuests(path);
+                            break;
+                        case "POST /key":
+                            response = HandleKey(path);
+                            break;
+                        case "GET /ui/shot":
+                            response = HandleUiShot(path);
+                            break;
+                        case "GET /ui/preview":
+                            response = HandleUiPreview(path);
+                            break;
+                        case "GET /ui":
+                            response = BuildUiPage();
+                            responseType = "html";
+                            break;
+                        case "POST /language":
+                            response = HandleLanguage(path);
+                            break;
+                        case "POST /lock":
+                            response = HandleLock(path);
+                            break;
+                        case "POST /autopath":
+                            response = HandleAutoPath(path);
+                            break;
+                        case "POST /target":
+                            response = HandleTarget(path);
+                            break;
+                        case "POST /rt":
+                            response = HandleRt(path);
+                            break;
+                        case "POST /walk":
+                            response = HandleWalk(path);
+                            break;
+                        case "POST /logout":
+                            TickQueue.Enqueue(() =>
+                            {
+                                try { GameScene.Scene.LogOut(); }
+                                catch (Exception ex) { Console.WriteLine("[DebugBridge] logout error: " + ex.Message); }
+                            });
+                            response = "queued logout";
+                            break;
+                        case "POST /click":
+                            response = HandleClick(path);
+                            break;
+                        case "POST /text":
+                            response = HandleText(path, body);
+                            break;
+                        case "POST /chat":
+                            response = HandleChat(body);
+                            break;
+                        case "POST /focus":
+                            response = HandleFocus(path);
+                            break;
+                        case "POST /move":
+                            response = HandleMove(path);
+                            break;
+                        default:
+                            response = "404 not found";
+                            break;
+                    }
+
+                    byte[] payload;
+                    string contentType = "text/plain; charset=utf-8";
+                    if (response is byte[] bin)
+                    {
+                        payload = bin;
+                        contentType = "image/png";
+                    }
+                    else
+                    {
+                        payload = Encoding.UTF8.GetBytes((string)response);
+                        if (responseType == "html") contentType = "text/html; charset=utf-8";
+                    }
+                    var headers = Encoding.UTF8.GetBytes(
+                        "HTTP/1.1 200 OK\r\nContent-Type: " + contentType + "\r\n" +
+                        $"Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                    stream.Write(headers, 0, headers.Length);
+                    stream.Write(payload, 0, payload.Length);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[DebugBridge] serve error: " + ex.Message);
+            }
+        }
+
+        // Per-connection, byte-exact HTTP/1.1 parser (thread-safe, full UTF-8 body support).
+        static bool ReadHttpRequest(NetworkStream stream, out string method, out string path, out string body)
+        {
+            method = string.Empty;
+            path = string.Empty;
+            body = string.Empty;
+
+            using var raw = new MemoryStream();
+            var buf = new byte[4096];
+            int headerEnd = -1;
+
+            while (headerEnd < 0 && raw.Length < 65536)
+            {
+                int n = stream.Read(buf, 0, buf.Length);
+                if (n <= 0) return false;
+                raw.Write(buf, 0, n);
+                byte[] bytes = raw.GetBuffer();
+                int len = (int)raw.Length;
+                for (int i = 0; i <= len - 4; i++)
+                {
+                    if (bytes[i] == '\r' && bytes[i + 1] == '\n' && bytes[i + 2] == '\r' && bytes[i + 3] == '\n')
+                    {
+                        headerEnd = i;
+                        break;
+                    }
+                }
+            }
+
+            if (headerEnd < 0) return false;
+
+            string headerText = Encoding.ASCII.GetString(raw.GetBuffer(), 0, headerEnd);
+            string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            if (lines.Length == 0) return false;
+            string[] first = lines[0].Trim().Split(' ');
+            if (first.Length < 2) return false;
+
+            method = first[0];
+            path = first[1];
+
+            int contentLength = 0;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                int colon = lines[i].IndexOf(':');
+                if (colon > 0 && lines[i].Substring(0, colon).Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                    int.TryParse(lines[i].Substring(colon + 1).Trim(), out contentLength);
+            }
+
+            int bodyOffset = headerEnd + 4;
+            int haveBody = (int)raw.Length - bodyOffset;
+            if (contentLength > 0 && contentLength <= 1024 * 1024)
+            {
+                while (haveBody < contentLength)
+                {
+                    int n = stream.Read(buf, 0, Math.Min(buf.Length, contentLength - haveBody));
+                    if (n <= 0) break;
+                    raw.Write(buf, 0, n);
+                    haveBody += n;
+                }
+                body = Encoding.UTF8.GetString(raw.GetBuffer(), bodyOffset, Math.Min(haveBody, contentLength));
+            }
+            else if (haveBody > 0)
+            {
+                body = Encoding.UTF8.GetString(raw.GetBuffer(), bodyOffset, haveBody);
+            }
+
+            return true;
+        }
+
+        static string BuildTree()
+        {
+            // control access must happen on the game thread
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = null;
+            TickQueue.Enqueue(() =>
+            {
+                try { result = BuildTreeGame(); }
+                finally { done.Set(); }
+            });
+            done.Wait(3000);
+            return result ?? "tree timeout (game thread busy)";
+        }
+
+        static string BuildTreeGame()
+        {
+            var sb = new StringBuilder();
+            lock (_ids)
+            {
+                _ids.Clear();
+                _paths.Clear();
+            }
+            int counter = 0;
+            var scene = MirScene.ActiveScene;
+            if (scene == null) return "no active scene";
+            Walk(scene, Point.Empty, scene.GetType().Name, sb, ref counter);
+            return sb.ToString();
+        }
+
+        static void Walk(MirControl control, Point offset, string path, StringBuilder sb, ref int counter)
+        {
+            counter++;
+            string id = "e" + counter;
+            lock (_ids) { _ids[id] = control; }
+            lock (_paths) { _paths[path] = control; }
+
+            var abs = new Point(offset.X + control.Location.X, offset.Y + control.Location.Y);
+            string text = "";
+            if (control is MirLabel label) text = " text=" + Quote(label.Text ?? "");
+            else if (control is MirRichTextLine rich)
+            {
+                text = " text=" + Quote(rich.PlainText ?? "");
+                var links = rich.GetInteractiveSpans();
+                if (links.Count > 0)
+                    text += " links=[" + string.Join(",", links.Select(l => $"{l.Index}:{Quote(l.Text)}@({l.Bounds.X},{l.Bounds.Width})")) + "]";
+            }
+            else if (control is MirTextBox box) text = " text=" + Quote(box.Text ?? "") + (box.TextBox.Focused ? " FOCUSED" : "");
+
+            string extra = "";
+            if (control is MirImageControl image) extra = $" index={image.Index}";
+            if (control is MirButton button && !button.Enabled) extra += " DISABLED";
+
+            sb.AppendLine($"{id} {path} loc=({abs.X},{abs.Y}) size={control.Size.Width}x{control.Size.Height}" +
+                          $"{(control.Visible ? "" : " HIDDEN")}{extra}{text}");
+
+            var counts = new Dictionary<string, int>();
+            foreach (MirControl child in control.Controls)
+            {
+                string typeName = child.GetType().Name;
+                counts.TryGetValue(typeName, out int ordinal);
+                counts[typeName] = ordinal + 1;
+                Walk(child, abs, $"{path}/{typeName}[{ordinal}]", sb, ref counter);
+            }
+        }
+
+        static MirControl Resolve(string path, string id)
+        {
+            if (!string.IsNullOrEmpty(path))
+            {
+                lock (_paths) { _paths.TryGetValue(path, out var c); return c; }
+            }
+            lock (_ids) { _ids.TryGetValue(id, out var c); return c; }
+        }
+
+        static string Quote(string s) => "\"" + s.Replace("\"", "'") + "\"";
+
+        static string BuildState()
+        {
+            var scene = MirScene.ActiveScene;
+            var mo = Client.MirObjects.MapObject.MouseObject;
+            var mc = MirControl.MouseControl;
+            return $"scene={(scene == null ? "none" : scene.GetType().Name)} " +
+                   $"mouse=({CMain.MPoint.X},{CMain.MPoint.Y}) " +
+                   $"over={(mo == null ? "none" : mo.Name)} " +
+                   $"ctrl={(mc == null ? "none" : mc.GetType().Name + (string.IsNullOrEmpty(mc.Hint) ? "" : " hint=\"" + mc.Hint + "\""))} " +
+                   $"frontmost={CMain.Time}";
+        }
+
+        static string BuildPlayer()
+        {
+            if (GameScene.User == null) return "no player";
+            var user = GameScene.User;
+            return $"name={user.Name} loc=({user.CurrentLocation.X},{user.CurrentLocation.Y})";
+        }
+
+        // Objects near the player: id name loc dist (monsters and players).
+        static string BuildNearby(string path = null)
+        {
+            int radius = 12;
+            var rStr = GetQuery(path, "r");
+            if (!string.IsNullOrEmpty(rStr)) int.TryParse(rStr, out radius);
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = null;
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var user = GameScene.User;
+                    if (user == null) { result = "no player"; return; }
+                    var sb = new StringBuilder();
+                    foreach (var ob in MapControl.Objects.Values)
+                    {
+                        if (ob == user || ob.Dead || !(ob is MonsterObject || ob is PlayerObject || ob is NPCObject || ob is ItemObject)) continue;
+                        int dx = ob.CurrentLocation.X - user.CurrentLocation.X;
+                        int dy = ob.CurrentLocation.Y - user.CurrentLocation.Y;
+                        int dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
+                        if (dist > radius) continue;
+                        string name = ob.Name ?? "";
+                        int cut = name.IndexOf('(');
+                        if (cut > 0) name = name.Substring(0, cut).TrimEnd();
+                        sb.AppendLine($"id={ob.ObjectID} name={name} loc=({ob.CurrentLocation.X},{ob.CurrentLocation.Y}) dist={dist} rect={ob.DisplayRectangle} draw={ob.FinalDrawLocation} frame={(ob as NPCObject)?.DrawFrame.ToString() ?? "-"}");
+                    }
+                    result = sb.Length == 0 ? "nothing nearby" : sb.ToString().TrimEnd();
+                }
+                catch (Exception ex)
+                {
+                    result = "error: " + ex.Message;
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(3000);
+            return result ?? "nearby timeout";
+        }
+
+        // Target the nearest (or named) monster so the game's own auto-attack
+        // walks into range and swings — the same path a real mouse click uses.
+        // Dump a render target to PNG for diagnosing rendering issues:
+        // /rt?which=floor|light|control[&file=path]
+        static string HandleRt(string path)
+        {
+            string which = GetQuery(path, "which") ?? "floor";
+            string file = GetQuery(path, "file") ?? $"rt_{which}.png";
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "timeout";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    Microsoft.Xna.Framework.Graphics.Texture2D tex = which switch
+                    {
+                        "floor" => DXManager.FloorTexture?.XnaTexture,
+                        "light" => DXManager.LightTexture?.XnaTexture,
+                        _ => null,
+                    };
+                    if (which == "input")
+                    {
+                        var map = GameScene.Scene?.MapControl;
+                        var user = GameScene.User;
+                        if (map == null || user == null) { result = "no map/user"; return; }
+                        var t = MapObject.TargetObject;
+                        result = $"time={CMain.Time} inputDelay={MapControl.InputDelay} " +
+                                 $"target={(t == null ? "null" : t.Name + "@" + t.CurrentLocation + (t.Dead ? " DEAD" : ""))} " +
+                                 $"hp={user.HP} mp={user.MP} dead={user.Dead} " +
+                                 $"autoPath={map.AutoPath} path={(map.CurrentPath == null ? 0 : map.CurrentPath.Count)} " +
+                                 $"nextAction={MapControl.NextAction} attackTime={GameScene.AttackTime} " +
+                                 $"action={user.CurrentAction} queued={(user.QueuedAction != null ? user.QueuedAction.Action.ToString() : "none")}";
+                        return;
+                    }
+                    if (which == "scene" || which == "maprt")
+                    {
+                        object owner = which == "scene" ? (object)MirScene.ActiveScene : GameScene.Scene.MapControl;
+                        var f = owner.GetType().GetField("ControlTexture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                        var t = f?.GetValue(owner) as SlimDX.Direct3D9.Texture;
+                        if (t == null)
+                        {
+                            result = $"no ControlTexture on {owner.GetType().Name} (field={(f == null ? "missing" : "found")})";
+                            return;
+                        }
+                        tex = t?.XnaTexture;
+                    }
+                    if (which == "reflect")
+                    {
+                        var t = Program.Form.Window.GetType();
+                        var sb2 = new StringBuilder();
+                        foreach (var p in t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                            sb2.AppendLine($"P {p.PropertyType.Name} {p.Name}");
+                        foreach (var f2 in t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                            sb2.AppendLine($"F {f2.FieldType.Name} {f2.Name}");
+                        result = sb2.ToString().TrimEnd();
+                        return;
+                    }
+                    if (which == "rtalpha")
+                    {
+                        var sb3 = new StringBuilder();
+                        foreach (var (label, rt) in new[] {
+                            ("scene", MirScene.ActiveScene), ("map", (object)GameScene.Scene.MapControl) })
+                        {
+                            var f3 = rt.GetType().GetField("ControlTexture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                            var t3 = (f3?.GetValue(rt) as SlimDX.Direct3D9.Texture)?.XnaTexture as Microsoft.Xna.Framework.Graphics.RenderTarget2D;
+                            if (t3 == null) { sb3.AppendLine(label + ": none"); continue; }
+                            var px = new Microsoft.Xna.Framework.Color[4];
+                            t3.GetData(0, new Microsoft.Xna.Framework.Rectangle(5, 5, 2, 2), px, 0, 4);
+                            sb3.AppendLine($"{label}: {px[0].R},{px[0].G},{px[0].B},{px[0].A} {px[1].R},{px[1].G},{px[1].B},{px[1].A}");
+                        }
+                        result = sb3.ToString().TrimEnd() +
+                                 $" sceneBack={MirScene.ActiveScene.BackColour} sceneValid={MirScene.ActiveScene.TextureValid}";
+                        return;
+                    }
+                    if (which == "textprobe")
+                    {
+                        var fnt = new System.Drawing.Font("Arial", 8F);
+                        var custom = System.Uri.UnescapeDataString(GetQuery(path, "text") ?? "");
+                        if (!string.IsNullOrEmpty(custom))
+                        {
+                            var sb5 = new StringBuilder();
+                            var natural = System.Drawing.TextRenderer.MeasureText(custom, fnt);
+                            var wrapped = System.Drawing.TextRenderer.MeasureText(CMain.Graphics, custom, fnt, new System.Drawing.Size(natural.Width + 3, int.MaxValue), System.Drawing.TextFormatFlags.WordBreak);
+                            var ink = System.Drawing.TextRenderer.RenderInkBounds(custom, fnt);
+                            sb5.AppendLine($"text='{custom}'");
+                            sb5.AppendLine($"natural {natural.Width}x{natural.Height}  wrapped@{natural.Width + 3} {wrapped.Width}x{wrapped.Height}  ink {ink.Width}x{ink.Height}@{ink.X},{ink.Y}");
+                            result = sb5.ToString().TrimEnd();
+                            return;
+                        }
+                        var sb4 = new StringBuilder();
+                        foreach (var s in new[] { "Sell", "Sell ", "Sell M", "Close", "H", "SellH", "物品栏（F9）", "物品栏", "（F9）", "（", " WWW" })
+                        {
+                            var sz = System.Drawing.TextRenderer.MeasureText(s, fnt);
+                            var ink = System.Drawing.TextRenderer.RenderInkBounds(s, fnt);
+                            sb4.AppendLine($"'{s}' -> measure {sz.Width}x{sz.Height} ink {ink.Width}x{ink.Height}@{ink.X},{ink.Y}");
+                        }
+                        result = sb4.ToString().TrimEnd();
+                        return;
+                    }
+                    if (which == "mouseat")
+                    {
+                        // runs inside the outer TickQueue action — do NOT enqueue
+                        // again here, a nested action would deadlock the queue
+                        int cx = ParseInt(GetQuery(path, "x"), -1);
+                        int cy = ParseInt(GetQuery(path, "y"), -1);
+                        if (cx < 0 || cy < 0) { result = "need x,y"; return; }
+                        CMain.MPoint = new Point(cx, cy);
+                        MapControl.MouseLocation = new Point(cx, cy);
+                        // refresh control hover exactly like a real cursor move,
+                        // so MouseControl (and hints) reflect the synthetic point
+                        var mv = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.None, 0, cx, cy, 0);
+                        MirScene.ActiveScene?.OnMouseMove(mv);
+                        GameScene.Scene.MapControl?.UpdateMouseObject();
+                        var mo = Client.MirObjects.MapObject.MouseObject;
+                        result = mo == null ? "none" : $"{mo.Name} id={mo.ObjectID} draw={mo.FinalDrawLocation} frame={(mo as Client.MirObjects.NPCObject)?.DrawFrame.ToString() ?? "-"}";
+                        return;
+                    }
+                    if (which == "clickat")
+                    {
+                        int cx = ParseInt(GetQuery(path, "x"), -1);
+                        int cy = ParseInt(GetQuery(path, "y"), -1);
+                        if (cx < 0 || cy < 0) { result = "need x,y"; return; }
+                        TickQueue.Enqueue(() =>
+                        {
+                            try
+                            {
+                                // synthetic clicks never move the real SDL cursor, so
+                                // point the game mouse at the target and refresh hover
+                                // hit-testing before the events fire
+                                CMain.MPoint = new Point(cx, cy);
+                                MapControl.MouseLocation = new Point(cx, cy);
+                                // refresh control-level hover the same way a real
+                                // cursor move would (sets MirControl.MouseControl)
+                                var mv = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.None, 0, cx, cy, 0);
+                                MirScene.ActiveScene?.OnMouseMove(mv);
+                                var map = GameScene.Scene.MapControl;
+                                map?.UpdateMouseObject();
+
+                                var down = new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.Left, 1, cx, cy, 0);
+                                CMain.CMain_MouseDown(null, down);
+                                CMain.CMain_MouseClick(null, down);
+                                CMain.CMain_MouseUp(null, down);
+                            }
+                            catch (Exception ex) { Console.WriteLine("[DebugBridge] clickat error: " + ex.Message); }
+                        });
+                        result = $"queued clickat {cx},{cy}";
+                        return;
+                    }
+                    if (which == "glinfo")
+                    {
+                        int dbl = 0, swap = SdlNative.SDL_GL_GetSwapInterval();
+                        // SDL_GL_DOUBLEBUFFER = 5
+                        SdlNative.SDL_GL_GetAttribute(5, out dbl);
+                        result = $"swapInterval={swap} doubleBuffer={dbl}";
+                        return;
+                    }
+                    if (which == "handle")
+                    {
+                        // disable the CMain layer-back attempt first so this probe
+                        // is safe; report both candidate pointers
+                        var sdlFocus = SdlNative.SDL_GetKeyboardFocus();
+                        result = $"handle=0x{Program.Form.Window.Handle:X} sdlFocus=0x{sdlFocus:X}";
+                        return;
+                    }
+                    if (which == "screen")
+                    {
+                        var gd = DXManager.GraphicsDevice;
+                        var data = new Microsoft.Xna.Framework.Color[gd.PresentationParameters.BackBufferWidth * gd.PresentationParameters.BackBufferHeight];
+                        gd.GetBackBufferData(data);
+                        var shot = new Microsoft.Xna.Framework.Graphics.Texture2D(gd, gd.PresentationParameters.BackBufferWidth, gd.PresentationParameters.BackBufferHeight);
+                        shot.SetData(data);
+                        using (var fs = File.OpenWrite(file))
+                            shot.SaveAsPng(fs, shot.Width, shot.Height);
+                        shot.Dispose();
+                        result = $"saved screen -> {file}";
+                        return;
+                    }
+                    if (which == "mapinfo")
+                    {
+                        var map = GameScene.Scene?.MapControl;
+                        if (map == null) { result = "no map"; return; }
+                        var c = map.M2CellInfo[MapControl.User.Movement.X, MapControl.User.Movement.Y];
+                        var lib0 = Libraries.MapLibs[0];
+                        var libBack = c.BackIndex >= 0 ? Libraries.MapLibs[c.BackIndex] : null;
+                        result = $"map={map.FileName} size={map.Width}x{map.Height} " +
+                                 $"tileLib0Size={lib0.GetSize(0)} backLibSize={(libBack == null ? "n/a" : libBack.GetSize((c.BackImage & 0x1FFFFFFF) - 1).ToString())} " +
+                                 $"cell(back={c.BackImage},bi={c.BackIndex},mid={c.MiddleImage},mi={c.MiddleIndex},front={c.FrontImage},fi={c.FrontIndex}) " +
+                                 $"floorValid={map.FloorValid}";
+                        return;
+                    }
+                    if (tex == null) { result = "no " + which + " texture"; return; }
+                    using (var fs = File.OpenWrite(file))
+                        tex.SaveAsPng(fs, tex.Width, tex.Height);
+                    result = $"saved {which} -> {file} ({tex.Width}x{tex.Height})";
+                }
+                catch (Exception ex)
+                {
+                    result = "error: " + ex.Message;
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(5000);
+            return result;
+        }
+
+        static string HandleTarget(string path)
+        {
+            string name = GetQuery(path, "name");
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var user = GameScene.User;
+                    if (user == null) return;
+                    MapObject best = null;
+                    int bestDist = int.MaxValue;
+                    foreach (var ob in MapControl.Objects.Values)
+                    {
+                        if (ob == user || ob.Dead || !(ob is MonsterObject)) continue;
+                        string obName = ob.Name ?? "";
+                        int cut = obName.IndexOf('(');
+                        if (cut > 0) obName = obName.Substring(0, cut).TrimEnd();
+                        if (!string.IsNullOrEmpty(name) &&
+                            obName.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        int dx = ob.CurrentLocation.X - user.CurrentLocation.X;
+                        int dy = ob.CurrentLocation.Y - user.CurrentLocation.Y;
+                        int dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
+                        if (dist < bestDist)
+                        {
+                            bestDist = dist;
+                            best = ob;
+                        }
+                    }
+                    if (best == null) return;
+                    MapObject.TargetObject = best;
+                    MapObject.MouseObjectID = best.ObjectID;
+                    Console.WriteLine($"[DebugBridge] targeted {best.Name} at dist {bestDist}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] target error: " + ex.Message);
+                }
+            });
+            return "queued target" + (name != null ? " name=" + name : "");
+        }
+
+        static string HandleWalk(string path)
+        {
+            int dx = ParseInt(GetQuery(path, "dx"), 1);
+            int dy = ParseInt(GetQuery(path, "dy"), 0);
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var user = GameScene.User;
+                    if (user == null) return;
+                    var target = new Point(user.CurrentLocation.X + dx, user.CurrentLocation.Y + dy);
+                    var map = GameScene.Scene.MapControl;
+                    var path2 = map.PathFinder.FindPath(user.CurrentLocation, target, 20);
+                    if (path2 != null && path2.Count > 0)
+                    {
+                        map.CurrentPath = path2;
+                        map.AutoPath = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] walk error: " + ex.Message);
+                }
+            });
+            return "queued walk";
+        }
+
+        static string HandleClick(string path)
+        {
+            MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
+            if (control == null) return "unknown target";
+
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    if (control is MirTextBox box)
+                    {
+                        box.SetFocus();
+                        return;
+                    }
+                    if (control is MirRichTextLine rich)
+                    {
+                        var links = rich.GetInteractiveSpans();
+                        int linkIdx = ParseInt(GetQuery(path, "link"), links.Count > 0 ? links[0].Index : -1);
+                        if (linkIdx >= 0 && rich.TriggerSpanClick(linkIdx))
+                            return;
+                    }
+                    var size = control.Size;
+                    var args = new MouseEventArgs(MouseButtons.Left, 1,
+                        control.Location.X + size.Width / 2, control.Location.Y + size.Height / 2, 0);
+                    control.InvokeMouseClick(args);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] click error: " + ex.Message);
+                }
+            });
+            return "queued click";
+        }
+
+        static string HandleText(string path, string body)
+        {
+            string value = body;
+            if (value.StartsWith("value=")) value = value.Substring(6);
+            MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
+            if (control == null) return "unknown target";
+            var box = control as MirTextBox;
+            if (box == null) return "not a textbox";
+
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    box.Text = value;
+                    box.SetFocus();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] text error: " + ex);
+                }
+            });
+            return "queued text";
+        }
+
+        static string HandleChat(string body)
+        {
+            string value = body;
+            if (value.StartsWith("value=")) value = value.Substring(6);
+            if (string.IsNullOrEmpty(value)) return "no chat text";
+
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    GameScene.Scene.ChatDialog.SendChat(value);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] chat error: " + ex);
+                }
+            });
+            return "queued chat";
+        }
+
+        static string HandleFocus(string path)
+        {
+            MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
+            var box = control as MirTextBox;
+            if (box == null) return "not a textbox";
+            TickQueue.Enqueue(() => box.SetFocus());
+            return "queued focus";
+        }
+
+        static string HandleMove(string path)
+        {
+            MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
+            if (control == null) return "unknown target";
+            int x = ParseInt(GetQuery(path, "x"), int.MinValue);
+            int y = ParseInt(GetQuery(path, "y"), int.MinValue);
+            int w = ParseInt(GetQuery(path, "w"), int.MinValue);
+            int h = ParseInt(GetQuery(path, "h"), int.MinValue);
+            bool save = GetQuery(path, "save") == "1";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    if (x != int.MinValue || y != int.MinValue)
+                        control.Location = new Point(
+                            x != int.MinValue ? x : control.Location.X,
+                            y != int.MinValue ? y : control.Location.Y);
+                    if (w != int.MinValue || h != int.MinValue)
+                        control.Size = new Size(
+                            w != int.MinValue ? w : control.Size.Width,
+                            h != int.MinValue ? h : control.Size.Height);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] move error: " + ex);
+                }
+            });
+            int idx = ParseInt(GetQuery(path, "i"), int.MinValue);
+            if (save)
+            {
+                // record the override with the requested values so it survives restarts
+                string key = GetQuery(path, "path");
+                if (string.IsNullOrEmpty(key))
+                {
+                    // resolve the stable path for an id-based move
+                    key = PathFor(control);
+                }
+                if (key != null)
+                    UiLayout.SetOverride(key,
+                        x != int.MinValue ? x : (int?)null,
+                        y != int.MinValue ? y : (int?)null,
+                        w != int.MinValue ? w : (int?)null,
+                        h != int.MinValue ? h : (int?)null,
+                        idx != int.MinValue ? idx : (int?)null);
+            }
+            if (idx != int.MinValue)
+            {
+                var image = control as MirImageControl;
+                if (image != null)
+                    TickQueue.Enqueue(() => { try { image.Index = idx; } catch (Exception ex) { Console.WriteLine("[DebugBridge] index error: " + ex.Message); } });
+            }
+            return "queued move" + (save ? " + saved" : "");
+        }
+
+        static string PathFor(MirControl target)
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = null;
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var scene = MirScene.ActiveScene;
+                    if (scene == null) return;
+                    result = FindPath(scene, scene.GetType().Name, target);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[DebugBridge] path error: " + ex.Message);
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string FindPath(MirControl control, string path, MirControl target)
+        {
+            if (ReferenceEquals(control, target)) return path;
+            var counts = new Dictionary<string, int>();
+            foreach (MirControl child in control.Controls)
+            {
+                string typeName = child.GetType().Name;
+                counts.TryGetValue(typeName, out int ordinal);
+                counts[typeName] = ordinal + 1;
+                var found = FindPath(child, $"{path}/{typeName}[{ordinal}]", target);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        static int ParseInt(string s, int fallback)
+        {
+            return int.TryParse(s, out int v) ? v : fallback;
+        }
+
+        static string BuildTargets()
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var dlg = GameScene.Scene?.TargetSelectorDialog;
+                    if (dlg == null) { result = "no target selector"; return; }
+                    dlg.ForceRefresh();
+                    var sb = new StringBuilder();
+                    sb.AppendLine($"tab={dlg.ActiveTab} selected={dlg.SelectedTargetId} locked={dlg.LockedTargetId} spellLock={CMain.SpellTargetLock} lang={Settings.Language}");
+                    sb.AppendLine($"monsters={dlg.Monsters.Count}");
+                    foreach (var m in dlg.Monsters)
+                        sb.AppendLine($"  M id={m.ObjectId} name={m.Name} dist={m.Distance} hp={m.PercentHealth}% boss={m.IsBoss}");
+                    sb.AppendLine($"players={dlg.Players.Count}");
+                    foreach (var p in dlg.Players)
+                        sb.AppendLine($"  P id={p.ObjectId} name={p.Name} dist={p.Distance} hp={p.PercentHealth}% hostile={p.IsHostilePlayer}");
+                    result = sb.ToString();
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        // Nav-graph portals near the player (id, location, target).
+        static string BuildPortals(string path)
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var user = GameScene.User;
+                    var graph = GameScene.Scene?.WorldNavGraph;
+                    if (user == null || graph == null) { result = "no nav graph"; return; }
+
+                    int radius = 20;
+                    var rStr = GetQuery(path, "r");
+                    if (!string.IsNullOrEmpty(rStr)) int.TryParse(rStr, out radius);
+
+                    var sb = new StringBuilder();
+                    foreach (var p in graph.Portals)
+                    {
+                        int dx = p.SourceX - user.CurrentLocation.X;
+                        int dy = p.SourceY - user.CurrentLocation.Y;
+                        if (p.SourceMapIndex != GameScene.Scene.MapControl.Index) continue;
+                        if (Math.Abs(dx) > radius || Math.Abs(dy) > radius) continue;
+                        sb.AppendLine($"P map={p.SourceMapIndex} loc=({p.SourceX},{p.SourceY}) d={Math.Max(Math.Abs(dx), Math.Abs(dy))} targetMap={p.DestMapIndex} target=({p.DestX},{p.DestY}) hole={p.NeedHole} move={p.NeedMove} conq={p.ConquestIndex}");
+                    }
+                    result = sb.Length == 0 ? "no portals nearby" : sb.ToString().TrimEnd();
+                }
+                catch (Exception ex) { result = "error: " + ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        // Dead monsters (harvest candidates) + the autopilot's loot state.
+        static string BuildCorpses()
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var user = GameScene.User;
+                    if (user == null) { result = "no player"; return; }
+                    var sb = new StringBuilder();
+                    foreach (var ob in MapControl.Objects.Values)
+                    {
+                        if (!(ob is MonsterObject m) || !m.Dead) continue;
+                        int d = Math.Max(Math.Abs(m.CurrentLocation.X - user.CurrentLocation.X),
+                                         Math.Abs(m.CurrentLocation.Y - user.CurrentLocation.Y));
+                        sb.AppendLine($"C id={m.ObjectID} name={m.Name} loc=({m.CurrentLocation.X},{m.CurrentLocation.Y}) dist={d} ai={m.AI} act={m.CurrentAction}");
+                    }
+                    result = sb.Length == 0 ? "no corpses" : sb.ToString().TrimEnd();
+                }
+                catch (Exception ex) { result = "error: " + ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        // Autopilot loot/fight loop state.
+        static string BuildLootState()
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var ap = GameScene.Scene?.AutoPilot;
+                    if (ap == null) { result = "no autopilot"; return; }
+                    var dlg = GameScene.Scene?.TargetSelectorDialog;
+                    var user = GameScene.User;
+                    var cur = MapObject.TargetObject;
+                    result = $"chain={ap.ChainActive} goalKind={ap.GoalKind} lootQuest={(ap.LootQuestId != 0 ? ap.LootQuestId.ToString() : "-")} " +
+                             $"fightEngaged={ap.FightEngaged} fightName={ap.FightMonsterName} collectMode={ap.LootCollectMode}\n" +
+                             $"selected={dlg?.SelectedTargetId ?? 0} target={(cur == null ? "null" : $"{cur.ObjectID}{(cur.Dead ? " dead" : " alive")}")} " +
+                             $"loc=({user?.CurrentLocation.X},{user?.CurrentLocation.Y})";
+                }
+                catch (Exception ex) { result = "error: " + ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        // Quest list with NPC bindings; /quests?idx=<id> filters one quest and
+        // shows the nav-graph NPC node that RouteToQuestNpc would match by index.
+        static string BuildQuests(string path)
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var scene = GameScene.Scene;
+                    if (GameScene.QuestInfoList == null) { result = "no quest list"; return; }
+                    int filter = ParseInt(GetQuery(path, "idx"), -1);
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var q in GameScene.QuestInfoList)
+                    {
+                        if (filter >= 0 && q.Index != filter) continue;
+                        string byObj = "-", byIdx = "-", giverObj = "-";
+                        var nodes = scene.WorldNavGraph?.Npcs;
+                        if (nodes != null)
+                        {
+                            foreach (var node in nodes)
+                                if (q.FinishNPCIndex != 0 && node.ObjectID != 0 && node.ObjectID == q.FinishNPCIndex)
+                                { byObj = $"{node.Name}@({node.X},{node.Y})m{node.MapIndex}"; break; }
+                            foreach (var node in nodes)
+                                if (q.FinishNPCIndex != 0 && node.ObjectID == 0 && (uint)node.NpcIndex == q.FinishNPCIndex)
+                                { byIdx = $"{node.Name}@({node.X},{node.Y})m{node.MapIndex}"; break; }
+                            foreach (var node in nodes)
+                                if (q.NPCIndex != 0 && node.ObjectID != 0 && node.ObjectID == q.NPCIndex)
+                                { giverObj = $"{node.Name}@({node.X},{node.Y})m{node.MapIndex}"; break; }
+                        }
+                        string flag = q.FinishNPCIndex == 0 ? " NO-FINISH" : (byObj == "-" ? " UNRESOLVED-FINISH" : "");
+                        sb.AppendLine($"quest{q.Index} '{q.Name}' giver={q.NPCIndex}({giverObj}) finish={q.FinishNPCIndex}({byObj}|idxFallback:{byIdx}){flag}");
+                    }
+                    result = sb.Length == 0 ? "no quests" : sb.ToString().TrimEnd();
+                }
+                catch (Exception ex) { result = "error: " + ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        // Offscreen UI preview: renders a named dialog into a PNG at an
+        // arbitrary scale without touching the live screen.
+        //   /ui/shot?dialog=tracking&scale=3   -> writes ui-preview/<name>_xN.png, returns path
+        //   /ui/preview?dialog=tracking&scale=3 -> returns the PNG bytes
+        //   /ui                                 -> WYSIWYG preview page (all dialogs, zoom)
+        // Dialogs: tracking | targets | bigmap | overview | questdetail |
+        // questlist, or any public GameScene MirControl field name.
+        static string HandleUiShot(string path)
+        {
+            string name = GetQuery(path, "dialog");
+            if (string.IsNullOrEmpty(name)) return "need dialog";
+            int scale = Math.Max(1, Math.Min(6, ParseInt(GetQuery(path, "scale"), 2)));
+
+            var png = RenderUiToPng(name, scale, out string error);
+            if (png == null) return "error: " + error;
+
+            string dir = "ui-preview";
+            System.IO.Directory.CreateDirectory(dir);
+            string file = System.IO.Path.Combine(dir, $"{name}_x{scale}.png");
+            System.IO.File.WriteAllBytes(file, png);
+            return System.IO.Path.GetFullPath(file);
+        }
+
+        static object HandleUiPreview(string path)
+        {
+            string name = GetQuery(path, "dialog");
+            if (string.IsNullOrEmpty(name)) return "need dialog";
+            int scale = Math.Max(1, Math.Min(6, ParseInt(GetQuery(path, "scale"), 2)));
+
+            var png = RenderUiToPng(name, scale, out string error);
+            return png ?? Encoding.UTF8.GetBytes("error: " + error);
+        }
+
+        static byte[] RenderUiToPng(string name, int scale, out string error)
+        {
+            error = null;
+            var done = new System.Threading.ManualResetEventSlim(false);
+            byte[] png = null;
+            string err = null;
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var scene = GameScene.Scene;
+                    if (scene == null) { err = "no game scene"; return; }
+
+                    MirControl dialog = ResolveUiDialog(scene, name);
+                    if (dialog == null) { err = $"unknown dialog '{name}'"; return; }
+
+                    // Refresh dynamic layouts before drawing.
+                    if (dialog is QuestTrackingDialog tracking) tracking.DisplayQuests();
+                    if (dialog is BigMapDialog bigMap && name.Equals("overview", StringComparison.OrdinalIgnoreCase))
+                        bigMap.OpenWorldOverview();
+                    if (dialog is BigMapDialog bigMap2 && name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
+                        bigMap2.SetTargetMap(GameScene.Scene.MapControl.Index);
+
+                    Point savedLocation = dialog.Location;
+                    bool savedVisible = dialog.Visible;
+                    dialog.Location = new Point(40, 40);
+                    dialog.Visible = true;
+
+                    var gd = DXManager.GraphicsDevice;
+                    var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
+                        gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
+                        false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
+                        Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
+                        Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
+                    try
+                    {
+                        var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
+                        DXManager.SetSurface(uiSurface);
+                        gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
+                        dialog.Draw();
+                        DXManager.SetSurface(DXManager.MainSurface);
+
+                        using (var fs = new System.IO.MemoryStream())
+                        {
+                            rt.SaveAsPng(fs, rt.Width, rt.Height);
+                            png = fs.ToArray();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        err = ex.Message;
+                        DXManager.SetSurface(DXManager.MainSurface);
+                    }
+                    finally
+                    {
+                        rt.Dispose();
+                        dialog.Location = savedLocation;
+                        dialog.Visible = savedVisible;
+                    }
+                }
+                catch (Exception ex) { err = ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(5000);
+            error = err;
+            return png;
+        }
+
+        // WYSIWYG preview page: every dialog rendered by the real renderer,
+        // with per-dialog scale buttons (PNGs are generated on demand).
+        static string BuildUiPage()
+        {
+            string[] dialogs = { "tracking", "targets", "bigmap", "overview", "questlist" };
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Crystal UI Preview</title><style>");
+            sb.Append("body{background:#0d0f15;color:#d8cba6;font-family:monospace;margin:16px}");
+            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220}");
+            sb.Append("img{image-rendering:auto;display:block;max-width:none}");
+            sb.Append("button{background:#26201a;color:#e2b48a;border:1px solid #6a5a34;margin-right:4px;cursor:pointer}");
+            sb.Append("button.on{background:#5a4a24;color:#ffe8b0}");
+            sb.Append("</style></head><body>");
+            sb.Append("<h1>Crystal UI Preview (WYSIWYG &mdash; rendered by the game renderer)</h1>");
+            sb.Append("<p>Scale: <span id='scales'></span> &nbsp; <button onclick='renderAll()'>Re-render all</button></p>");
+            sb.Append("<div id='cards'></div>");
+            sb.Append(@"<script>
+var dialogs = " + System.Text.Json.JsonSerializer.Serialize(dialogs) + @";
+var scale = 3;
+function renderScales() {
+    var el = document.getElementById('scales'); el.innerHTML = '';
+    [1,2,3,4,5,6].forEach(function (s) {
+        var b = document.createElement('button');
+        b.textContent = s + 'x';
+        if (s === scale) b.className = 'on';
+        b.onclick = function () { scale = s; renderScales(); renderAll(); };
+        el.appendChild(b);
+    });
+}
+function renderAll() {
+    var cards = document.getElementById('cards'); cards.innerHTML = '';
+    dialogs.forEach(function (d) {
+        var card = document.createElement('div'); card.className = 'card';
+        var t = document.createElement('div'); t.textContent = d + ' (x' + scale + ')'; t.style.marginBottom = '6px';
+        var img = document.createElement('img');
+        img.src = '/ui/preview?dialog=' + d + '&scale=' + scale + '&t=' + Date.now();
+        card.appendChild(t); card.appendChild(img); cards.appendChild(card);
+    });
+}
+renderScales(); renderAll();
+</script></body></html>");
+            return sb.ToString();
+        }
+
+        static MirControl ResolveUiDialog(GameScene scene, string name)
+        {
+            switch (name.ToLowerInvariant())
+            {
+                case "tracking": case "questtracking": return scene.QuestTrackingDialog;
+                case "targets": case "targetselector": return scene.TargetSelectorDialog;
+                case "bigmap": case "overview": return scene.BigMapDialog;
+                case "questdetail": return scene.QuestDetailDialog;
+                case "questlist": return scene.QuestListDialog;
+            }
+
+            // Generic fallback: any public MirControl-typed field on GameScene.
+            var field = scene.GetType().GetField(name,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase);
+            return field?.GetValue(scene) as MirControl;
+        }
+
+        // Synthesize a game KeyDown (e.g. /key?key=B opens/closes the big map,
+        // /key?key=M the minimap). Raises the scene's KeyDown handlers via the
+        // event's backing field so keybind logic runs exactly as when typed.
+        static string HandleKey(string path)
+        {
+            string keyName = GetQuery(path, "key");
+            if (string.IsNullOrEmpty(keyName)) return "need key";
+
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "queued";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var scene = MirScene.ActiveScene;
+                    if (scene == null) { result = "no scene"; return; }
+                    var key = (System.Windows.Forms.Keys)Enum.Parse(typeof(System.Windows.Forms.Keys), keyName, true);
+                    var mi = scene.GetType().GetMethod("GameScene_KeyDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (mi == null) { result = "no key handler method"; return; }
+                    mi.Invoke(scene, new object[] { scene, new System.Windows.Forms.KeyEventArgs(key) });
+                    result = $"sent {key}";
+                }
+                catch (Exception ex) { result = "error: " + ex.Message; }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string BuildNav()
+        {
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var scene = GameScene.Scene;
+                    if (scene == null) { result = "no game scene"; return; }
+                    var g = scene.WorldNavGraph;
+                    var ap = scene.AutoPilot;
+                    result = $"mapIndex={scene.MapControl?.Index ?? -1} title={scene.MapControl?.Title ?? ""} loc=({GameScene.User?.CurrentLocation.X},{GameScene.User?.CurrentLocation.Y}) " +
+                             $"graph={(g == null ? "null" : $"maps={g.Maps.Count},portals={g.Portals.Count},npcs={g.Npcs.Count},spawns={g.Spawns.Count}")} " +
+                             $"autopilot={(ap != null && ap.IsActive ? ap.CurrentStatusText : "idle")}";
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string HandleLanguage(string path)
+        {
+            string lang = GetQuery(path, "lang") ?? "Chinese";
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    if (GameScene.Scene != null)
+                    {
+                        GameScene.Scene.SwitchLanguage(lang);
+                        result = $"switched lang={Settings.Language}";
+                    }
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string HandleLock(string path)
+        {
+            string idStr = GetQuery(path, "id");
+            string tabStr = GetQuery(path, "tab");
+            bool toggle = GetQuery(path, "toggle") == "1";
+            bool clear = GetQuery(path, "clear") == "1";
+
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var dlg = GameScene.Scene?.TargetSelectorDialog;
+                    if (dlg == null) { result = "no target selector"; return; }
+                    if (!string.IsNullOrEmpty(tabStr))
+                        dlg.SetActiveTab(tabStr.StartsWith("p", StringComparison.OrdinalIgnoreCase)
+                            ? Client.MirScenes.Dialogs.TargetTabKind.Players
+                            : Client.MirScenes.Dialogs.TargetTabKind.Monsters);
+
+                    if (clear)
+                        dlg.ClearLock();
+                    else if (uint.TryParse(idStr, out uint id) && id != 0)
+                        dlg.LockTarget(id);
+                    else if (toggle)
+                        dlg.ToggleLock();
+
+                    result = $"tab={dlg.ActiveTab} selected={dlg.SelectedTargetId} locked={dlg.LockedTargetId} spellLock={CMain.SpellTargetLock}";
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string HandleAutoPath(string path)
+        {
+            bool cancel = GetQuery(path, "cancel") == "1";
+            int mapIdx = ParseInt(GetQuery(path, "map"), -1);
+            int x = ParseInt(GetQuery(path, "x"), -1);
+            int y = ParseInt(GetQuery(path, "y"), -1);
+            int npcIdx = ParseInt(GetQuery(path, "npc"), -1);
+            int monIdx = ParseInt(GetQuery(path, "monster"), -1);
+            string label = GetQuery(path, "label");
+
+            var done = new System.Threading.ManualResetEventSlim(false);
+            string result = "no game scene";
+            TickQueue.Enqueue(() =>
+            {
+                try
+                {
+                    var ap = GameScene.Scene?.AutoPilot;
+                    if (ap == null) { result = "no autopilot"; return; }
+
+                    if (cancel)
+                    {
+                        ap.Cancel();
+                        result = "cancelled";
+                        return;
+                    }
+
+                    bool started = false;
+                    if (npcIdx > 0)
+                        started = ap.StartRouteToNpc(npcIdx, label);
+                    else if (monIdx > 0)
+                        started = ap.StartRouteToMonster(monIdx, label);
+                    else if (x >= 0 && y >= 0)
+                    {
+                        int targetMap = mapIdx >= 0 ? mapIdx : (GameScene.Scene.MapControl?.Index ?? 0);
+                        started = ap.StartRouteToCoord(targetMap, new Point(x, y), label);
+                    }
+
+                    result = started ? $"started: {ap.CurrentStatusText}" : "route_failed";
+                }
+                finally { done.Set(); }
+            });
+            done.Wait(2000);
+            return result;
+        }
+
+        static string GetQuery(string path, string key)
+        {
+            int q = path.IndexOf('?');
+            if (q < 0) return null;
+            foreach (var pair in path.Substring(q + 1).Split('&'))
+            {
+                var kv = pair.Split(new[] { '=' }, 2);
+                if (kv[0] == key) return kv.Length > 1 ? Uri.UnescapeDataString(kv[1].Replace('+', ' ')) : "";
+            }
+            return null;
+        }
+    }
+}
