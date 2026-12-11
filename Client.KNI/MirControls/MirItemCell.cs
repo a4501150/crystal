@@ -4,6 +4,7 @@ using Client.MirObjects;
 using Client.MirScenes;
 using Client.MirSounds;
 using Client.MirScenes.Dialogs;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirControls
@@ -111,9 +112,13 @@ namespace Client.MirControls
             }
         }
 
+        public bool DrawUiKitSlot = true;
+        public bool SearchDimmed;
+        public bool SearchHighlighted;
+
         public override bool Border
         {
-            get { return (GameScene.SelectedCell == this || MouseControl == this || Locked) && !(GridType == MirGridType.DropPanel || GridType == MirGridType.Craft); }
+            get { return !DrawUiKitSlot && (GameScene.SelectedCell == this || MouseControl == this || Locked) && !(GridType == MirGridType.DropPanel || GridType == MirGridType.Craft); }
         }
 
         private bool _locked;
@@ -2510,6 +2515,19 @@ namespace Client.MirControls
 
         protected internal override void DrawControl()
         {
+            if (DrawUiKitSlot && Size.Width > 0 && Size.Height > 0)
+            {
+                int x = DisplayLocation.X;
+                int y = DisplayLocation.Y;
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", x, y, Size.Width, Size.Height);
+                if (SearchHighlighted && Item != null)
+                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_selected", x, y, Size.Width, Size.Height, opacity: 0.85f);
+                else if (GameScene.SelectedCell == this)
+                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_selected", x, y, Size.Width, Size.Height);
+                else if (MouseControl == this && !(GridType == MirGridType.DropPanel || GridType == MirGridType.Craft))
+                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_hover", x, y, Size.Width, Size.Height, opacity: 0.85f);
+            }
+
             if (Item != null && GameScene.SelectedCell != this && Locked != true)
             {
                 CreateDisposeLabel();
@@ -2522,16 +2540,18 @@ namespace Client.MirControls
 
                     Point offSet = new Point((Size.Width - imgSize.Width) / 2, (Size.Height - imgSize.Height) / 2);
 
-                    if (GridType == MirGridType.Craft)
+                    if (!DrawUiKitSlot && GridType == MirGridType.Craft)
                     {
                         Libraries.Prguse.Draw(1121, DisplayLocation.Add(new Point(-2, -1)), Color.White, UseOffSet, 0.8F);
                     }
 
-                    Library.Draw(image, DisplayLocation.Add(offSet), ForeColour, UseOffSet, 1F);
+                    Color drawCol = SearchDimmed ? Color.FromArgb(140, 120, 120, 120) : ForeColour;
+                    float drawOpacity = SearchDimmed ? 0.30F : 1F;
+                    Library.Draw(image, DisplayLocation.Add(offSet), drawCol, UseOffSet, drawOpacity);
 
                     if (Item.SealedInfo != null && Item.SealedInfo.ExpiryDate > CMain.Now)
                     {
-                        Libraries.StateItems.Draw(3590, DisplayLocation.Add(new Point(2, 2)), Color.White, UseOffSet, 1F);
+                        Libraries.StateItems.Draw(3590, DisplayLocation.Add(new Point(2, 2)), Color.White, UseOffSet, drawOpacity);
                     }
                 }
             }

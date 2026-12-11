@@ -251,7 +251,9 @@ namespace Client.MirScenes
         public static bool PickedUpGold;
         public MirControl ItemLabel, MailLabel, MemoLabel, GuildBuffLabel;
         public static long UseItemTime, PickUpTime, DropViewTime, TargetDeadTime;
-        public static uint Gold, Credit;
+        public static uint Gold, Credit, StorageGold;
+        private long _nextAutoPotTime, _nextAutoCastTime, _nextComboTime;
+        private int _comboIndex;
         public static long InspectTime;
         public bool ShowReviveMessage;
 
@@ -297,6 +299,7 @@ namespace Client.MirScenes
             MoveTime = CMain.Time;
 
             KeyDown += GameScene_KeyDown;
+            Client.MirUi.UiKit.Prewarm();
 
             MainDialog = new MainDialog { Parent = this };
             ChatDialog = new ChatDialog { Parent = this };
@@ -1335,6 +1338,7 @@ namespace Client.MirScenes
             TargetSelectorDialog?.Tick();
             TargetPortraitDialog?.Tick();
             AutoPilot?.Tick();
+            ProcessCombatAssist();
 
             foreach (SkillBarDialog Bar in Scene.SkillBarDialogs)
                 Bar.Process();
@@ -1366,10 +1370,17 @@ namespace Client.MirScenes
 
             for (int i = 0; i < Scene.SkillBarDialogs.Count; i++)
             {
-                if (i * 2 > Settings.SkillbarLocation.Length) break;
-                if ((Settings.SkillbarLocation[i, 0] > Settings.Resolution - 100) || (Settings.SkillbarLocation[i, 1] > 700))
-                    continue; //in theory you'd want the y coord to be validated based on resolution, but since client only allows for wider screens and not higher :(
-                Scene.SkillBarDialogs[i].Location = new Point(Settings.SkillbarLocation[i, 0], Settings.SkillbarLocation[i, 1]);
+                if (i * 2 >= Settings.SkillbarLocation.Length) break;
+                int sx = Settings.SkillbarLocation[i, 0];
+                int sy = Settings.SkillbarLocation[i, 1];
+                // Treat legacy (0,0) / (216,0) defaults as docked to the bottom HUD bar
+                bool isLegacyDefault = (i == 0 && sx == 0 && sy == 0) || (i == 1 && sx == 216 && sy == 0);
+                if (isLegacyDefault || sx < 0 || sy < 0 || sx > Settings.ScreenWidth - 60 || sy > Settings.ScreenHeight - 30)
+                {
+                    Scene.SkillBarDialogs[i].Location = Scene.SkillBarDialogs[i].GetDockedLocation();
+                    continue;
+                }
+                Scene.SkillBarDialogs[i].Location = new Point(sx, sy);
             }
 
             if (Settings.DuraView)
@@ -2170,6 +2181,21 @@ namespace Client.MirScenes
                 case (short)ServerPacketIds.MonsterPositions:
                     AutoPilot?.OnMonsterPositions((S.MonsterPositions)p);
                     break;
+                case (short)ServerPacketIds.InventorySorted:
+                    InventorySorted((S.InventorySorted)p);
+                    break;
+                case (short)ServerPacketIds.StorageSorted:
+                    StorageSorted((S.StorageSorted)p);
+                    break;
+                case (short)ServerPacketIds.StorageGoldChanged:
+                    StorageGold = ((S.StorageGoldChanged)p).StorageGold;
+                    break;
+                case (short)ServerPacketIds.HideHelmetChanged:
+                    HideHelmetChanged((S.HideHelmetChanged)p);
+                    break;
+                case (short)ServerPacketIds.ReputationInfo:
+                    ReputationInfoReceived((S.ReputationInfo)p);
+                    break;
                 default:
                     base.ProcessPacket(p);
                     break;
@@ -2252,6 +2278,172 @@ namespace Client.MirScenes
             foreach (var row in record.NPCButtons)
                 row?.Dispose();
             record.NPCButtons.Clear();
+        }
+
+        private void InventorySorted(S.InventorySorted p)
+        {
+            if (User == null || p?.Inventory == null) return;
+            User.Inventory = p.Inventory;
+            for (int i = 0; i < User.Inventory.Length; i++)
+            {
+                if (User.Inventory[i] != null)
+                    Bind(User.Inventory[i]);
+            }
+            User.RefreshStats();
+            InventoryDialog?.RefreshInventory();
+            InventoryDialog?.Redraw();
+        }
+
+        private void StorageSorted(S.StorageSorted p)
+        {
+            if (p?.Storage == null) return;
+            Storage = p.Storage;
+            for (int i = 0; i < Storage.Length; i++)
+            {
+                if (Storage[i] != null)
+                    Bind(Storage[i]);
+            }
+            StorageDialog?.Redraw();
+        }
+
+        private void HideHelmetChanged(S.HideHelmetChanged p)
+        {
+            if (User != null && p.ObjectID == User.ObjectID)
+            {
+                User.HideHelmet = p.HideHelmet;
+                CharacterDialog?.Redraw();
+            }
+            if (MapControl.Objects.TryGetValue(p.ObjectID, out var ob) && ob is PlayerObject pl)
+                pl.HideHelmet = p.HideHelmet;
+        }
+
+        private void ReputationInfoReceived(S.ReputationInfo p)
+        {
+            if (User == null) return;
+            User.Reputation = p.Reputation;
+            User.ActiveTitle = p.ActiveTitle ?? string.Empty;
+            CharacterDialog?.Redraw();
+        }
+
+        /// <summary>
+        /// Client-side Combat Assist: Auto-Potion (belt then inventory), Auto-Cast charge/buff
+        /// skills, and 4-slot Skill Combo cycling.
+        /// </summary>
+        private void ProcessCombatAssist()
+        {
+            if (User == null || User.Dead || Observing) return;
+
+            if (Settings.AutoPotEnabled && CMain.Time >= _nextAutoPotTime && CMain.Time >= UseItemTime)
+            {
+                int maxHp = Math.Max(1, User.Stats[Stat.HP]);
+                int maxMp = Math.Max(1, User.Stats[Stat.MP]);
+                int hpPct = (User.HP * 100) / maxHp;
+                int mpPct = (User.MP * 100) / maxMp;
+
+                if (hpPct <= Settings.AutoPotHpPercent && TryAutoDrinkPotion(wantHp: true))
+                    _nextAutoPotTime = CMain.Time + 850;
+                else if (mpPct <= Settings.AutoPotMpPercent && TryAutoDrinkPotion(wantHp: false))
+                    _nextAutoPotTime = CMain.Time + 850;
+            }
+
+            if (Settings.AutoCastEnabled && CMain.Time >= _nextAutoCastTime && !User.Poison.HasFlag(PoisonType.Paralysis))
+            {
+                _nextAutoCastTime = CMain.Time + 1200;
+                TryAutoCastBuffOrCharge();
+            }
+
+            if (Settings.ComboEnabled && TargetSelectorDialog != null && TargetSelectorDialog.AutoAttackActive && CMain.Time >= _nextComboTime)
+            {
+                if (TriggerNextComboSkill())
+                    _nextComboTime = CMain.Time + 900;
+            }
+        }
+
+        private bool TryAutoDrinkPotion(bool wantHp)
+        {
+            if (User?.Inventory == null) return false;
+            UserItem best = null;
+            int bestPower = -1;
+            for (int i = 0; i < User.Inventory.Length; i++)
+            {
+                UserItem it = User.Inventory[i];
+                if (it?.Info == null || it.Info.Type != ItemType.Potion) continue;
+                int hpVal = it.Info.Stats[Stat.HP];
+                int mpVal = it.Info.Stats[Stat.MP];
+                if (wantHp && hpVal <= 0) continue;
+                if (!wantHp && mpVal <= 0) continue;
+                int power = wantHp ? hpVal : mpVal;
+                if (i < User.BeltIdx) power += 100000; // prefer belt quick slots first
+                if (power > bestPower)
+                {
+                    bestPower = power;
+                    best = it;
+                }
+            }
+            if (best == null) return false;
+            Network.Enqueue(new C.UseItem { UniqueID = best.UniqueID, Grid = MirGridType.Inventory });
+            UseItemTime = CMain.Time + 300;
+            return true;
+        }
+
+        private void TryAutoCastBuffOrCharge()
+        {
+            if (User?.Magics == null) return;
+            Spell[] autoSpells =
+            {
+                Spell.FlamingSword, Spell.TwinDrakeBlade, Spell.MagicShield,
+                Spell.SoulShield, Spell.BlessedArmour, Spell.ElementalBarrier,
+            };
+            foreach (Spell sp in autoSpells)
+            {
+                var magic = User.GetMagic(sp);
+                if (magic == null || CMain.Time < magic.CastTime) continue;
+                int mpCost = magic.BaseCost + magic.LevelCost * magic.Level;
+                if (User.MP < mpCost) continue;
+                if (sp == Spell.MagicShield && User.MagicShield) continue;
+                if (sp == Spell.ElementalBarrier && User.ElementalBarrier) continue;
+                if ((sp == Spell.SoulShield || sp == Spell.BlessedArmour) && BuffsDialog != null &&
+                    BuffsDialog.Buffs.Any(b => b.Type == (sp == Spell.SoulShield ? BuffType.SoulShield : BuffType.BlessedArmour)))
+                    continue;
+                if (sp == Spell.FlamingSword || sp == Spell.TwinDrakeBlade)
+                {
+                    if (MapObject.TargetObjectID == 0) continue;
+                    Network.Enqueue(new C.Magic { Spell = sp, Direction = User.Direction, TargetID = User.ObjectID, Location = User.CurrentLocation });
+                    magic.CastTime = CMain.Time + Math.Max(4000, magic.Delay);
+                    return;
+                }
+                Network.Enqueue(new C.Magic { Spell = sp, Direction = User.Direction, TargetID = User.ObjectID, Location = User.CurrentLocation });
+                magic.CastTime = CMain.Time + Math.Max(5000, magic.Delay);
+                return;
+            }
+        }
+
+        public bool TriggerNextComboSkill()
+        {
+            if (User == null || User.Dead || Settings.ComboSpells == null) return false;
+            uint targetId = TargetSelectorDialog?.LockedTargetId > 0
+                ? TargetSelectorDialog.LockedTargetId
+                : (MapObject.TargetObjectID > 0 ? MapObject.TargetObjectID : MapObject.MagicObjectID);
+            if (targetId == 0 || !MapControl.Objects.TryGetValue(targetId, out var target) || target == null || target.Dead)
+                return false;
+
+            for (int step = 0; step < Settings.ComboSpells.Length; step++)
+            {
+                int idx = (_comboIndex + step) % Settings.ComboSpells.Length;
+                Spell sp = Settings.ComboSpells[idx];
+                if (sp == Spell.None) continue;
+                var magic = User.GetMagic(sp);
+                if (magic == null || CMain.Time < magic.CastTime) continue;
+                int mpCost = magic.BaseCost + magic.LevelCost * magic.Level;
+                if (User.MP < mpCost) continue;
+
+                MirDirection dir = Functions.DirectionFromPoint(User.CurrentLocation, target.CurrentLocation);
+                Network.Enqueue(new C.Magic { Spell = sp, Direction = dir, TargetID = target.ObjectID, Location = target.CurrentLocation });
+                magic.CastTime = CMain.Time + Math.Max(800, magic.Delay);
+                _comboIndex = (idx + 1) % Settings.ComboSpells.Length;
+                return true;
+            }
+            return false;
         }
 
         private void LanguageSynced(S.LanguageSynced p)
@@ -3467,6 +3659,7 @@ namespace Client.MirScenes
             if (Settings.Resolution != 1024)
                 CMain.SetResolution(1024, 768);
 
+            LoginScene.SuppressAutoLoginOnce = true;
             ActiveScene = new LoginScene();
             Dispose();
             MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ObservedPlayerLoggedOff));
@@ -10114,19 +10307,15 @@ namespace Client.MirScenes
             HoverItem = item;
             ItemInfo realItem = Functions.GetRealItem(item.Info, level, job, ItemInfoList);
 
-            ItemLabel = new MirControl
+            ItemLabel = new Client.MirUi.MirUiKitTooltipBox
             {
-                BackColour = Color.FromArgb(255, 0, 0, 0),
-                Border = true,
-                BorderColour = ((HoverItem.CurrentDura == 0 && HoverItem.MaxDura != 0) ? Color.Red : Color.FromArgb(255, 148, 146, 148)),
-                DrawControlTexture = true,
-                NotControl = true,
                 Parent = this,
-                Opacity = 0.8F
+                BoxOpacity = 0.96f,
+                AccentBorder = (HoverItem.CurrentDura == 0 && HoverItem.MaxDura != 0) ? Color.FromArgb(220, 224, 58, 52) : null,
             };
 
             //Name Info Label
-            MirControl[] outlines = new MirControl[11];
+            MirControl[] outlines = new MirControl[12];
             outlines[0] = NameInfoLabel(item, inspect, hideDura);
             //Attribute Info1 Label - Attack Info
             outlines[1] = AttackInfoLabel(item, inspect, hideAdded);
@@ -10148,20 +10337,65 @@ namespace Client.MirScenes
             outlines[9] = StoryInfoLabel(item, inspect);
             //GM Made
             outlines[10] = GMMadeLabel(item);
+            //Equipped Comparison hint (when hovering non-equipped gear)
+            outlines[11] = CompareEquippedInfoLabel(item, inspect);
+
+            ItemLabel.Size = new Size(Math.Max(ItemLabel.Size.Width + 6, 156), ItemLabel.Size.Height + 6);
 
             foreach (var outline in outlines)
             {
                 if (outline != null)
                 {
-                    outline.Size = new Size(ItemLabel.Size.Width, outline.Size.Height);
+                    outline.Size = new Size(ItemLabel.Size.Width - 6, outline.Size.Height);
                 }
             }
+        }
 
-            // Pre-warm the tooltip's render targets HERE (input/update phase).
-            // Its textures are otherwise created on first draw (mid-frame); on
-            // macOS GL that render-target switch invalidates the back buffer
-            // and the frame presents as full-screen garbage (purple flash).
-            try { ItemLabel?.Draw(); } catch { }
+        private MirControl CompareEquippedInfoLabel(UserItem item, bool inspect)
+        {
+            if (inspect || item?.Info == null || MapObject.User?.Equipment == null) return null;
+            int eqSlot = item.Info.Type switch
+            {
+                ItemType.Weapon => (int)EquipmentSlot.Weapon,
+                ItemType.Armour => (int)EquipmentSlot.Armour,
+                ItemType.Helmet => (int)EquipmentSlot.Helmet,
+                ItemType.Necklace => (int)EquipmentSlot.Necklace,
+                ItemType.Bracelet => (int)EquipmentSlot.BraceletL,
+                ItemType.Ring => (int)EquipmentSlot.RingL,
+                ItemType.Belt => (int)EquipmentSlot.Belt,
+                ItemType.Boots => (int)EquipmentSlot.Boots,
+                ItemType.Amulet => (int)EquipmentSlot.Amulet,
+                ItemType.Stone => (int)EquipmentSlot.Stone,
+                ItemType.Torch => (int)EquipmentSlot.Torch,
+                _ => -1,
+            };
+            if (eqSlot < 0 || eqSlot >= MapObject.User.Equipment.Length) return null;
+            UserItem equipped = MapObject.User.Equipment[eqSlot];
+            if (equipped == null || equipped == item || equipped.UniqueID == item.UniqueID) return null;
+
+            string label = Client.MirUi.UiKitSkin.IsChinese()
+                ? $"当前已装备：{equipped.FriendlyName}"
+                : $"Equipped: {equipped.FriendlyName}";
+
+            var sep = new Client.MirUi.MirDivider
+            {
+                Parent = ItemLabel,
+                Location = new Point(6, ItemLabel.Size.Height + 3),
+                Size = new Size(Math.Max(130, ItemLabel.Size.Width - 12), 6),
+            };
+            var cmp = new MirLabel
+            {
+                AutoSize = true,
+                ForeColour = Color.FromArgb(164, 212, 248),
+                Location = new Point(6, sep.DisplayRectangle.Bottom + 2),
+                OutLine = true,
+                Parent = ItemLabel,
+                Text = label,
+            };
+            ItemLabel.Size = new Size(
+                Math.Max(ItemLabel.Size.Width, cmp.DisplayRectangle.Right + 6),
+                Math.Max(ItemLabel.Size.Height, cmp.DisplayRectangle.Bottom + 4));
+            return sep;
         }
         public void CreateMailLabel(ClientMail mail)
         {
@@ -10173,15 +10407,10 @@ namespace Client.MirScenes
 
             if (MailLabel != null && !MailLabel.IsDisposed) return;
 
-            MailLabel = new MirControl
+            MailLabel = new Client.MirUi.MirUiKitTooltipBox
             {
-                BackColour = Color.FromArgb(255, 50, 50, 50),
-                Border = true,
-                BorderColour = Color.Gray,
-                DrawControlTexture = true,
-                NotControl = true,
                 Parent = this,
-                Opacity = 0.7F
+                BoxOpacity = 0.96f,
             };
 
             MirLabel nameLabel = new MirLabel
@@ -10249,15 +10478,10 @@ namespace Client.MirScenes
 
             if (MemoLabel != null && !MemoLabel.IsDisposed) return;
 
-            MemoLabel = new MirControl
+            MemoLabel = new Client.MirUi.MirUiKitTooltipBox
             {
-                BackColour = Color.FromArgb(255, 50, 50, 50),
-                Border = true,
-                BorderColour = Color.Gray,
-                DrawControlTexture = true,
-                NotControl = true,
                 Parent = this,
-                Opacity = 0.7F
+                BoxOpacity = 0.96f,
             };
 
             MirLabel memoLabel = new MirLabel
@@ -10925,6 +11149,16 @@ namespace Client.MirScenes
 
             if (MapObject.MouseObject != null && !(MapObject.MouseObject is ItemObject))
                 MapObject.MouseObject.DrawName();
+
+            // Always render selected / locked target overhead name with >name< or red >>name<< brackets
+            var tsd = GameScene.Scene?.TargetSelectorDialog;
+            uint markedId = (tsd != null && tsd.LockedTargetId != 0) ? tsd.LockedTargetId
+                : (MapObject.TargetObjectID != 0 ? MapObject.TargetObjectID : (tsd?.SelectedTargetId ?? 0));
+            if (markedId != 0 && Objects.TryGetValue(markedId, out MapObject markedOb) &&
+                !markedOb.Dead && !(markedOb is ItemObject) && markedOb != MapObject.MouseObject)
+            {
+                markedOb.DrawName();
+            }
 
             int offSet = 0;
 

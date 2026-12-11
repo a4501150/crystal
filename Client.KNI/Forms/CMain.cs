@@ -1009,19 +1009,12 @@ namespace Client
         {
             if (HintBaseLabel == null || HintBaseLabel.IsDisposed)
             {
-                HintBaseLabel = new MirControl
+                HintBaseLabel = new Client.MirUi.MirUiKitTooltipBox
                 {
-                    BackColour = Color.FromArgb(255, 0, 0, 0),
-                    Border = true,
-                    DrawControlTexture = true,
-                    BorderColour = Color.FromArgb(255, 144, 144, 0),
-                    ForeColour = Color.Yellow,
                     Parent = MirScene.ActiveScene,
-                    NotControl = true,
-                    Opacity = 0.5F
+                    BoxOpacity = 0.96f,
                 };
             }
-
 
             if (HintTextLabel == null || HintTextLabel.IsDisposed)
             {
@@ -1029,11 +1022,13 @@ namespace Client
                 {
                     AutoSize = true,
                     BackColour = Color.Transparent,
-                    ForeColour = Color.Yellow,
+                    ForeColour = Color.FromArgb(255, 232, 166),
+                    Location = new Point(8, 6),
+                    OutLine = true,
                     Parent = HintBaseLabel,
                 };
 
-                HintTextLabel.SizeChanged += (o, e) => HintBaseLabel.Size = HintTextLabel.Size;
+                HintTextLabel.SizeChanged += (o, e) => HintBaseLabel.Size = new System.Drawing.Size(HintTextLabel.Size.Width + 16, HintTextLabel.Size.Height + 12);
             }
 
             if (MirControl.MouseControl == null || string.IsNullOrEmpty(MirControl.MouseControl.Hint))
@@ -1045,21 +1040,9 @@ namespace Client
             HintBaseLabel.Visible = true;
 
             HintTextLabel.Text = MirControl.MouseControl.Hint;
+            HintBaseLabel.Size = new System.Drawing.Size(HintTextLabel.Size.Width + 16, HintTextLabel.Size.Height + 12);
 
-            // Pre-warm the tooltip's render targets HERE (update phase). The
-            // tooltip is drawn last in the scene; if its RT is disposed and
-            // recreated mid-draw (text changed between buttons), the macOS GL
-            // surface switches invalidate the back buffer, which then presents
-            // as a full-screen garbage flash. Creating the textures before the
-            // frame's clear keeps all RT churn out of the draw phase.
-            try
-            {
-                if (!HintBaseLabel.TextureValid)
-                    HintBaseLabel.Draw();
-            }
-            catch { }
-
-            Point point = MPoint.Add(-HintTextLabel.Size.Width, 20);
+            Point point = MPoint.Add(-HintBaseLabel.Size.Width, 20);
 
             if (point.X + HintBaseLabel.Size.Width >= Settings.ScreenWidth)
                 point.X = Settings.ScreenWidth - HintBaseLabel.Size.Width - 1;

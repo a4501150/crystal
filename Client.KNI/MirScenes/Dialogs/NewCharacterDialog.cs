@@ -2,6 +2,7 @@
 using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -45,53 +46,25 @@ namespace Client.MirScenes.Dialogs
 
         public NewCharacterDialog()
         {
-            Index = 73;
-            Library = Libraries.Prguse;
-            Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+            const int w = 620, h = 460;
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("创建新角色", "Create Character"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
             Modal = true;
+            var c = layout.Content;
+            var f = layout.Footer;
+            UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            TitleLabel = new MirImageControl
+            TitleLabel = new MirImageControl { Parent = this, Visible = false };
+
+            // Left animated preview stage with warm golden spotlight
+            var previewBox = new MirSpriteBox
             {
-                Index = 20,
-                Library = Libraries.Title,
-                Location = new Point(206, 11),
                 Parent = this,
+                Location = new Point(c.X + 8, c.Y + 8),
+                Size = new Size(236, c.Height - 16),
+                DrawInsetBg = true,
+                DrawSpotlight = true,
             };
-
-            CancelButton = new MirButton
-            {
-                HoverIndex = 281,
-                Index = 280,
-                Library = Libraries.Title,
-                Location = new Point(425, 425),
-                Parent = this,
-                PressedIndex = 282
-            };
-            CancelButton.Click += (o, e) => Hide();
-
-            OKButton = new MirButton
-            {
-                Enabled = false,
-                HoverIndex = 361,
-                Index = 360,
-                Library = Libraries.Title,
-                Location = new Point(160, 425),
-                Parent = this,
-                PressedIndex = 362,
-            };
-            OKButton.Click += (o, e) => CreateCharacter();
-
-            NameTextBox = new MirTextBox
-            {
-                Location = new Point(325, 268),
-                Parent = this,
-                Size = new Size(240, 20),
-                MaxLength = Globals.MaxCharacterNameLength
-            };
-            NameTextBox.TextBox.KeyPress += TextBox_KeyPress;
-            NameTextBox.TextBox.TextChanged += CharacterNameTextBox_TextChanged;
-            NameTextBox.SetFocus();
-
             CharacterDisplay = new MirAnimatedControl
             {
                 Animated = true,
@@ -99,9 +72,22 @@ namespace Client.MirScenes.Dialogs
                 AnimationDelay = 250,
                 Index = 20,
                 Library = Libraries.ChrSel,
-                Location = new Point(120, 250),
-                Parent = this,
+                Location = new Point(previewBox.Size.Width / 2, previewBox.Size.Height / 2),
+                Parent = previewBox,
                 UseOffSet = true,
+            };
+            CharacterDisplay.BeforeDraw += (o, e) =>
+            {
+                if (Libraries.ChrSel == null) return;
+                var sz = Libraries.ChrSel.GetTrueSize(CharacterDisplay.Index);
+                var off = Libraries.ChrSel.GetOffSet(CharacterDisplay.Index);
+                if (sz.Width > 0 && sz.Height > 0)
+                {
+                    int targetX = (previewBox.Size.Width - sz.Width) / 2 - off.X;
+                    int targetY = (previewBox.Size.Height - sz.Height) / 2 - off.Y;
+                    if (CharacterDisplay.Location.X != targetX || CharacterDisplay.Location.Y != targetY)
+                        CharacterDisplay.Location = new Point(targetX, targetY);
+                }
             };
             CharacterDisplay.AfterDraw += (o, e) =>
             {
@@ -109,130 +95,47 @@ namespace Client.MirScenes.Dialogs
                     Libraries.ChrSel.DrawBlend(CharacterDisplay.Index + 560, CharacterDisplay.DisplayLocationWithoutOffSet, Color.White, true);
             };
 
-
-            WarriorButton = new MirButton
-            {
-                HoverIndex = 2427,
-                Index = 2427,
-                Library = Libraries.Prguse,
-                Location = new Point(323, 296),
-                Parent = this,
-                PressedIndex = 2428,
-                Sound = SoundList.ButtonA,
-            };
-            WarriorButton.Click += (o, e) =>
-            {
-                Class = MirClass.Warrior;
-                UpdateInterface();
-            };
-
-
-            WizardButton = new MirButton
-            {
-                HoverIndex = 2430,
-                Index = 2429,
-                Library = Libraries.Prguse,
-                Location = new Point(373, 296),
-                Parent = this,
-                PressedIndex = 2431,
-                Sound = SoundList.ButtonA,
-            };
-            WizardButton.Click += (o, e) =>
-            {
-                Class = MirClass.Wizard;
-                UpdateInterface();
-            };
-
-
-            TaoistButton = new MirButton
-            {
-                HoverIndex = 2433,
-                Index = 2432,
-                Library = Libraries.Prguse,
-                Location = new Point(423, 296),
-                Parent = this,
-                PressedIndex = 2434,
-                Sound = SoundList.ButtonA,
-            };
-            TaoistButton.Click += (o, e) =>
-            {
-                Class = MirClass.Taoist;
-                UpdateInterface();
-            };
-
-            AssassinButton = new MirButton
-            {
-                HoverIndex = 2436,
-                Index = 2435,
-                Library = Libraries.Prguse,
-                Location = new Point(473, 296),
-                Parent = this,
-                PressedIndex = 2437,
-                Sound = SoundList.ButtonA,
-            };
-            AssassinButton.Click += (o, e) =>
-            {
-                Class = MirClass.Assassin;
-                UpdateInterface();
-            };
-
-            ArcherButton = new MirButton
-            {
-                HoverIndex = 2439,
-                Index = 2438,
-                Library = Libraries.Prguse,
-                Location = new Point(523, 296),
-                Parent = this,
-                PressedIndex = 2440,
-                Sound = SoundList.ButtonA,
-            };
-            ArcherButton.Click += (o, e) =>
-            {
-                Class = MirClass.Archer;
-                UpdateInterface();
-            };
-
-
-            MaleButton = new MirButton
-            {
-                HoverIndex = 2421,
-                Index = 2421,
-                Library = Libraries.Prguse,
-                Location = new Point(323, 343),
-                Parent = this,
-                PressedIndex = 2422,
-                Sound = SoundList.ButtonA,
-            };
-            MaleButton.Click += (o, e) =>
-            {
-                Gender = MirGender.Male;
-                UpdateInterface();
-            };
-
-            FemaleButton = new MirButton
-            {
-                HoverIndex = 2424,
-                Index = 2423,
-                Library = Libraries.Prguse,
-                Location = new Point(373, 343),
-                Parent = this,
-                PressedIndex = 2425,
-                Sound = SoundList.ButtonA,
-            };
-            FemaleButton.Click += (o, e) =>
-            {
-                Gender = MirGender.Female;
-                UpdateInterface();
-            };
-
+            int rx = c.X + 254, rw = c.Width - 262;
+            _ = new MirSectionHeader { Parent = this, Location = new Point(rx, c.Y + 8), Size = new Size(rw, 22), Text = UiKitSkin.L("职业简介", "Class Overview") };
+            var descBox = new MirInsetBox { Parent = this, Location = new Point(rx, c.Y + 34), Size = new Size(rw, 150), NotControl = true };
             Description = new MirLabel
             {
-                Border = true,
-                Location = new Point(279, 70),
-                Parent = this,
-                Size = new Size(278, 170),
+                Location = new Point(10, 8),
+                Parent = descBox,
+                Size = new Size(rw - 20, 134),
+                DrawFormat = TextFormatFlags.WordBreak,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                NotControl = true,
                 Text = WarriorDescription,
             };
+
+            _ = new MirSectionHeader { Parent = this, Location = new Point(rx, c.Y + 192), Size = new Size(rw, 22), Text = UiKitSkin.L("选择职业与性别", "Class & Gender") };
+            int clsW = (rw - 16) / 5;
+            WarriorButton = UiKitSkin.CreateButton(this, new Point(rx, c.Y + 220), new Size(clsW, 26), UiKitSkin.L("战士", "War"), MirButtonVariant.Standard, () => { Class = MirClass.Warrior; UpdateInterface(); });
+            WizardButton = UiKitSkin.CreateButton(this, new Point(rx + (clsW + 4) * 1, c.Y + 220), new Size(clsW, 26), UiKitSkin.L("法师", "Wiz"), MirButtonVariant.Standard, () => { Class = MirClass.Wizard; UpdateInterface(); });
+            TaoistButton = UiKitSkin.CreateButton(this, new Point(rx + (clsW + 4) * 2, c.Y + 220), new Size(clsW, 26), UiKitSkin.L("道士", "Tao"), MirButtonVariant.Standard, () => { Class = MirClass.Taoist; UpdateInterface(); });
+            AssassinButton = UiKitSkin.CreateButton(this, new Point(rx + (clsW + 4) * 3, c.Y + 220), new Size(clsW, 26), UiKitSkin.L("刺客", "Sin"), MirButtonVariant.Standard, () => { Class = MirClass.Assassin; UpdateInterface(); });
+            ArcherButton = UiKitSkin.CreateButton(this, new Point(rx + (clsW + 4) * 4, c.Y + 220), new Size(rw - (clsW + 4) * 4, 26), UiKitSkin.L("弓手", "Arc"), MirButtonVariant.Standard, () => { Class = MirClass.Archer; UpdateInterface(); });
+
+            int genW = (rw - 8) / 2;
+            MaleButton = UiKitSkin.CreateButton(this, new Point(rx, c.Y + 254), new Size(genW, 24), UiKitSkin.L("男 性", "Male"), MirButtonVariant.Standard, () => { Gender = MirGender.Male; UpdateInterface(); });
+            FemaleButton = UiKitSkin.CreateButton(this, new Point(rx + genW + 8, c.Y + 254), new Size(rw - genW - 8, 24), UiKitSkin.L("女 性", "Female"), MirButtonVariant.Standard, () => { Gender = MirGender.Female; UpdateInterface(); });
+
+            _ = new MirLabel
+            {
+                Parent = this, Location = new Point(rx, c.Y + 292), Size = new Size(rw, 18),
+                ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, NotControl = true,
+                Text = UiKitSkin.L("输入角色名称：", "Character Name:"),
+            };
+            NameTextBox = UiKitSkin.CreateInputBox(this, new Point(rx, c.Y + 314), new Size(rw, 28), out _, maxLength: Globals.MaxCharacterNameLength);
+            NameTextBox.TextBox.KeyPress += TextBox_KeyPress;
+            NameTextBox.TextBox.TextChanged += CharacterNameTextBox_TextChanged;
+            NameTextBox.SetFocus();
+
+            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 124, f.Y + 1), new Size(116, 22), UiKitSkin.L("确认创建", "Create"), MirButtonVariant.Accent, CreateCharacter);
+            OKButton.Enabled = false;
+            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, f.Y + 1), new Size(116, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Hide);
         }
 
         public override void Show()
@@ -289,55 +192,38 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdateInterface()
         {
-            MaleButton.Index = 2420;
-            FemaleButton.Index = 2423;
+            MaleButton.UiKitSelected = Gender == MirGender.Male;
+            FemaleButton.UiKitSelected = Gender == MirGender.Female;
 
-            WarriorButton.Index = 2426;
-            WizardButton.Index = 2429;
-            TaoistButton.Index = 2432;
-            AssassinButton.Index = 2435;
-            ArcherButton.Index = 2438;
-
-            switch (Gender)
-            {
-                case MirGender.Male:
-                    MaleButton.Index = 2421;
-                    break;
-                case MirGender.Female:
-                    FemaleButton.Index = 2424;
-                    break;
-            }
+            WarriorButton.UiKitSelected = Class == MirClass.Warrior;
+            WizardButton.UiKitSelected = Class == MirClass.Wizard;
+            TaoistButton.UiKitSelected = Class == MirClass.Taoist;
+            AssassinButton.UiKitSelected = Class == MirClass.Assassin;
+            ArcherButton.UiKitSelected = Class == MirClass.Archer;
 
             switch (Class)
             {
                 case MirClass.Warrior:
-                    WarriorButton.Index = 2427;
                     Description.Text = WarriorDescription;
-                    CharacterDisplay.Index = (byte)Gender == 0 ? 20 : 300; //220 : 500;
+                    CharacterDisplay.Index = (byte)Gender == 0 ? 20 : 300;
                     break;
                 case MirClass.Wizard:
-                    WizardButton.Index = 2430;
                     Description.Text = WizardDescription;
-                    CharacterDisplay.Index = (byte)Gender == 0 ? 40 : 320; //240 : 520;
+                    CharacterDisplay.Index = (byte)Gender == 0 ? 40 : 320;
                     break;
                 case MirClass.Taoist:
-                    TaoistButton.Index = 2433;
                     Description.Text = TaoistDescription;
-                    CharacterDisplay.Index = (byte)Gender == 0 ? 60 : 340; //260 : 540;
+                    CharacterDisplay.Index = (byte)Gender == 0 ? 60 : 340;
                     break;
                 case MirClass.Assassin:
-                    AssassinButton.Index = 2436;
                     Description.Text = AssassinDescription;
-                    CharacterDisplay.Index = (byte)Gender == 0 ? 80 : 360; //280 : 560;
+                    CharacterDisplay.Index = (byte)Gender == 0 ? 80 : 360;
                     break;
                 case MirClass.Archer:
-                    ArcherButton.Index = 2439;
                     Description.Text = ArcherDescription;
-                    CharacterDisplay.Index = (byte)Gender == 0 ? 100 : 140; //160 : 180;
+                    CharacterDisplay.Index = (byte)Gender == 0 ? 100 : 140;
                     break;
             }
-
-            //CharacterDisplay.Index = ((byte)_class + 1) * 20 + (byte)_gender * 280;
         }
 
         protected override void Dispose(bool disposing)

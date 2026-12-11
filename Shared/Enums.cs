@@ -1716,6 +1716,11 @@ public enum ServerPacketIds : short
     WorldNavGraph,
     LocalizedCatalogRefresh,
     MonsterPositions,
+    InventorySorted,
+    StorageSorted,
+    StorageGoldChanged,
+    HideHelmetChanged,
+    ReputationInfo,
 }
 
 public enum ClientPacketIds : short
@@ -1883,6 +1888,14 @@ public enum ClientPacketIds : short
     SetLanguage,
     RequestWorldNavGraph,
     QueryMonsterPositions,
+    SortInventory,
+    SortStorage,
+    StorageGoldChange,
+    ToggleHideHelmet,
+    RepairAllItems,
+    CollectAllMail,
+    DeleteReadMail,
+    SetActiveTitle,
 }
 
 public enum ConquestType : byte

@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 
 using C = ClientPackets;
 
@@ -16,114 +17,21 @@ namespace Client.MirScenes.Dialogs
 
         private readonly MirLabel _nameLabel, _rentalPeriodLabel;
         private readonly MirButton _lockButton, _setRentalPeriodButton, _confirmButton;
-        
+
         public ItemRentingDialog()
         {
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 264, h = 148;
             Movable = true;
-            Size = new Size(204, 109);
-            Location = new Point(Settings.ScreenWidth - Size.Width - Size.Width / 2, Size.Height * 2 + Size.Height / 2 + 15);
             Sort = true;
 
-            // Confirm Button
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("出租装备", "Rent Item"), out _nameLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point(Settings.ScreenWidth - w - w / 2, h * 2 + 24);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            _confirmButton = new MirButton
-            {
-                Index = 10,
-                HoverIndex = 11,
-                Location = new Point(130, 76),
-                Size = new Size(58, 28),
-                Library = Libraries.Prguse3,
-                Parent = this,
-                PressedIndex = 12,
-                Sound = SoundList.ButtonA,
-                Enabled = false
-            };
-            _confirmButton.Click += (o, e) =>
-            {
-                Network.Enqueue(new C.ConfirmItemRental());
-            };
+            UiKitSkin.CreateCloseButton(this, w, CancelItemRental);
 
-            // Close Button
-
-            var closeButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(180, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            closeButton.Click += (sender, args) =>
-            {
-                CancelItemRental();
-            };
-
-            // Lock Button
-
-            _lockButton = new MirButton
-            {
-                Index = 250,
-                HoverIndex = 251,
-                Location = new Point(18, 76),
-                Size = new Size(28, 25),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 252,
-                Sound = SoundList.ButtonA,
-            };
-            _lockButton.Click += (o, e) =>
-            {
-                if (RentalPeriod < 1 || RentalPeriod > 30)
-                    return;
-
-                Network.Enqueue(new C.ItemRentalLockItem());
-            };
-
-            // Set Rental Period Button
-
-            _setRentalPeriodButton = new MirButton
-            {
-                Index = 7,
-                HoverIndex = 8,
-                Location = new Point(46, 76),
-                Size = new Size(84, 28),
-                Library = Libraries.Prguse3,
-                Parent = this,
-                PressedIndex = 9,
-                Sound = SoundList.ButtonA,
-            };
-            _setRentalPeriodButton.Click += (o, e) =>
-            {
-                InputRentalPeroid();
-            };
-
-            // Name Label
-
-            _nameLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(30, 8),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
-
-            // Rental Period Label
-
-            _rentalPeriodLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(60, 42),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
-
-            // Item Cell
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
             ItemCell = new MirItemCell
             {
@@ -131,9 +39,35 @@ namespace Client.MirScenes.Dialogs
                 GridType = MirGridType.Renting,
                 Library = Libraries.Items,
                 Parent = this,
-                Location = new Point(16, 35),
+                Location = new Point(c.X + 14, c.Y + 14),
+                Size = new Size(38, 34),
                 ItemSlot = 0,
             };
+
+            _rentalPeriodLabel = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(c.X + 60, c.Y + 20),
+                Size = new Size(c.Width - 72, 22),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                NotControl = true,
+            };
+
+            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(64, 22), UiKitSkin.L("锁定", "Lock"), MirButtonVariant.Slim, () =>
+            {
+                if (RentalPeriod < 1 || RentalPeriod > 30) return;
+                Network.Enqueue(new C.ItemRentalLockItem());
+            });
+
+            _setRentalPeriodButton = UiKitSkin.CreateButton(this, new Point(f.X + 72, f.Y + 1), new Size(88, 22), UiKitSkin.L("设置天数", "Period"), MirButtonVariant.Standard, InputRentalPeroid);
+
+            _confirmButton = UiKitSkin.CreateButton(this, new Point(f.Right - 72, f.Y + 1), new Size(68, 22), UiKitSkin.L("确认", "Confirm"), MirButtonVariant.Accent, () =>
+            {
+                Network.Enqueue(new C.ConfirmItemRental());
+            });
+            _confirmButton.Enabled = false;
         }
 
         private static void CancelItemRental()
@@ -148,6 +82,7 @@ namespace Client.MirScenes.Dialogs
 
         public void InputRentalPeroid()
         {
+            if (RentalItem == null) return;
             var inputBox = new MirInputBox(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.RentItemDurationQuestion), RentalItem.FriendlyName, GameScene.Scene.GuestItemRentDialog.GuestName));
 
             inputBox.OKButton.Click += (o1, e1) =>
@@ -193,7 +128,7 @@ namespace Client.MirScenes.Dialogs
             RentalPeriod = 0;
             _confirmButton.Enabled = false;
             GameScene.User.RentalGoldAmount = 0;
-            
+
             GameScene.Scene.GuestItemRentingDialog.Reset();
 
             Unlock();
@@ -203,7 +138,8 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.Index = 253;
+            _lockButton.UiKitActive = true;
+            _lockButton.Text = UiKitSkin.L("已锁", "Locked");
             _lockButton.Enabled = false;
             _setRentalPeriodButton.Enabled = false;
 
@@ -212,7 +148,8 @@ namespace Client.MirScenes.Dialogs
 
         private void Unlock()
         {
-            _lockButton.Index = 250;
+            _lockButton.UiKitActive = false;
+            _lockButton.Text = UiKitSkin.L("锁定", "Lock");
             _lockButton.Enabled = true;
             _setRentalPeriodButton.Enabled = true;
         }
@@ -229,64 +166,19 @@ namespace Client.MirScenes.Dialogs
         private string _guestName;
 
         private MirItemCell _guestItemCell;
-    
+
         public GuestItemRentingDialog()
         {
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 264, h = 148;
             Movable = true;
-            Size = new Size(204, 109);
-            Location = new Point(Settings.ScreenWidth - Size.Width - Size.Width / 2, Size.Height * 2 + Size.Height / 2 + 15);
             Sort = true;
 
-            _lockButton = new MirButton
-            {
-                Index = 250,
-                Location = new Point(18, 76),
-                Size = new Size(28, 25),
-                Library = Libraries.Prguse,
-                Parent = this,
-                Enabled = false
-            };
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("对方装备", "Guest Item"), out _nameLabel, WindowFooterStyle.HeavyBarClean, showWatermark: false, showHeader: true);
+            Location = new Point(Settings.ScreenWidth - w - w / 2, h * 2 + 24);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            _setRentalPeriodButton = new MirButton
-            {
-                Index = 7,
-                Location = new Point(46, 76),
-                Size = new Size(84, 28),
-                Library = Libraries.Prguse3,
-                Parent = this,
-                Enabled = false
-            };
-
-            _confirmButton = new MirButton
-            {
-                Index = 10,
-                Location = new Point(130, 76),
-                Size = new Size(58, 28),
-                Library = Libraries.Prguse3,
-                Parent = this,
-                Enabled = false
-            };
-
-            _nameLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(30, 8),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
-
-            _rentalPeriodLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(60, 42),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalPeriodZeroDays)
-            };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
             _guestItemCell = new MirItemCell
             {
@@ -294,9 +186,28 @@ namespace Client.MirScenes.Dialogs
                 GridType = MirGridType.GuestRenting,
                 Library = Libraries.Items,
                 Parent = this,
-                Location = new Point(16, 35),
+                Location = new Point(c.X + 14, c.Y + 14),
+                Size = new Size(38, 34),
                 ItemSlot = 0,
             };
+
+            _rentalPeriodLabel = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(c.X + 60, c.Y + 20),
+                Size = new Size(c.Width - 72, 22),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                NotControl = true,
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalPeriodZeroDays)
+            };
+
+            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(76, 22), UiKitSkin.L("未锁定", "Unlocked"), MirButtonVariant.Slim);
+            _lockButton.Enabled = false;
+
+            _setRentalPeriodButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            _confirmButton = new MirButton { Parent = this, Visible = false, NotControl = true };
         }
 
         public void RefreshInterface()
@@ -306,7 +217,7 @@ namespace Client.MirScenes.Dialogs
 
             if (GuestLoanItem != null)
                 GameScene.Bind(GuestLoanItem);
-            
+
             Redraw();
         }
 
@@ -326,14 +237,15 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.Index = 253;
-
+            _lockButton.UiKitActive = true;
+            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
             RefreshInterface();
         }
 
         private void Unlock()
         {
-            _lockButton.Index = 250;
+            _lockButton.UiKitActive = false;
+            _lockButton.Text = UiKitSkin.L("未锁定", "Unlocked");
         }
     }
 }

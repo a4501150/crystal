@@ -90,6 +90,15 @@ Find the client window by owner PID via `CGWindowList`.
 - Live bilingual switching: client sends `C.SetLanguage`; server updates
   per-connection `Language` and replies with `S.LanguageSynced` + localized
   `S.WorldNavGraph` (no reconnect required).
+- Persistence schema is `Envir.Version = 118` (backward-compatible with v117
+  MySQL BLOBs): adds `AccountInfo.StorageGold` and `CharacterInfo.{HideHelmet,
+  Reputation, ActiveTitle}`. Account-bound `Credit` is unified in Chinese to
+  `元宝` and displayed only in `GameShopDialog` (bottom-right) and
+  `TrustMerchantDialog` (`GameShop` mode). New QoL/feature packets:
+  `C.SortInventory`/`S.InventorySorted`, `C.SortStorage`/`S.StorageSorted`,
+  `C.StorageGoldChange`/`S.StorageGoldChanged`, `C.ToggleHideHelmet`/
+  `S.HideHelmetChanged`, `C.RepairAllItems`, `C.CollectAllMail`,
+  `C.DeleteReadMail`, `C.SetActiveTitle`/`S.ReputationInfo` (`TitleCatalog`).
 - Quest progress records drop stale entries on DB schema changes; `CheckCompleted`
   re-seeds them. Inspect/repair with `TranslationTool charquests|uncomplete <name>`.
 - Quest `NpcIndex`/`FinishNpcIndex` are LIVE server ObjectIDs captured when the
@@ -194,35 +203,58 @@ Find the client window by owner PID via `CGWindowList`.
     {LabelFieldName:text}, `page` (character|status|state|skill). Injection calls the
     dialog's RefreshInterface so derived labels recompute. Hero-only dialogs render
     on hero-less accounts via a fabricated UserHeroObject that is disposed after the
-    draw. `GET /ui/components` — base-widget gallery (OrnateFrame sizes, PillButton,
-    Title GOTO-family buttons, Prguse glyphs, label styles, item icons) rendered on
-    synthetic `component-*` canvases.
+    draw. `GET /ui/components` — base-widget & full-game/mobile blueprint gallery
+    showcasing `UiKit` (`component-uikit-ab961`, `component-uikit-windows`,
+    `component-uikit-controls`, `component-uikit-hud-chat`,
+    `component-uikit-char-inv`, `component-uikit-skill-trade`,
+    `component-uikit-login-select`, `component-uikit-npc-shop`,
+    `component-uikit-quest-mail`, `component-uikit-guild-social`,
+    `component-uikit-storage-market`, `component-uikit-map-option`,
+    `component-uikit-tooltips`, `component-uikit-mobile-hud`,
+    `component-uikit-mobile-skills`) in `OrnateBronze`, plus legacy slice/button/icon cards.
 
-- `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`).
-  `OrnateFrame.Draw(x,y,w,h)` is fully code-drawn (band + gold border line +
-  inner frame line + dark interior; Edge=18) — use where no atlas source
-  exists. `PillButton` is a gold pill. Header text of framed panels must
-  start at y+20 (`OrnateFrame.HeaderInset`) so it sits in the dark
-  interior, not on the band.
-  `NineSlice.Draw(x,y,w,h,FrameSource)` is the texture-quoted alternative
-  (user-approved direction): assembles a resizable panel live from an
-  EXISTING atlas frame — authentic corner pieces (right side mirrors the
-  left; source frames bake scroll arrows/close buttons into their right
-  edge), 18px border-profile strips (never sample wider: interior marks
-  touching the inner line leak into the tiling), mirror-tiled interior
-  patch from a measured clean region, and TL/TR corner slivers punched
-  with the tiled interior to hide vignette-toned steps. Prguse frames
-  950/960/961 are 316x466 logical with the art filling the whole region
-  (`GetOffSet`=0) — measured FrameSources live in DebugServer.SliceSource.
-  Review samples: `/ui` component-slice950/960/961 (raw vs same-size),
-  component-slicesize (free sizes), component-sliceparts (piece debug).
-  The approved pattern for buttons is the same quoting principle:
-  `MirButton { Library=Libraries.Title, Index/HoverIndex/PressedIndex }`
-  (e.g. 827/828/829 WORLD MAP — label text is baked into the art, code
-  never draws it).
+- `Client.KNI/Ui/` + `AssetCompiler/UiKitCompiler.cs` — modular Mir2 UI
+  component system (namespace `Client.MirUi`). All scenes (`LoginScene`,
+  `SelectScene`, `NewCharacterDialog`, `GameScene`), modal popups
+  (`MirMessageBox`, `MirInputBox`, `MirAmountBox`), hover tooltips
+  (`UiKitTooltip`), and all 50+ game dialogs are migrated onto 2x Retina
+  `UiKit` chrome (`UiKitSkin.ApplyWindow`, `MirButton.UseUiKit`,
+  `MirItemCell.DrawUiKitSlot`, `MirCheckBox.UseUiKit`) with `DrawControlTexture = false`
+  so zero mid-Draw RT purple flashes occur.
+  - **Offline asset pipeline (`compile-uikit`)**: extracts & cleans authentic 2x
+    UI parts directly from `Prguse`/`Prguse2`/`Title` into inspectable PNGs
+    under `GameData/Assets/UiKit/bronze/` (manual edits in
+    `GameData/Assets/UiKit/overrides/bronze/<part>.png` take precedence),
+    applies cosine periodic cross-fade blending for zero-seam tiling, extracts
+    anchored floral watermark decals from `Prguse#961`, the fiery golden
+    Dragon-Crest HP/MP orb bezel from `Prguse#1/#4/#6`, and HUD toolbar micro-icons,
+    circular medallions & Weight/Gold/Credit badges (`Prguse#1900-1914`, `#826-828`,
+    `#1960-1962`, `#1`, `Title#749`), class emblems (`Prguse#100-104`), and paperdoll base
+    bodies (`Prguse#340-341`), packing all 96 `OrnateBronze` parts into a single
+    lossless 2x page at
+    `GameData/AssetsCompiled/atlases/UiKit/{atlas.json,uikit.json,page_000.webp}`.
+    Additional themes must be authentic independent art packs (never hue-shifted
+    recolors). Rebuild via:
+    `dotnet Build/AssetCompiler/Debug/AssetCompiler.dll compile-uikit --assets GameData/Assets --out GameData/AssetsCompiled`.
+  - **Composable controls**: `UiKit` (low-level 15-slice/9-slice/3-slice/tiled
+    renderer; call `UiKit.Prewarm()` during Update/init before Draw),
+    `MirWindowFrame` (15-slice header + seamless rails + `HeavyBar`/`HeavyBarClean`/`Slim`
+    footer + anchored watermark + built-in close `X` + `HeaderBounds`/
+    `ContentBounds`/`FooterBounds`), `MirInsetBox`, `MirDivider` (H/V),
+    `MirSectionHeader`, `MirTooltipFrame`, `MirSkinButton` (3-slice
+    `Standard`/`Hero`/`Slim`/`Accent` with `Active` and `Selected` states for
+    arbitrary EN/ZH width), `MirSkinTabBar`/`MirSkinTab`, `MirSkinCheckBox`,
+    `MirSkinScrollBar`, `MirSkinInput` (wraps native IME `MirTextBox`),
+    `MirSkinProgressBar` (`Standard`/`Slim` + cleaned `Prguse2#423` frame +
+    HP/MP/XP/Gold fills), `MirItemSlot`, `MirVitalOrb` (`Prguse#1/#4/#6`
+    Dragon-Crest split HP/MP or Warrior HP-only orb), `MirHudIconButton`
+    (sapphire HUD icons & circular medallions), `MirStatBadge` (Weight/Gold/Credit),
+    `MirHighlightCard`, `MirPaperdollStage`, and `MirSpriteBox`.
+  - `OrnateFrame`/`PillButton`/`NineSlice` remain as fallback/legacy helpers.
   - `POST /click?id=&link=`, `/text?id=` (UTF-8 body), `/chat`, `/focus`,
     `/move` (`save=1`), `/walk`, `/logout`, `/target?name=`,
-    `/language?lang=English|Chinese`, `/lock?id=&tab=&toggle=1&clear=1`,
+    `/language?lang=English|Chinese`,
+    `/lock?id=&tab=&toggle=1&clear=1`,
     `/autopath?map=&x=&y=&npc=&monster=&label=&cancel=1`,
     `/rt?which=floor|light|scene|maprt|screen|mapinfo|input|reflect|handle|textprobe|mouseat|clickat`.
 - Synthetic world clicks: call `mouseat?x=&y=` FIRST, then `clickat?x=&y=`.

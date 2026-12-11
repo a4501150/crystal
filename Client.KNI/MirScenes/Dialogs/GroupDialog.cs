@@ -1,8 +1,12 @@
-﻿using Client.MirControls;
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -17,152 +21,122 @@ namespace Client.MirScenes.Dialogs
         public MirButton SwitchButton, CloseButton, AddButton, DelButton;
         public MirLabel[] GroupMembers;
 
+        private MirSectionHeader _partyHeader;
+        private MirHighlightCard[] _memberCards;
+
         public GroupDialog()
         {
-            Index = 120;
-            Library = Libraries.Prguse;
+            const int w = 360, h = 346;
             Movable = true;
             Sort = true;
-            Location = Center;
+            Visible = false;
 
-            GroupMembers = new MirLabel[Globals.MaxGroup];
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("队伍成员", "Group"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            GroupMembers[0] = new MirLabel
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            _partyHeader = new MirSectionHeader
             {
-                AutoSize = true,
-                Location = new Point(16, 33),
                 Parent = this,
-                NotControl = false,
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 8, 22),
+                Text = UiKitSkin.L("当前队伍 (0 / 11)", "Party (0 / 11)"),
             };
 
-            for (int i = 1; i < GroupMembers.Length; i++)
+            var membersBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 30), Size = new Size(c.Width - 8, c.Height - 36), NotControl = true };
+
+            GroupMembers = new MirLabel[Globals.MaxGroup];
+            _memberCards = new MirHighlightCard[Globals.MaxGroup];
+            int colW = (membersBox.Size.Width - 18) / 2;
+
+            for (int i = 0; i < GroupMembers.Length; i++)
             {
+                int cx, cy, cw;
+                if (i == 0)
+                {
+                    cx = 6; cy = 6; cw = membersBox.Size.Width - 12;
+                }
+                else
+                {
+                    int idx = i - 1;
+                    cx = 6 + (idx % 2) * (colW + 6);
+                    cy = 44 + (idx / 2) * 36;
+                    cw = colW;
+                }
+
+                var card = new MirHighlightCard
+                {
+                    Parent = membersBox,
+                    Location = new Point(cx, cy),
+                    Size = new Size(cw, 32),
+                    Selected = i == 0,
+                    Visible = i == 0,
+                };
+                _memberCards[i] = card;
+
                 GroupMembers[i] = new MirLabel
                 {
-                    AutoSize = true,
-                    Location = new Point(((i + 1) % 2) * 100 + 16, 55 + ((i - 1) / 2) * 20),
-                    Parent = this,
+                    AutoSize = false,
+                    Location = new Point(10, 6),
+                    Size = new Size(cw - 20, 20),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 8.5F, i == 0 ? FontStyle.Bold : FontStyle.Regular),
+                    ForeColour = i == 0 ? UiKitSkin.GoldValueColour : UiKitSkin.WarmBodyColour,
+                    OutLine = true,
+                    Parent = card,
                     NotControl = false,
                 };
             }
 
-            TitleLabel = new MirImageControl
-            {
-                Index = 5,
-                Library = Libraries.Title,
-                Location = new Point(18, 8),
-                Parent = this
-            };
+            SwitchButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(92, 22),
+                UiKitSkin.L("允许组队", "Allow"), MirButtonVariant.Slim, () => Network.Enqueue(new C.SwitchGroup { AllowGroup = !AllowGroup }));
+            SwitchButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupSwitch);
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(206, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+            AddButton = UiKitSkin.CreateButton(this, new Point(f.X + 102, f.Y + 1), new Size(88, 22),
+                UiKitSkin.L("邀请成员", "Invite"), MirButtonVariant.Standard, AddMember);
+            AddButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupAdd);
 
-            SwitchButton = new MirButton
-            {
-                HoverIndex = 115,
-                Index = 114,
-                Location = new Point(25, 219),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 116,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupSwitch)
-            };
-            SwitchButton.Click += (o, e) => Network.Enqueue(new C.SwitchGroup { AllowGroup = !AllowGroup });
+            DelButton = UiKitSkin.CreateButton(this, new Point(f.X + 196, f.Y + 1), new Size(76, 22),
+                UiKitSkin.L("踢出", "Kick"), MirButtonVariant.Slim, DelMember);
+            DelButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupRemove);
 
-            AddButton = new MirButton
-            {
-                HoverIndex = 134,
-                Index = 133,
-                Location = new Point(70, 219),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 135,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupAdd)
-            };
-            AddButton.Click += (o, e) => AddMember();
-
-            DelButton = new MirButton
-            {
-                HoverIndex = 137,
-                Index = 136,
-                Location = new Point(140, 219),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 138,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupRemove)
-            };
-            DelButton.Click += (o, e) => DelMember();
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 68, f.Y + 1), new Size(64, 22),
+                UiKitSkin.L("关闭", "Close"), MirButtonVariant.Standard, Hide);
 
             BeforeDraw += GroupPanel_BeforeDraw;
-
             GroupList.Clear();
         }
 
         private void GroupPanel_BeforeDraw(object sender, EventArgs e)
         {
-            if (GroupList.Count == 0)
-            {
-                AddButton.Index = 130;
-                AddButton.HoverIndex = 131;
-                AddButton.PressedIndex = 132;
-            }
-            else
-            {
-                AddButton.Index = 133;
-                AddButton.HoverIndex = 134;
-                AddButton.PressedIndex = 135;
-            }
-            if (GroupList.Count > 0 && GroupList[0] != MapObject.User.Name)
-            {
-                AddButton.Visible = false;
-                DelButton.Visible = false;
-            }
-            else
-            {
-                AddButton.Visible = true;
-                DelButton.Visible = true;
-            }
+            string leaderStr = GroupList.Count > 0 ? $"  ·  {UiKitSkin.L("队长", "Lead")}：{GroupList[0]}" : string.Empty;
+            _partyHeader.Text = UiKitSkin.L($"当前队伍 ({GroupList.Count} / {Globals.MaxGroup}){leaderStr}", $"Party ({GroupList.Count} / {Globals.MaxGroup}){leaderStr}");
 
-            if (AllowGroup)
-            {
-                SwitchButton.Index = 117;
-                SwitchButton.HoverIndex = 118;
-                SwitchButton.PressedIndex = 119;
-            }
-            else
-            {
-                SwitchButton.Index = 114;
-                SwitchButton.HoverIndex = 115;
-                SwitchButton.PressedIndex = 116;
-            }
+            AddButton.Text = GroupList.Count == 0
+                ? UiKitSkin.L("创建队伍", "Create")
+                : UiKitSkin.L("邀请成员", "Invite");
+
+            bool canManage = GroupList.Count == 0 || GroupList[0] == MapObject.User.Name;
+            AddButton.Visible = canManage;
+            DelButton.Visible = canManage;
+
+            SwitchButton.UiKitActive = AllowGroup;
+            SwitchButton.UiKitSelected = AllowGroup;
+            SwitchButton.Text = AllowGroup ? UiKitSkin.L("✓ 允许组队", "✓ Allowed") : UiKitSkin.L("拒绝组队", "Blocked");
 
             for (int i = 0; i < GroupMembers.Length; i++)
-                GroupMembers[i].Text = i >= GroupList.Count ? string.Empty : GroupList[i];
-
-            foreach (var player in GroupMembersMap)
             {
-                for (int i = 0; i < GroupMembers.Length; i++)
-                {
-                    string playersName = GroupMembers[i].Text;
-
-                    if (player.Key == playersName)
-                        GroupMembers[i].Hint = player.Value;
-                }
+                bool has = i < GroupList.Count;
+                _memberCards[i].Visible = has || i == 0;
+                _memberCards[i].Selected = has && i == 0;
+                _memberCards[i].Empty = !has;
+                GroupMembers[i].Text = has ? (i == 0 ? "★ " + GroupList[i] : GroupList[i]) : (i == 0 ? UiKitSkin.L("尚未加入队伍", "Not in a party") : string.Empty);
+                GroupMembers[i].Hint = has && GroupMembersMap.TryGetValue(GroupList[i], out var map) ? map : string.Empty;
             }
-
-
         }
 
         public void AddMember(string name)
@@ -190,13 +164,11 @@ namespace Client.MirScenes.Dialogs
             }
             if (GroupList.Count > 0 && GroupList[0] != MapObject.User.Name)
             {
-
                 GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouAreNotGroupLeader), ChatType.System);
                 return;
             }
 
             MirInputBox inputBox = new MirInputBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupAddEnterName));
-
             inputBox.OKButton.Click += (o, e) =>
             {
                 Network.Enqueue(new C.AddMember { Name = inputBox.InputTextBox.Text });
@@ -204,17 +176,16 @@ namespace Client.MirScenes.Dialogs
             };
             inputBox.Show();
         }
+
         private void DelMember()
         {
             if (GroupList.Count > 0 && GroupList[0] != MapObject.User.Name)
             {
-
                 GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouAreNotGroupLeader), ChatType.System);
                 return;
             }
 
             MirInputBox inputBox = new MirInputBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupRemoveEnterName));
-
             inputBox.OKButton.Click += (o, e) =>
             {
                 Network.Enqueue(new C.DelMember { Name = inputBox.InputTextBox.Text });

@@ -154,6 +154,16 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
         //Game
         public static string AccountID = "",
                              Password = "";
+        public static bool RememberAccount = true;
+        public static bool AutoLogin = false;
+
+        //Combat Assist (Client-side Auto-Potion, Auto-Cast & Skill Combo)
+        public static bool AutoPotEnabled = false;
+        public static int AutoPotHpPercent = 55;
+        public static int AutoPotMpPercent = 35;
+        public static bool AutoCastEnabled = false;
+        public static bool ComboEnabled = false;
+        public static Spell[] ComboSpells = new Spell[4];
 
         public static bool
             SkillMode = false,
@@ -259,6 +269,15 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             //Game
             AccountID = Reader.ReadString("Game", "AccountID", AccountID);
             Password = Reader.ReadString("Game", "Password", Password);
+            RememberAccount = Reader.ReadBoolean("Game", "RememberAccount", RememberAccount);
+            AutoLogin = Reader.ReadBoolean("Game", "AutoLogin", AutoLogin);
+            AutoPotEnabled = Reader.ReadBoolean("Game", "AutoPotEnabled", AutoPotEnabled);
+            AutoPotHpPercent = Math.Clamp(Reader.ReadInt32("Game", "AutoPotHpPercent", AutoPotHpPercent), 10, 95);
+            AutoPotMpPercent = Math.Clamp(Reader.ReadInt32("Game", "AutoPotMpPercent", AutoPotMpPercent), 10, 95);
+            AutoCastEnabled = Reader.ReadBoolean("Game", "AutoCastEnabled", AutoCastEnabled);
+            ComboEnabled = Reader.ReadBoolean("Game", "ComboEnabled", ComboEnabled);
+            for (int i = 0; i < ComboSpells.Length; i++)
+                ComboSpells[i] = (Spell)Reader.ReadInt32("Game", "ComboSpell" + i, (int)ComboSpells[i]);
 
             SkillMode = Reader.ReadBoolean("Game", "SkillMode", SkillMode);
             SkillBar = Reader.ReadBoolean("Game", "SkillBar", SkillBar);
@@ -365,8 +384,17 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             Reader.Write("Sound", "CleanMinutes", SoundCleanMinutes);
 
             //Game
-            Reader.Write("Game", "AccountID", AccountID);
-            Reader.Write("Game", "Password", Password);
+            Reader.Write("Game", "AccountID", RememberAccount ? AccountID : string.Empty);
+            Reader.Write("Game", "Password", AutoLogin ? Password : string.Empty);
+            Reader.Write("Game", "RememberAccount", RememberAccount);
+            Reader.Write("Game", "AutoLogin", AutoLogin);
+            Reader.Write("Game", "AutoPotEnabled", AutoPotEnabled);
+            Reader.Write("Game", "AutoPotHpPercent", AutoPotHpPercent);
+            Reader.Write("Game", "AutoPotMpPercent", AutoPotMpPercent);
+            Reader.Write("Game", "AutoCastEnabled", AutoCastEnabled);
+            Reader.Write("Game", "ComboEnabled", ComboEnabled);
+            for (int i = 0; i < ComboSpells.Length; i++)
+                Reader.Write("Game", "ComboSpell" + i, (int)ComboSpells[i]);
             Reader.Write("Game", "SkillMode", SkillMode);
             Reader.Write("Game", "SkillBar", SkillBar);
             //Reader.Write("Game", "SkillSet", SkillSet);

@@ -101,74 +101,49 @@ namespace Client.MirScenes.Dialogs
 
         public BigMapDialog()
         {
-            Index = 820;
-            Library = Libraries.Title;
+            const int w = 738, h = 496;
             Sort = true;
-            Location = Center;
+            Movable = true;
             NotControl = false;
 
-            ScrollUpButton = new MirButton
-            {
-                Index = 197,
-                HoverIndex = 198,
-                PressedIndex = 199,
-                Location = new Point(Size.Width - 21, 48),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            ScrollUpButton.Click += (o, e) => ScrollUp();
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("世界地图", "Big Map"), out TitleLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            ScrollDownButton = new MirButton
-            {
-                Index = 207,
-                HoverIndex = 208,
-                PressedIndex = 209,
-                Location = new Point(Size.Width - 21, 417),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            ScrollDownButton.Click += (o, e) => ScrollDown();
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            ScrollBar = new MirButton
-            {
-                Index = 205,
-                HoverIndex = 206,
-                PressedIndex = 206,
-                Location = new Point(Size.Width - 21, ScrollUpButton.Location.Y + 13),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Movable = true,
-                Sound = SoundList.ButtonA,
-            };
+            // Map viewport inset & right NPC list inset
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(518, c.Height - 8), NotControl = true };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 528, c.Y + 4), Size = new Size(c.Width - 552, c.Height - 40), NotControl = true };
+
+            ScrollUpButton = UiKitSkin.CreateButton(this, new Point(w - 26, c.Y + 4), new Size(16, 16), "▲", MirButtonVariant.Slim, ScrollUp);
+            ScrollDownButton = UiKitSkin.CreateButton(this, new Point(w - 26, c.Bottom - 54), new Size(16, 16), "▼", MirButtonVariant.Slim, ScrollDown);
+
+            ScrollBar = UiKitSkin.CreateButton(this, new Point(w - 26, ScrollUpButton.Location.Y + 18), new Size(16, 20), "", MirButtonVariant.Slim);
+            ScrollBar.Movable = true;
             ScrollBar.OnMoving += (o, e) =>
             {
                 if (currentRecord == null || GapPerRow <= 0.0001f) return;
 
                 var y = ScrollBar.Location.Y;
-                if (y < 61)
-                    y = 61;
-                if (y > 398)
-                    y = 398;
+                int minY = ScrollUpButton.Location.Y + 18;
+                int maxY = Math.Max(minY, ScrollDownButton.Location.Y - 22);
+                y = Math.Clamp(y, minY, maxY);
 
                 int maxOffset = Math.Max(0, currentRecord.NPCButtons.Count - MaximumRows);
-                var row = (int)Math.Round((y - (ScrollUpButton.Location.Y + 13)) / GapPerRow);
+                var row = (int)Math.Round((y - minY) / GapPerRow);
                 ScrollOffset = Math.Clamp(row, 0, maxOffset);
                 SetNPCButtonVisibility(true);
             };
 
-            WorldButton = new MirButton
-            {
-                Index = 827,
-                HoverIndex = 828,
-                PressedIndex = 829,
-                Location = new Point(250, Size.Height - 33),
-                Library = Libraries.Title,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            WorldButton.Click += (o, e) =>
+            SearchTextBox = UiKitSkin.CreateInputBox(this, new Point(f.X + 4, f.Y + 1), new Size(148, 22), out _, maxLength: Globals.MaxChatLength);
+            SearchTextBox.TextBox.KeyPress += SearchTextBox_KeyPress;
+
+            SearchButton = UiKitSkin.CreateButton(this, new Point(f.X + 156, f.Y + 1), new Size(56, 22), UiKitSkin.L("搜索", "Find"), MirButtonVariant.Slim, Search);
+            SearchButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SearchForNPCs);
+
+            WorldButton = UiKitSkin.CreateButton(this, new Point(f.X + 226, f.Y + 1), new Size(92, 22), UiKitSkin.L("世界总览", "World Map"), MirButtonVariant.Standard, () =>
             {
                 if (WorldOverview != null && WorldOverview.Visible)
                 {
@@ -179,106 +154,43 @@ namespace Client.MirScenes.Dialogs
                 {
                     OpenWorldOverview();
                 }
-            };
+            });
 
-            MyLocationButton = new MirButton
+            MyLocationButton = UiKitSkin.CreateButton(this, new Point(f.X + 324, f.Y + 1), new Size(92, 22), UiKitSkin.L("当前位置", "My Pos"), MirButtonVariant.Standard, TargetMyLocation);
+
+            CoordinateLabel = new MirLabel
             {
-                Index = 824,
-                HoverIndex = 825,
-                PressedIndex = 826,
-                Location = new Point(400, Size.Height - 33),
-                Library = Libraries.Title,
+                AutoSize = false,
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Location = new Point(f.X + 422, f.Y + 2),
+                Size = new Size(106, 20),
                 Parent = this,
-                Sound = SoundList.ButtonA,
+                NotControl = true,
             };
-            MyLocationButton.Click += (o, e) => TargetMyLocation();
 
+            TeleportToButton = UiKitSkin.CreateButton(this, new Point(f.Right - 180, f.Y + 1), new Size(96, 22), UiKitSkin.L("寻路 / 传送", "Go / Tele"), MirButtonVariant.Accent, TeleportToNPC);
+            TeleportToButton.Enabled = false;
 
-            TeleportToButton = new MirButton
-            {
-                Index = 821,
-                HoverIndex = 822,
-                PressedIndex = 823,
-                DisabledIndex = 823,
-                Enabled = false,
-                Location = new Point(Size.Width - 122, 432),
-                Library = Libraries.Title,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            TeleportToButton.Click += (o, e) => TeleportToNPC();
-
-            SearchButton = new MirButton
-            {
-                Index = 1340,
-                HoverIndex = 1341,
-                PressedIndex = 1342,
-                Enabled = true,
-                Location = new Point(23, Size.Height - 36),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SearchForNPCs)
-            };
-            SearchButton.Click += (o, e) => Search();
-
-            SearchTextBox = new MirTextBox
-            {
-                Location = new Point(59, Size.Height - 27),
-                Parent = this,
-                Font = new Font(Settings.FontName, 8F),
-                Size = new Size(130, 10),
-                MaxLength = Globals.MaxChatLength
-            };
-            SearchTextBox.TextBox.KeyPress += SearchTextBox_KeyPress;
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 78, f.Y + 1), new Size(74, 22), UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
 
             ViewPort = new BigMapViewPort()
             {
                 Parent = this
             };
 
-            CoordinateLabel = new MirLabel
-            {
-                AutoSize = true,
-                ForeColour = Color.White,
-                Location = new Point(519, 435),
-                Parent = this,
-            };
-
-            TitleLabel = new MirLabel
-            {
-                ForeColour = Color.White,
-                Parent = this,
-                AutoSize = false,
-                Size = new Size(699, 20),
-                Location = new Point(19, 6),
-                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
-                DrawFormat = TextFormatFlags.HorizontalCenter
-            };
-
             WorldMap = new WorldMapImage()
             {
                 Parent = this,
-                Location = new Point(10, 0)
+                Location = new Point(12, 34)
             };
 
             WorldOverview = new WorldOverviewPanel()
             {
                 Parent = this,
-                Location = new Point(14, 44),
+                Location = new Point(16, 42),
             };
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(Size.Width - 25, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
 
             SearchTextBox.Enabled = false;
         }

@@ -19,9 +19,10 @@ namespace Client.MirUi
         public MLibrary Library;
         public int Index;
 
-        public int Corner = 32;          // corner piece size — must cover the full ornament
-        public int Strip = 18;           // edge strip width = border profile only
-        public int BottomMargin = 46;    // bottom band height incl. border
+        public int Corner = 32;          // corner piece width — must cover the full ornament
+        public int TopHeight = 34;       // full header bar height incl. inner gold rule
+        public int Strip = 10;           // side border profile thickness
+        public int BottomMargin = 36;    // bottom band height incl. border
         public int Tile = 128;           // tiling step for strips / interior (bigger = fewer mirror seams)
 
         /// <summary>Clean material region inside the source frame
@@ -51,56 +52,38 @@ namespace Client.MirUi
         public static void Draw(int x, int y, int width, int height, FrameSource src)
         {
             if (src?.Library == null) return;
-            if (width < src.Corner * 2 + 4 || height < src.Corner + src.BottomMargin + 4) return;
+            if (width < src.Corner * 2 + 4 || height < src.TopHeight + src.BottomMargin + 4) return;
             if (!src.Library.TryGetAtlasFrameRegion(src.Index, out var tex, out var frame, out float scale))
                 return;
 
-            int cs = Math.Min(src.Corner, (int)(frame.Width / scale) / 2);
-            int st = Math.Min(src.Strip, cs);   // border profile thickness
-            int bm = Math.Min(src.BottomMargin, (int)(frame.Height / scale) - cs);
-            int tile = Math.Max(8, src.Tile);
             int fw = (int)(frame.Width / scale);
             int fh = (int)(frame.Height / scale);
+            int cs = Math.Min(src.Corner, fw / 2);
+            int th = Math.Min(src.TopHeight, fh / 2);
+            int st = Math.Min(src.Strip, cs);
+            int bm = Math.Min(src.BottomMargin, fh - th);
+            int tile = Math.Max(8, src.Tile);
 
-            // interior material first, tiled across the WHOLE panel — the
-            // border pieces below overlay it, so there are no gaps even
-            // though the strips are narrower than the corners.
+            // Interior material clipped strictly to the interior rect
             if (src.InteriorPatch.Width > 0 && src.InteriorPatch.Height > 0)
-                TileBoth(tex, frame, scale, src.InteriorPatch, x, y, width, height);
+                TileBoth(tex, frame, scale, src.InteriorPatch,
+                    x + st, y + th, Math.Max(1, width - st * 2), Math.Max(1, height - th - bm));
 
-            // edge strips: source columns/rows of the border profile ONLY
-            // (st <= the ~18px profile), so baked marks that touch the inner
-            // frame line (dividers, mottled art) never leak into the tiling.
-            // Right strips mirror the LEFT ones: source frames bake content
-            // into their right edge (scroll arrows, close buttons).
-            TileX(tex, frame, scale, cs, 0, Math.Min(tile, fw - cs * 2), st,
-                  x + cs, y, width - cs * 2, st, SpriteEffects.None);                                   // top
+            // Edge strips (right strip mirrors the clean left strip)
+            TileX(tex, frame, scale, cs, 0, Math.Min(tile, fw - cs * 2), th,
+                  x + cs, y, width - cs * 2, th, SpriteEffects.None);
             TileX(tex, frame, scale, cs, fh - bm, Math.Min(tile, fw - cs * 2), bm,
-                  x + cs, y + height - bm, width - cs * 2, bm, SpriteEffects.None);                     // bottom
-            TileY(tex, frame, scale, 0, cs, st, Math.Min(tile, fh - cs - bm),
-                  x, y + cs, st, height - cs - bm, SpriteEffects.None);                                 // left
-            TileY(tex, frame, scale, 0, cs, st, Math.Min(tile, fh - cs - bm),
-                  x + width - st, y + cs, st, height - cs - bm, SpriteEffects.FlipHorizontally);        // right (mirrored left)
+                  x + cs, y + height - bm, width - cs * 2, bm, SpriteEffects.None);
+            TileY(tex, frame, scale, 0, th, st, Math.Min(tile, fh - th - bm),
+                  x, y + th, st, height - th - bm, SpriteEffects.None);
+            TileY(tex, frame, scale, 0, th, st, Math.Min(tile, fh - th - bm),
+                  x + width - st, y + th, st, height - th - bm, SpriteEffects.FlipHorizontally);
 
-            // corner pieces last, on top. Right-side pieces mirror the LEFT
-            // ones; the border profile is symmetric so the mirrored texture
-            // is indistinguishable.
-            Blit(tex, frame, scale, 0, 0, cs, cs, x, y, cs, cs, SpriteEffects.None);                                      // TL
-            Blit(tex, frame, scale, 0, 0, cs, cs, x + width - cs, y, cs, cs, SpriteEffects.FlipHorizontally);              // TR (mirrored TL)
-            Blit(tex, frame, scale, 0, fh - bm, cs, bm, x, y + height - bm, cs, bm, SpriteEffects.None);                    // BL
-            Blit(tex, frame, scale, 0, fh - bm, cs, bm, x + width - cs, y + height - bm, cs, bm, SpriteEffects.FlipHorizontally); // BR (mirrored BL)
-
-            // The top corner pieces extend past the border profile into the
-            // interior zone; their sliver carries the source frame's own
-            // vignette-toned interior, which steps against the tiled patch.
-            // Redraw the tiled interior there (grid-aligned, so seamless).
-            if (src.InteriorPatch.Width > 0 && src.InteriorPatch.Height > 0 && cs > st)
-            {
-                PunchInterior(tex, frame, scale, src.InteriorPatch,
-                    x, y, st, st, cs - st, cs - st, width, height);                                  // TL
-                PunchInterior(tex, frame, scale, src.InteriorPatch,
-                    x, y, width - cs + st, st, cs - st, cs - st, width, height);                     // TR
-            }
+            // Corner pieces (right side mirrors clean left corners)
+            Blit(tex, frame, scale, 0, 0, cs, th, x, y, cs, th, SpriteEffects.None);
+            Blit(tex, frame, scale, 0, 0, cs, th, x + width - cs, y, cs, th, SpriteEffects.FlipHorizontally);
+            Blit(tex, frame, scale, 0, fh - bm, cs, bm, x, y + height - bm, cs, bm, SpriteEffects.None);
+            Blit(tex, frame, scale, 0, fh - bm, cs, bm, x + width - cs, y + height - bm, cs, bm, SpriteEffects.FlipHorizontally);
         }
 
         static void Blit(Microsoft.Xna.Framework.Graphics.Texture2D tex, XnaRectangle frame, float scale,
@@ -120,8 +103,10 @@ namespace Client.MirUi
             for (int cx = 0; cx < w; cx += sw, i++)
             {
                 int dw = Math.Min(sw, w - cx);
-                var fx = (i % 2 == 1 && dw == sw) ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-                Blit(tex, frame, scale, sx, sy, sw, sh, dx + cx, dy, dw, h, fx | baseFx);
+                bool flip = (i % 2 == 1);
+                var fx = flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+                int srcX = flip ? sx + (sw - dw) : sx;
+                Blit(tex, frame, scale, srcX, sy, dw, sh, dx + cx, dy, dw, h, fx | baseFx);
             }
         }
 
@@ -132,42 +117,10 @@ namespace Client.MirUi
             for (int cy = 0; cy < h; cy += sh, i++)
             {
                 int dh = Math.Min(sh, h - cy);
-                var fy = (i % 2 == 1 && dh == sh) ? SpriteEffects.FlipVertically : SpriteEffects.None;
-                Blit(tex, frame, scale, sx, sy, sw, sh, dx, dy + cy, w, dh, fy | baseFx);
-            }
-        }
-
-        // Redraws the tiled-interior content for a small window given in
-        // panel-local coords, replicating TileBoth's grid alignment and
-        // mirror flips exactly, so the result blends invisibly with the
-        // surrounding tiled material.
-        static void PunchInterior(Microsoft.Xna.Framework.Graphics.Texture2D tex, XnaRectangle frame, float scale,
-            SdRectangle patch, int x, int y, int px, int py, int ww, int hh, int panelW, int panelH)
-        {
-            int pw = patch.Width, ph = patch.Height;
-            int oy = 0;
-            while (oy < hh)
-            {
-                int row = (py + oy) / ph;
-                int v = (py + oy) % ph;
-                int dispH = Math.Min(ph, panelH - row * ph);   // displayed height of this tile row
-                int ch = Math.Min(hh - oy, dispH - v);
-                int ox = 0;
-                while (ox < ww)
-                {
-                    int col = (px + ox) / pw;
-                    int u = (px + ox) % pw;
-                    int dispW = Math.Min(pw, panelW - col * pw);
-                    int cw = Math.Min(ww - ox, dispW - u);
-                    bool fx = (col % 2 == 1), fy = (row % 2 == 1);
-                    // a flipped tile shows patch pixel (pw-1-t) at tile-local t
-                    int su = fx ? pw - u - cw : u;
-                    int sv = fy ? ph - v - ch : v;
-                    Blit(tex, frame, scale, patch.X + su, patch.Y + sv, cw, ch,
-                         x + px + ox, y + py + oy, cw, ch, SpriteEffects.None);
-                    ox += cw;
-                }
-                oy += ch;
+                bool flip = (i % 2 == 1);
+                var fy = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
+                int srcY = flip ? sy + (sh - dh) : sy;
+                Blit(tex, frame, scale, sx, srcY, sw, dh, dx, dy + cy, w, dh, fy | baseFx);
             }
         }
 

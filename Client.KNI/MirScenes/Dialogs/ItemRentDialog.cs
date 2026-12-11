@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -13,126 +14,58 @@ namespace Client.MirScenes.Dialogs
 
         public ItemRentDialog()
         {
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 248, h = 136;
             Movable = true;
-            Size = new Size(204, 109);
-            Location = new Point(Settings.ScreenWidth - Size.Width - Size.Width / 2, Size.Height + Size.Height / 2);
             Sort = true;
 
-            var closeButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(180, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            closeButton.Click += (sender, args) =>
-            {
-                CancelItemRental();
-            };
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("租赁租金", "Rental Fee"), out _nameLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point(Settings.ScreenWidth - w - w / 2, h + h / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            _lockButton = new MirButton
-            {
-                Index = 250,
-                HoverIndex = 251,
-                Location = new Point(22, 76),
-                Size = new Size(28, 25),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 252,
-                Sound = SoundList.ButtonA,
-            };
-            _lockButton.Click += (o, e) =>
-            {
-                if (GameScene.User.RentalGoldAmount < 1)
-                    return;
+            UiKitSkin.CreateCloseButton(this, w, CancelItemRental);
 
-                Network.Enqueue(new C.ItemRentalLockFee());
-            };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
-            _rentalPriceButton = new MirButton
-            {
-                Index = 28,
-                Location = new Point(18, 46),
-                Size = new Size(32, 17),
-                Library = Libraries.Prguse,
-                Parent = this,
-                Sound = SoundList.Gold,
-            };
-            _rentalPriceButton.Click += (o, e) =>
-            {
-                if (GameScene.SelectedCell != null || GameScene.Gold <= 0)
-                    return;
-
-                var amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalFee), 116, GameScene.Gold);
-
-                amountBox.OKButton.Click += (c, a) =>
-                {
-                    if (amountBox.Amount <= 0)
-                        return;
-
-                    GameScene.User.RentalGoldAmount += amountBox.Amount;
-                    Network.Enqueue(new C.ItemRentalFee { Amount = GameScene.User.RentalGoldAmount });
-
-                    RefreshInterface();
-                };
-
-                amountBox.Show();
-                GameScene.PickedUpGold = false;
-            };
-
-            _nameLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(30, 8),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
+            _rentalPriceButton = UiKitSkin.CreateButton(this, new Point(c.X + 12, c.Y + 14), new Size(68, 22), UiKitSkin.L("设定租金", "Fee"), MirButtonVariant.Standard, OpenFeePrompt);
+            _rentalPriceButton.Sound = SoundList.Gold;
 
             _rentalPriceLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(60, 42),
-                Size = new Size(150, 14),
+                Location = new Point(c.X + 86, c.Y + 14),
+                Size = new Size(c.Width - 98, 22),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
             };
             _rentalPriceLabel.Click += (o, e) =>
             {
-                var clickEventArgs = e as MouseEventArgs;
-
-                if (clickEventArgs == null)
-                    return;
-
-                switch (clickEventArgs.Button)
-                {
-                    case MouseButtons.Left:
-                        if (GameScene.SelectedCell != null || GameScene.Gold <= 0)
-                            return;
-
-                        var amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalFee), 116, GameScene.Gold);
-
-                        amountBox.OKButton.Click += (c, a) =>
-                        {
-                            if (amountBox.Amount <= 0)
-                                return;
-
-                            GameScene.User.RentalGoldAmount += amountBox.Amount;
-                            Network.Enqueue(new C.ItemRentalFee { Amount = GameScene.User.RentalGoldAmount });
-
-                            RefreshInterface();
-                        };
-
-                        amountBox.Show();
-                        GameScene.PickedUpGold = false;
-
-                        break;
-                }
+                if (e is MouseEventArgs clickEventArgs && clickEventArgs.Button == MouseButtons.Left)
+                    OpenFeePrompt();
             };
+
+            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("锁定租金", "Lock Fee"), MirButtonVariant.Accent, () =>
+            {
+                if (GameScene.User.RentalGoldAmount < 1) return;
+                Network.Enqueue(new C.ItemRentalLockFee());
+            });
+        }
+
+        private void OpenFeePrompt()
+        {
+            if (GameScene.SelectedCell != null || GameScene.Gold <= 0) return;
+
+            var amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalFee), 116, GameScene.Gold);
+            amountBox.OKButton.Click += (c, a) =>
+            {
+                if (amountBox.Amount <= 0) return;
+                GameScene.User.RentalGoldAmount += amountBox.Amount;
+                Network.Enqueue(new C.ItemRentalFee { Amount = GameScene.User.RentalGoldAmount });
+                RefreshInterface();
+            };
+            amountBox.Show();
+            GameScene.PickedUpGold = false;
         }
 
         public void RefreshInterface()
@@ -159,7 +92,7 @@ namespace Client.MirScenes.Dialogs
         {
             GameScene.User.RentalGoldAmount = 0;
             GameScene.Scene.GuestItemRentDialog.Reset();
-            
+
             RefreshInterface();
             Unlock();
             Hide();
@@ -167,7 +100,8 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.Index = 253;
+            _lockButton.UiKitActive = true;
+            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
             _lockButton.Enabled = false;
             _rentalPriceButton.Enabled = false;
 
@@ -176,7 +110,8 @@ namespace Client.MirScenes.Dialogs
 
         private void Unlock()
         {
-            _lockButton.Index = 250;
+            _lockButton.UiKitActive = false;
+            _lockButton.Text = UiKitSkin.L("锁定租金", "Lock Fee");
             _lockButton.Enabled = true;
             _rentalPriceButton.Enabled = true;
         }
@@ -195,54 +130,36 @@ namespace Client.MirScenes.Dialogs
         private readonly MirButton _lockButton, _rentalPriceButton;
         private string _guestName;
         private uint _guestGold;
-        private bool _guestGoldLocked;
 
         public GuestItemRentDialog()
         {
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 248, h = 136;
             Movable = true;
-            Size = new Size(204, 109);
-            Location = new Point(Settings.ScreenWidth - Size.Width - Size.Width / 2, Size.Height + Size.Height / 2);
             Sort = true;
 
-            _lockButton = new MirButton
-            {
-                Index = 250,
-                Location = new Point(22, 76),
-                Size = new Size(28, 25),
-                Library = Libraries.Prguse,
-                Parent = this,
-                Enabled = false
-            };
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("对方租金", "Guest Fee"), out _nameLabel, WindowFooterStyle.HeavyBarClean, showWatermark: false, showHeader: true);
+            Location = new Point(Settings.ScreenWidth - w - w / 2, h + h / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            _rentalPriceButton = new MirButton
-            {
-                Index = 28,
-                Location = new Point(18, 46),
-                Size = new Size(32, 17),
-                Library = Libraries.Prguse,
-                Parent = this,
-                Enabled = false
-            };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
-            _nameLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(30, 8),
-                Size = new Size(150, 14),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
+            _rentalPriceButton = UiKitSkin.CreateButton(this, new Point(c.X + 12, c.Y + 14), new Size(68, 22), UiKitSkin.L("租金", "Fee"), MirButtonVariant.Slim);
+            _rentalPriceButton.Enabled = false;
 
             _rentalPriceLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(60, 42),
-                Size = new Size(150, 14),
+                Location = new Point(c.X + 86, c.Y + 14),
+                Size = new Size(c.Width - 98, 22),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 NotControl = true,
             };
+
+            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("等待锁定", "Unlocked"), MirButtonVariant.Slim);
+            _lockButton.Enabled = false;
         }
 
         public void RefreshInterface()
@@ -274,16 +191,15 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.Index = 253;
-            _guestGoldLocked = true;
-
+            _lockButton.UiKitActive = true;
+            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
             RefreshInterface();
         }
 
         private void Unlock()
         {
-            _lockButton.Index = 250;
-            _guestGoldLocked = false;
+            _lockButton.UiKitActive = false;
+            _lockButton.Text = UiKitSkin.L("等待锁定", "Unlocked");
         }
     }
 }

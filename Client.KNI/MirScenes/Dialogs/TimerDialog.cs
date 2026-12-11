@@ -1,6 +1,7 @@
 ﻿using S = ServerPackets;
 using Client.MirControls;
 using Client.MirGraphics;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -11,23 +12,24 @@ namespace Client.MirScenes.Dialogs
         private long _timerTime = 0;
 
         private readonly MirAnimatedControl _eggTimer = null;
-        private readonly MirImageControl _1000 = null;
-        private readonly MirImageControl _100 = null;
-        private readonly MirImageControl _10 = null;
-        private readonly MirImageControl _1 = null;
-        private readonly MirImageControl _colon = null;
-        private readonly int _libraryOffset = 900;
+        private readonly MirLabel _timeLabel = null;
 
         private readonly List<ClientTimer> ActiveTimers = new List<ClientTimer>();
         private ClientTimer CurrentTimer = null;
 
         public TimerDialog()
         {
-            Location = new Point(Settings.ScreenWidth - 120, Settings.ScreenHeight - 230);
+            Location = new Point(Settings.ScreenWidth - 134, Settings.ScreenHeight - 234);
             NotControl = true;
-            Size = new Size(120, 100);
+            Size = new Size(124, 102);
             Movable = false;
             Sort = true;
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
+            };
 
             _eggTimer = new MirAnimatedControl
             {
@@ -36,7 +38,7 @@ namespace Client.MirScenes.Dialogs
                 AnimationDelay = 333,
                 Library = Libraries.Prguse2,
                 Parent = this,
-                Location = new Point(23, 0),
+                Location = new Point(26, 6),
                 NotControl = true,
                 UseOffSet = true,
                 Animated = true,
@@ -44,58 +46,17 @@ namespace Client.MirScenes.Dialogs
                 Opacity = 1F
             };
 
-            _1000 = new MirImageControl
+            _timeLabel = new MirLabel
             {
                 Parent = this,
-                Index = _libraryOffset + 0,
-                Library = Libraries.Prguse2,
+                Location = new Point(6, 72),
+                Size = new Size(112, 24),
+                Font = new Font(Settings.FontName, 12F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 NotControl = true,
-                UseOffSet = true,
-                Location = new Point(0, 70),
-                Visible = false
-            };
-
-            _100 = new MirImageControl
-            {
-                Parent = this,
-                Index = _libraryOffset + 0,
-                Library = Libraries.Prguse2,
-                NotControl = true,
-                UseOffSet = true,
-                Location = new Point(22, 70),
-                Visible = false
-            };
-
-            _colon = new MirImageControl
-            {
-                Parent = this,
-                Index = _libraryOffset + 10,
-                Library = Libraries.Prguse2,
-                NotControl = true,
-                UseOffSet = true,
-                Location = new Point(44, 70),
-                Visible = false
-            };
-
-            _10 = new MirImageControl
-            {
-                Parent = this,
-                Index = _libraryOffset + 0,
-                Library = Libraries.Prguse2,
-                NotControl = true,
-                UseOffSet = true,
-                Location = new Point(58, 70),
-                Visible = false
-            };
-
-            _1 = new MirImageControl
-            {
-                Parent = this,
-                Index = _libraryOffset + 0,
-                Library = Libraries.Prguse2,
-                NotControl = true,
-                UseOffSet = true,
-                Location = new Point(80, 70),
+                Text = "00:00",
                 Visible = false
             };
         }
@@ -127,7 +88,7 @@ namespace Client.MirScenes.Dialogs
             if (_timerCounter < 0 && _eggTimer != null)
             {
                 Visible = false;
-                _1000.Visible = _100.Visible = _10.Visible = _1.Visible = _colon.Visible = false;
+                _timeLabel.Visible = false;
                 _eggTimer.Loop = false;
                 _timerStarted = false;
 
@@ -178,25 +139,15 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdateTimeGraphic()
         {
-            TimeSpan ts = new TimeSpan(0, 0, _timerCounter);
+            TimeSpan ts = new TimeSpan(0, 0, Math.Max(0, _timerCounter));
 
             if (ts.Hours > 0)
-            {
-                _1000.Index = _libraryOffset + (ts.Hours / 10);
-                _100.Index = _libraryOffset + (ts.Hours % 10);
-                _10.Index = _libraryOffset + (ts.Minutes / 10);
-                _1.Index = _libraryOffset + (ts.Minutes % 10);
-            }
+                _timeLabel.Text = $"{ts.Hours:00}:{ts.Minutes:00}";
             else
-            {
-                _1000.Index = _libraryOffset + (ts.Minutes / 10);
-                _100.Index = _libraryOffset + (ts.Minutes % 10);
-                _10.Index = _libraryOffset + (ts.Seconds / 10);
-                _1.Index = _libraryOffset + (ts.Seconds % 10);
-            }
+                _timeLabel.Text = $"{ts.Minutes:00}:{ts.Seconds:00}";
 
             Visible = true;
-            _1000.Visible = _100.Visible = _10.Visible = _1.Visible = _colon.Visible = true;
+            _timeLabel.Visible = true;
 
             switch (CurrentTimer.Type)
             {
@@ -204,14 +155,20 @@ namespace Client.MirScenes.Dialogs
                 case 0:
                     _eggTimer.Visible = false;
                     _eggTimer.Index = 960;
+                    Size = new Size(124, 38);
+                    _timeLabel.Location = new Point(6, 7);
                     break;
                 case 1:
                     _eggTimer.Visible = true;
                     _eggTimer.Index = 960;
+                    Size = new Size(124, 102);
+                    _timeLabel.Location = new Point(6, 72);
                     break;
                 case 2:
                     _eggTimer.Visible = true;
                     _eggTimer.Index = 440;
+                    Size = new Size(124, 102);
+                    _timeLabel.Location = new Point(6, 72);
                     break;
             }
 

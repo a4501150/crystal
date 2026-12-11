@@ -1,4 +1,5 @@
 ﻿using Client.MirGraphics;
+using Client.MirUi;
 
 namespace Client.MirControls
 {
@@ -14,51 +15,33 @@ namespace Client.MirControls
             Modal = true;
             Movable = false;
 
-            Index = 660;
-            Library = Libraries.Prguse;
+            const int w = 340, h = 166;
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("输入内容", "Input"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
 
-            Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
             CaptionLabel = new MirLabel
             {
-                DrawFormat = TextFormatFlags.WordBreak,
-                Location = new Point(25, 25),
-                Size = new Size(235, 40),
+                DrawFormat = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Location = new Point(c.X + 8, c.Y + 6),
+                Size = new Size(c.Width - 16, 42),
                 Parent = this,
+                BackColour = Color.Transparent,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8.5F),
+                OutLine = true,
+                NotControl = true,
                 Text = message,
             };
 
-            InputTextBox = new MirTextBox
-            {
-                Parent = this,
-                Border = true,
-                BorderColour = Color.Lime,
-                Location = new Point(23, 86),
-                Size = new Size(240, 19),
-                MaxLength = 50,
-            };
+            InputTextBox = UiKitSkin.CreateInputBox(this, new Point(c.X + 12, c.Y + 54), new Size(c.Width - 24, 26), out _, maxLength: 50, password: false);
             InputTextBox.SetFocus();
             InputTextBox.TextBox.KeyPress += MirInputBox_KeyPress;
 
-            OKButton = new MirButton
-            {
-                HoverIndex = 201,
-                Index = 200,
-                Library = Libraries.Title,
-                Location = new Point(60, 123),
-                Parent = this,
-                PressedIndex = 202,
-            };
-
-            CancelButton = new MirButton
-            {
-                HoverIndex = 204,
-                Index = 203,
-                Library = Libraries.Title,
-                Location = new Point(160, 123),
-                Parent = this,
-                PressedIndex = 205,
-            };
+            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 96, f.Y + 1), new Size(88, 22), UiKitSkin.L("确 定", "OK"));
+            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("取 消", "Cancel"));
             CancelButton.Click += DisposeDialog;
         }
 

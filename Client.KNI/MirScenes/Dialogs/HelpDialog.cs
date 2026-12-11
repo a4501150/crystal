@@ -1,6 +1,7 @@
 ﻿using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -13,86 +14,56 @@ namespace Client.MirScenes.Dialogs
         public HelpPage CurrentPage;
 
         public int CurrentPageNumber = 0;
+        private Point _pageLocation;
 
         public HelpDialog()
         {
-            Index = 920;
-            Library = Libraries.Prguse;
+            const int w = 548, h = 528;
             Movable = true;
             Sort = true;
 
-            Location = Center;
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("游戏帮助指南", "Help"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
+            _pageLocation = new Point(c.X + 8, c.Y + 4);
 
-            MirImageControl TitleLabel = new MirImageControl
-            {
-                Index = 57,
-                Library = Libraries.Title,
-                Location = new Point(18, 9),
-                Parent = this
-            };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            PreviousButton = new MirButton
+            _ = new MirInsetBox
             {
-                Index = 240,
-                HoverIndex = 241,
-                PressedIndex = 242,
-                Library = Libraries.Prguse2,
                 Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(210, 485),
-                Sound = SoundList.ButtonA,
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 8, c.Height - 8),
+                NotControl = true
             };
-            PreviousButton.Click += (o, e) =>
+
+            PreviousButton = UiKitSkin.CreateButton(this, new Point((w - 170) / 2, f.Y + 1), new Size(44, 22), "◀", MirButtonVariant.Slim, () =>
             {
                 CurrentPageNumber--;
-
                 if (CurrentPageNumber < 0) CurrentPageNumber = Pages.Count - 1;
-
                 DisplayPage(CurrentPageNumber);
-            };
-
-            NextButton = new MirButton
-            {
-                Index = 243,
-                HoverIndex = 244,
-                PressedIndex = 245,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(310, 485),
-                Sound = SoundList.ButtonA,
-            };
-            NextButton.Click += (o, e) =>
-            {
-                CurrentPageNumber++;
-
-                if (CurrentPageNumber > Pages.Count - 1) CurrentPageNumber = 0;
-
-                DisplayPage(CurrentPageNumber);
-            };
+            });
 
             PageLabel = new MirLabel
             {
                 Text = "",
-                Font = new Font(Settings.FontName, 9F),
+                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
                 Parent = this,
                 NotControl = true,
-                Location = new Point(230, 480),
-                Size = new Size(80, 20)
+                Location = new Point((w - 80) / 2, f.Y + 1),
+                Size = new Size(80, 22)
             };
 
-            CloseButton = new MirButton
+            NextButton = UiKitSkin.CreateButton(this, new Point((w + 82) / 2, f.Y + 1), new Size(44, 22), "▶", MirButtonVariant.Slim, () =>
             {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(509, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+                CurrentPageNumber++;
+                if (CurrentPageNumber > Pages.Count - 1) CurrentPageNumber = 0;
+                DisplayPage(CurrentPageNumber);
+            });
 
             LoadImagePages();
 
@@ -101,7 +72,7 @@ namespace Client.MirScenes.Dialogs
 
         private void LoadImagePages()
         {
-            Point location = new Point(12, 35);
+            Point location = _pageLocation;
 
             Dictionary<string, string> keybinds = new Dictionary<string, string>();
 
@@ -309,24 +280,26 @@ namespace Client.MirScenes.Dialogs
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Shortcuts),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                ForeColour = Color.White,
-                Font = new Font(Settings.FontName, 10F),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                OutLine = true,
                 Parent = this,
-                AutoSize = true,
-                Location = new Point(13, 75),
-                Size = new Size(100, 30)
+                AutoSize = false,
+                Location = new Point(12, 46),
+                Size = new Size(106, 20)
             };
 
             MirLabel infoTitleLabel = new MirLabel
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Information),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                ForeColour = Color.White,
-                Font = new Font(Settings.FontName, 10F),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                ForeColour = UiKitSkin.GoldTitleColour,
+                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                OutLine = true,
                 Parent = this,
-                AutoSize = true,
-                Location = new Point(114, 75),
-                Size = new Size(405, 30)
+                AutoSize = false,
+                Location = new Point(126, 46),
+                Size = new Size(368, 20)
             };
         }
 
@@ -339,27 +312,29 @@ namespace Client.MirScenes.Dialogs
                 MirLabel shortcutLabel = new MirLabel
                 {
                     Text = Shortcuts[i].Shortcut,
-                    ForeColour = Color.Yellow,
-                    DrawFormat = TextFormatFlags.VerticalCenter,
-                    Font = new Font(Settings.FontName, 9F),
+                    ForeColour = UiKitSkin.GoldValueColour,
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                    OutLine = true,
                     Parent = this,
-                    AutoSize = true,
-                    Location = new Point(18, 107 + (20 * i)),
-                    Size = new Size(95, 23),
+                    AutoSize = false,
+                    Location = new Point(12, 70 + (17 * i)),
+                    Size = new Size(106, 16),
                 };
 
                 MirLabel informationLabel = new MirLabel
                 {
                     Text = Shortcuts[i].Information,
-                    DrawFormat = TextFormatFlags.VerticalCenter,
-                    ForeColour = Color.White,
-                    Font = new Font(Settings.FontName, 9F),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    ForeColour = UiKitSkin.WarmBodyColour,
+                    Font = new Font(Settings.FontName, 8F),
+                    OutLine = true,
                     Parent = this,
-                    AutoSize = true,
-                    Location = new Point(119, 107 + (20 * i)),
-                    Size = new Size(400, 23),
+                    AutoSize = false,
+                    Location = new Point(126, 70 + (17 * i)),
+                    Size = new Size(368, 16),
                 };
-            }  
+            }
         }
     }
 
@@ -385,11 +360,13 @@ namespace Client.MirScenes.Dialogs
             PageTitleLabel = new MirLabel
             {
                 Text = Title,
-                Font = new Font(Settings.FontName, 10F, FontStyle.Bold),
+                Font = new Font(Settings.FontName, 9.5F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Parent = this,
-                Size = new System.Drawing.Size(242, 30),
-                Location = new Point(135, 4)
+                Size = new System.Drawing.Size(340, 28),
+                Location = new Point(84, 6)
             };
         }
 

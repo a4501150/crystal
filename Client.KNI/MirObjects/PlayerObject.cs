@@ -76,6 +76,9 @@ namespace Client.MirObjects
         public Effect ElementalBarrierEffect;
 
         public byte WingEffect;
+        public bool HideHelmet;
+        public int Reputation;
+        public string ActiveTitle = string.Empty;
         private short StanceDelay = 2500;
 
         //ArcherSpells - Elemental system
@@ -5228,8 +5231,8 @@ namespace Client.MirObjects
             if (NameLabel != null)
             {
                 NameLabel.Text = Name;
-                NameLabel.Location = new Point(DisplayRectangle.X + (50 - NameLabel.Size.Width) / 2, DisplayRectangle.Y - (31 - NameLabel.Size.Height / 2) + (Dead ? 35 : 8)); //was 48 -
-                NameLabel.Draw();
+                int y = DisplayRectangle.Y - (31 - NameLabel.Size.Height / 2) + (Dead ? 35 : 8);
+                DrawNameLabelWithBrackets(NameLabel, DisplayRectangle.X + 25, y);
             }
         }
 

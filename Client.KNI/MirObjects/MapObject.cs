@@ -429,15 +429,57 @@ namespace Client.MirObjects
         {
             NameLabel = GetOrCreateLabel(Name, NameColour, Color.Transparent, false, true);
         }
+
+        protected void GetTargetMarkerState(out bool isSelected, out bool isLocked)
+        {
+            var tsd = GameScene.Scene?.TargetSelectorDialog;
+            isLocked = !Dead && tsd != null && tsd.LockedTargetId != 0 && tsd.LockedTargetId == ObjectID;
+            isSelected = !Dead && (isLocked
+                || ObjectID == TargetObjectID
+                || (tsd != null && tsd.SelectedTargetId != 0 && tsd.SelectedTargetId == ObjectID));
+        }
+
+        protected void DrawNameLabelWithBrackets(MirLabel centerLabel, int centerX, int y)
+        {
+            if (centerLabel == null) return;
+            GetTargetMarkerState(out bool isSelected, out bool isLocked);
+            if (!isSelected && !isLocked)
+            {
+                centerLabel.Location = new Point(centerX - centerLabel.Size.Width / 2, y);
+                centerLabel.Draw();
+                return;
+            }
+
+            string leftText = isLocked ? ">>" : ">";
+            string rightText = isLocked ? "<<" : "<";
+            Color bracketColor = isLocked
+                ? Color.FromArgb(255, 66, 58)
+                : Color.FromArgb(255, 224, 118);
+
+            var leftLbl = GetOrCreateLabel(leftText, bracketColor, Color.Transparent, false, true);
+            var rightLbl = GetOrCreateLabel(rightText, bracketColor, Color.Transparent, false, true);
+
+            const int overlap = 2;
+            int totalW = leftLbl.Size.Width + centerLabel.Size.Width + rightLbl.Size.Width - overlap * 2;
+            int lx = centerX - totalW / 2;
+
+            leftLbl.Location = new Point(lx, y);
+            centerLabel.Location = new Point(lx + leftLbl.Size.Width - overlap, y);
+            rightLbl.Location = new Point(centerLabel.Location.X + centerLabel.Size.Width - overlap, y);
+
+            leftLbl.Draw();
+            centerLabel.Draw();
+            rightLbl.Draw();
+        }
+
         public virtual void DrawName()
         {
             CreateLabel();
 
             if (NameLabel == null) return;
 
-            //NameLabel.Text = Name; //When CreateLabel() is called, the name is already determined, so there's no need to assign it every time in DrawName.
-            NameLabel.Location = new Point(DisplayRectangle.X + (50 - NameLabel.Size.Width) / 2, DisplayRectangle.Y - (32 - NameLabel.Size.Height / 2) + (Dead ? 35 : 8)); //was 48 -
-            NameLabel.Draw();
+            int y = DisplayRectangle.Y - (32 - NameLabel.Size.Height / 2) + (Dead ? 35 : 8);
+            DrawNameLabelWithBrackets(NameLabel, DisplayRectangle.X + 25, y);
         }
         public virtual void DrawBlend()
         {

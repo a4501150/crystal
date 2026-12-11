@@ -1,5 +1,6 @@
-﻿using Client.MirControls;
+using Client.MirControls;
 using Client.MirGraphics;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -8,14 +9,21 @@ namespace Client.MirScenes.Dialogs
         public Point Destination = Point.Empty;
 
         private readonly MirImageControl _image;
+        private readonly MirLabel _coordLabel;
 
         public CompassDialog()
         {
-            Location = new Point((Settings.ScreenWidth / 2) - 25, (Settings.ScreenHeight / 2) - 120);
+            Location = new Point((Settings.ScreenWidth / 2) - 44, (Settings.ScreenHeight / 2) - 128);
             NotControl = true;
-            Size = new Size(10, 10);
+            Size = new Size(88, 66);
             Movable = false;
             Sort = true;
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
+            };
 
             _image = new MirImageControl
             {
@@ -24,8 +32,20 @@ namespace Client.MirScenes.Dialogs
                 Library = Libraries.Prguse2,
                 NotControl = true,
                 UseOffSet = true,
-                Location = new Point(0, 0),
+                Location = new Point(22, 4),
                 Visible = true
+            };
+
+            _coordLabel = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(4, 46),
+                Size = new Size(80, 16),
+                Font = new Font(Settings.FontName, 7.5F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                NotControl = true,
             };
         }
 
@@ -53,12 +73,11 @@ namespace Client.MirScenes.Dialogs
             float yDiff = GameScene.User.CurrentLocation.Y - Destination.Y;
 
             var angle = Math.Atan2(xDiff * -1, yDiff) * 180 / Math.PI;
-
             var degree = (angle + 360) % 360;
- 
             var offset = (double)40 / 360 * degree;
 
             _image.Index = (int)(1470 + Math.Floor(offset));
+            _coordLabel.Text = $"({Destination.X},{Destination.Y})";
         }
     }
 }

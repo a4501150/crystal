@@ -1,9 +1,21 @@
 ﻿using Client.MirGraphics;
+using Client.MirUi;
 
 namespace Client.MirControls
 {
     public class MirDropDownBox : MirControl
     {
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+            int x = DisplayLocation.X;
+            int y = DisplayLocation.Y;
+            int headH = OrigHeight > 0 ? OrigHeight : Size.Height;
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, "input_normal", x, y, Size.Width, headH);
+            if (_Option[0] != null && _Option[0].Visible && Size.Height > headH)
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x, y + headH, Size.Width, Size.Height - headH);
+            base.DrawControl();
+        }
         private MirLabel _label;
         private MirButton _DropDownButton;
         private MirLabel[] _Option = new MirLabel[5];

@@ -111,6 +111,26 @@ namespace Client.Debug
                 if (Has(data, "npctext")) ApplyNpcText(scene, data, undos);
                 if (Has(data, "goods")) ApplyGoods(scene, canonical, data, undos);
                 if (Has(data, "listings")) ApplyListings(scene, data, undos);
+                if (Has(data, "storagegold"))
+                {
+                    var oldSg = GameScene.StorageGold;
+                    GameScene.StorageGold = (uint)Int(data, "storagegold", (int)oldSg);
+                    undos.Add(() => GameScene.StorageGold = oldSg);
+                }
+                if (Has(data, "guestname") && scene.GuestTradeDialog != null)
+                {
+                    var oldGn = scene.GuestTradeDialog.GuestName;
+                    scene.GuestTradeDialog.GuestName = Str(data, "guestname", oldGn);
+                    undos.Add(() => scene.GuestTradeDialog.GuestName = oldGn);
+                }
+                if (Has(data, "guestgold") && scene.GuestTradeDialog != null)
+                {
+                    var oldGg = scene.GuestTradeDialog.GuestGold;
+                    scene.GuestTradeDialog.GuestGold = (uint)Int(data, "guestgold", (int)oldGg);
+                    undos.Add(() => scene.GuestTradeDialog.GuestGold = oldGg);
+                }
+                if (Has(data, "mails")) ApplyMails(scene, data, undos);
+                if (Has(data, "quests")) ApplyQuests(scene, data, undos);
                 if (Has(data, "labels") && dialog != null) ApplyLabels(dialog, data, undos);
                 if (Has(data, "page") && dialog is CharacterDialog charDialog) ApplyPage(charDialog, data, undos);
                 if (Has(data, "selecteditem")) ApplySelectedItem(data, undos);
@@ -571,6 +591,81 @@ namespace Client.Debug
             });
         }
 
+        static void ApplyMails(GameScene scene, JsonElement data, List<Action> undos)
+        {
+            var actor = MapObject.User;
+            if (actor == null) return;
+            var list = new List<ClientMail>();
+            ulong id = 9001;
+            foreach (var spec in Elements(data, "mails"))
+            {
+                var mail = new ClientMail
+                {
+                    MailID = id++,
+                    SenderName = Str(spec, "sender") ?? "寄售拍卖行",
+                    Message = Str(spec, "message") ?? "",
+                    Gold = (uint)Int(spec, "gold", 0),
+                    Opened = Bool(spec, "opened", false),
+                    Collected = Bool(spec, "collected", false),
+                    CanReply = Bool(spec, "canreply", true),
+                    DateSent = DateTime.Now.AddMinutes(-Int(spec, "minsago", 15)),
+                };
+                foreach (var itemSpec in Elements(spec, "items"))
+                {
+                    var it = MakeItem(itemSpec);
+                    if (it != null) mail.Items.Add(it);
+                }
+                list.Add(mail);
+            }
+            if (list.Count == 0) return;
+            var oldMail = actor.Mail;
+            actor.Mail = list;
+            scene.MailListDialog?.UpdateInterface();
+            undos.Add(() => { actor.Mail = oldMail; scene.MailListDialog?.UpdateInterface(); });
+        }
+
+        static void ApplyQuests(GameScene scene, JsonElement data, List<Action> undos)
+        {
+            var actor = MapObject.User;
+            if (actor == null) return;
+            var list = new List<ClientQuestProgress>();
+            int id = 9001;
+            foreach (var spec in Elements(data, "quests"))
+            {
+                var info = new ClientQuestInfo
+                {
+                    Index = id++,
+                    Name = Str(spec, "name") ?? "沃玛教主的威胁",
+                    Group = Str(spec, "group") ?? "主线",
+                    MinLevelNeeded = Int(spec, "level", 30),
+                    RewardExp = (uint)Int(spec, "exp", 80000),
+                    RewardGold = (uint)Int(spec, "gold", 50000),
+                    Description = new List<string> { Str(spec, "desc") ?? "前往沃玛寺庙清剿魔物并带回战利品。" },
+                    ReturnDescription = new List<string> { Str(spec, "ret") ?? "返回比奇省安全区交付任务。" },
+                };
+                foreach (var rSpec in Elements(spec, "rewards"))
+                {
+                    var itemInfo = FindInfo(rSpec);
+                    if (itemInfo != null)
+                        info.RewardsFixedItem.Add(new QuestItemReward { Item = itemInfo, Count = (ushort)Int(rSpec, "count", 1) });
+                }
+                var prog = new ClientQuestProgress
+                {
+                    Id = info.Index,
+                    QuestInfo = info,
+                    Taken = true,
+                    Completed = Bool(spec, "completed", false),
+                    TaskList = new List<string> { Str(spec, "task") ?? "击杀沃玛护卫 7 / 10" },
+                };
+                list.Add(prog);
+            }
+            if (list.Count == 0) return;
+            var oldQuests = actor.CurrentQuests;
+            actor.CurrentQuests = list;
+            scene.QuestLogDialog?.DisplayQuests();
+            undos.Add(() => { actor.CurrentQuests = oldQuests; scene.QuestLogDialog?.DisplayQuests(); });
+        }
+
         // ---- socket dialog selected item --------------------------------------
 
         static void ApplySelectedItem(JsonElement data, List<Action> undos)
@@ -659,25 +754,33 @@ namespace Client.Debug
 
                 case "inventory":
                     return "{" +
-                        "\"user\":{\"gold\":1234567}," +
+                        "\"user\":{\"gold\":1284500}," +
                         "\"inventory\":[" +
-                        "{\"byType\":\"Potion\",\"count\":6,\"dura\":100,\"maxdura\":100}," +
-                        "{\"byType\":\"Potion\",\"pick\":1,\"count\":6,\"dura\":100,\"maxdura\":100}," +
-                        "{\"byType\":\"Potion\",\"pick\":2,\"count\":3,\"dura\":100,\"maxdura\":100}," +
-                        "{\"byType\":\"Scroll\",\"count\":10}," +
-                        "{\"byType\":\"Weapon\",\"dura\":5000,\"maxdura\":9000}," +
-                        "{\"byType\":\"Armour\",\"dura\":6000,\"maxdura\":11000}," +
-                        "{\"byType\":\"Helmet\"},{\"byType\":\"Belt\"},{\"byType\":\"Boots\"}," +
-                        "{\"byType\":\"Ring\"},{\"byType\":\"Bracelet\"},{\"byType\":\"Necklace\"}," +
-                        "{\"byType\":\"Ore\",\"count\":2},{\"byType\":\"Meat\",\"count\":5},{\"byType\":\"Gem\",\"count\":1}]}";
+                        "{\"slot\":0,\"byType\":\"Potion\",\"count\":12,\"dura\":100,\"maxdura\":100}," +
+                        "{\"slot\":1,\"byType\":\"Potion\",\"pick\":1,\"count\":12,\"dura\":100,\"maxdura\":100}," +
+                        "{\"slot\":2,\"byType\":\"Scroll\",\"count\":5}," +
+                        "{\"slot\":3,\"byType\":\"Scroll\",\"pick\":1,\"count\":5}," +
+                        "{\"slot\":6,\"byType\":\"Weapon\",\"dura\":5000,\"maxdura\":9000}," +
+                        "{\"slot\":7,\"byType\":\"Armour\",\"dura\":6000,\"maxdura\":11000}," +
+                        "{\"slot\":8,\"byType\":\"Helmet\"},{\"slot\":9,\"byType\":\"Necklace\"}," +
+                        "{\"slot\":10,\"byType\":\"Ring\"},{\"slot\":11,\"byType\":\"Bracelet\"}," +
+                        "{\"slot\":12,\"byType\":\"Boots\"},{\"slot\":13,\"byType\":\"Belt\"}," +
+                        "{\"slot\":14,\"byType\":\"Potion\",\"count\":18},{\"slot\":15,\"byType\":\"Potion\",\"pick\":1,\"count\":18}," +
+                        "{\"slot\":16,\"byType\":\"Scroll\",\"count\":6},{\"slot\":17,\"byType\":\"Scroll\",\"pick\":1,\"count\":6}," +
+                        "{\"slot\":18,\"byType\":\"Ore\",\"count\":10},{\"slot\":19,\"byType\":\"Gem\",\"count\":3}," +
+                        "{\"slot\":20,\"byType\":\"Book\"},{\"slot\":21,\"byType\":\"Meat\",\"count\":5}]}";
 
                 case "trade":
                     return "{" +
-                        "\"user\":{\"name\":\"演示·买家\",\"tradegold\":50000,\"tradeLocked\":false}," +
+                        "\"user\":{\"name\":\"MacWar1\",\"tradegold\":80000,\"tradeLocked\":false}," +
+                        "\"guestname\":\"铁血狂刀\",\"guestgold\":250000," +
+                        "\"guesttrade\":[" +
+                        "{\"byType\":\"Weapon\",\"dura\":8000,\"maxdura\":10000}," +
+                        "{\"byType\":\"Ring\"},{\"byType\":\"Gem\",\"count\":3},{\"byType\":\"Book\"}]," +
                         "\"trade\":[" +
-                        "{\"byType\":\"Weapon\",\"dura\":7000,\"maxdura\":9000}," +
-                        "{\"byType\":\"Potion\",\"count\":5}," +
-                        "{\"byType\":\"Scroll\",\"count\":20}]}";
+                        "{\"byType\":\"Armour\",\"dura\":7000,\"maxdura\":9000}," +
+                        "{\"byType\":\"Necklace\"}," +
+                        "{\"byType\":\"Potion\",\"count\":20}]}";
 
                 case "guesttrade":
                     return "{" +
@@ -687,12 +790,31 @@ namespace Client.Debug
 
                 case "storage":
                     return "{" +
+                        "\"storagegold\":12500000," +
                         "\"storage\":[" +
                         "{\"byType\":\"Weapon\",\"dura\":6000,\"maxdura\":9000}," +
+                        "{\"byType\":\"Weapon\",\"pick\":1,\"dura\":8000,\"maxdura\":10000}," +
                         "{\"byType\":\"Armour\",\"dura\":7000,\"maxdura\":11000}," +
-                        "{\"byType\":\"Helmet\"},{\"byType\":\"Potion\",\"count\":9}," +
-                        "{\"byType\":\"Belt\"},{\"byType\":\"Boots\"},{\"byType\":\"Necklace\"}," +
-                        "{\"byType\":\"Ring\",\"slot\":20},{\"byType\":\"Stone\",\"slot\":21}]}";
+                        "{\"byType\":\"Helmet\"},{\"byType\":\"Necklace\"},{\"byType\":\"Ring\"}," +
+                        "{\"byType\":\"Ore\",\"count\":20},{\"byType\":\"Gem\",\"count\":5}," +
+                        "{\"byType\":\"Potion\",\"count\":18},{\"byType\":\"Belt\"},{\"byType\":\"Boots\"}," +
+                        "{\"byType\":\"Book\"},{\"byType\":\"Stone\",\"slot\":16}]}";
+
+                case "questlog":
+                case "questdiary":
+                    return "{" +
+                        "\"quests\":[" +
+                        "{\"name\":\"沃玛教主的威胁\",\"group\":\"主线\",\"level\":30,\"exp\":80000,\"gold\":50000,\"task\":\"击杀沃玛护卫 7 / 10\",\"desc\":\"比奇城主委托你前往沃玛寺庙，清剿沃玛护卫并带回沃玛号角。\",\"ret\":\"接取/交付 NPC：比奇城主 (332, 268)\",\"rewards\":[{\"byType\":\"Weapon\"},{\"byType\":\"Ring\"},{\"byType\":\"Potion\",\"count\":10}]}," +
+                        "{\"name\":\"收集黑铁矿石\",\"group\":\"支线\",\"level\":22,\"exp\":25000,\"gold\":15000,\"completed\":true,\"task\":\"黑铁矿石 5 / 5\",\"desc\":\"铁匠铺需要纯度优良的黑铁矿石锻造新武器。\",\"rewards\":[{\"byType\":\"Ore\",\"count\":5}]}," +
+                        "{\"name\":\"比奇城防巡逻\",\"group\":\"日常\",\"level\":15,\"exp\":12000,\"gold\":8000,\"task\":\"巡逻哨塔 2 / 3\"}," +
+                        "{\"name\":\"毒蛇山谷清剿\",\"group\":\"悬赏\",\"level\":26,\"exp\":40000,\"gold\":20000,\"task\":\"击杀红蛇 0 / 15\"}]}";
+
+                case "maillist":
+                    return "{" +
+                        "\"mails\":[" +
+                        "{\"sender\":\"寄售拍卖行\",\"message\":\"尊敬的战神无双：您寄售的物品「裁决之杖」已被拍下，扣除手续费后实得货款 237,500 金币及赠品包裹已附在下方。\",\"gold\":237500,\"opened\":false,\"minsago\":10,\"items\":[{\"byType\":\"Gem\"},{\"byType\":\"Potion\",\"count\":15}]}," +
+                        "{\"sender\":\"沙巴克城主\",\"message\":\"今晚 20:00 攻城战补给包裹已发放，请提前查收药水。\",\"gold\":50000,\"opened\":false,\"minsago\":120,\"items\":[{\"byType\":\"Potion\",\"count\":20}]}," +
+                        "{\"sender\":\"铁血狂刀\",\"message\":\"黑铁矿石已寄出，请查收！\",\"gold\":0,\"opened\":true,\"collected\":true,\"minsago\":1440}]}";
 
                 case "guildstorage":
                     return "{\"guildstorage\":[{\"byType\":\"Weapon\"},{\"byType\":\"Armour\"},{\"byType\":\"Potion\",\"count\":9}]}";

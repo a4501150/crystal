@@ -1,8 +1,12 @@
-﻿using Client.MirControls;
+using System;
+using System.Drawing;
+using System.Linq;
+using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -13,9 +17,20 @@ namespace Client.MirScenes.Dialogs
         public MirImageControl[] LockBar = new MirImageControl[10];
         public MirItemCell[] Grid;
         public MirItemCell[] QuestGrid;
+        public MirItemCell[] BeltGrid;
 
-        public MirButton CloseButton, ItemButton, ItemButton2, QuestButton, AddButton, DelItemButton;
+        public MirButton CloseButton, ItemButton, ItemButton2, QuestButton, AddButton, DelItemButton, SortButton;
         public MirLabel GoldLabel, WeightLabel;
+        public MirTextBox SearchTextBox;
+
+        private MirLabel _titleLabel;
+        private MirSkinTabBar _tabBar;
+        private MirSkinInput _searchInput;
+        private MirSkinProgressBar _weightProgressBar;
+        private MirStatBadge _goldBadge;
+        private MirLabel _slotSummaryLabel;
+        private int _activeTab; // 0 = Bag1, 1 = Bag2, 2 = Quest
+        private bool _suppressTabEvent;
 
         private bool _deleteMode;
         private Size _binSize;
@@ -24,129 +39,60 @@ namespace Client.MirScenes.Dialogs
 
         public InventoryDialog()
         {
-            Index = 196;
-            Library = Libraries.Title;
+            const int w = 486, h = 562;
             Movable = true;
             Sort = true;
             Visible = false;
+            Location = new Point(Settings.ScreenWidth - w - 16, 24);
 
-            WeightBar = new MirImageControl
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("随身背包 · 40格", "Inventory · 40 Slots"), out _titleLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            var c = layout.Content;
+            var f = layout.Footer;
+
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            // Top 3 tabs via shared MirSkinTabBar (exact blueprint parity)
+            _tabBar = new MirSkinTabBar
             {
-                Index = 24,
-                Library = Libraries.Prguse,
-                Location = new Point(182, 217),
                 Parent = this,
-                DrawImage = false,
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 8, 23),
+            };
+            _tabBar.SetTabs(
+                UiKitSkin.L("普通包裹 (1/2)", "Bag 1 (1/2)"),
+                UiKitSkin.L("扩展包裹 (2/2)", "Bag 2 (2/2)"),
+                UiKitSkin.L("任务物品栏", "Quest Bag"));
+            _tabBar.SelectedIndex = 0;
+
+            // Hidden proxy MirButtons so legacy public fields stay non-null & functional
+            ItemButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            ItemButton2 = new MirButton { Parent = this, Visible = false, NotControl = true };
+            QuestButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            ItemButton.Click += (o, e) => OnTabSelected(0, e);
+            ItemButton2.Click += (o, e) => OnTabSelected(1, e);
+            QuestButton.Click += (o, e) => OnTabSelected(2, e);
+
+            _tabBar.Tabs[0].Click += (o, e) => OnTabSelected(0, e);
+            _tabBar.Tabs[1].Click += (o, e) => OnTabSelected(1, e);
+            _tabBar.Tabs[2].Click += (o, e) => OnTabSelected(2, e);
+
+            // Main 8x5 item grid frame (exact 44x40 pitch, 38x34 slots)
+            int gridBoxY = c.Y + 33;
+            int gridBoxH = 224;
+            var gridBox = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, gridBoxY),
+                Size = new Size(c.Width - 8, gridBoxH),
                 NotControl = true,
             };
 
-            ItemButton = new MirButton
-            {
-                Index = 197,
-                Library = Libraries.Title,
-                Location = new Point(6, 7),
-                Parent = this,
-                Size = new Size(72, 23),
-                Sound = SoundList.ButtonA,
-            };
-            ItemButton.Click += Button_Click;
-
-            ItemButton2 = new MirButton
-            {
-                Index = 738,
-                Library = Libraries.Title,
-                Location = new Point(76, 7),
-                Parent = this,
-                Size = new Size(72, 23),
-                Sound = SoundList.ButtonA,
-            };
-            ItemButton2.Click += Button_Click;
-
-            QuestButton = new MirButton
-            {
-                Index = 739,
-                Library = Libraries.Title,
-                Location = new Point(146, 7),
-                Parent = this,
-                Size = new Size(72, 23),
-                Sound = SoundList.ButtonA,
-            };
-            QuestButton.Click += Button_Click;
-
-            AddButton = new MirButton
-            {
-                Index = 483,
-                HoverIndex = 484,
-                PressedIndex = 485,
-                Library = Libraries.Title,
-                Location = new Point(235, 5),
-                Parent = this,
-                Size = new Size(72, 23),
-                Sound = SoundList.ButtonA,
-                Visible = false,
-            };
-            AddButton.Click += (o1, e) =>
-            {
-                int openLevel = (GameScene.User.Inventory.Length - 46) / 4;
-                int openGold = (1000000 + openLevel * 1000000);
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.ExtraSlots4), openGold), MirMessageBoxButtons.OKCancel);
-
-                messageBox.OKButton.Click += (o, a) =>
-                {
-                    Network.Enqueue(new C.Chat { Message = "@ADDINVENTORY" });
-                };
-                messageBox.Show();
-            };
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(289, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
-
-            DelItemButton = new MirButton
-            {
-                Index = 366,
-                HoverIndex = 367,
-                PressedIndex = 368,
-                Location = new Point(291, 212),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            DelItemButton.Click += DelItemButton_Click;
-
-            _deleteCursorIcon = new MirImageControl
-            {
-                Parent = GameScene.Scene,
-                Library = Libraries.Prguse2,
-                Index = 366,
-                NotControl = true,
-                Visible = false
-            };
-
-            GoldLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(40, 212),
-                Size = new Size(111, 14),
-                Sound = SoundList.Gold,
-            };
-            GoldLabel.Click += (o, e) =>
-            {
-                if (GameScene.SelectedCell == null)
-                    GameScene.PickedUpGold = !GameScene.PickedUpGold && GameScene.Gold > 0;
-            };
-
+            const int cellW = 44, cellH = 40;
+            const int slotW = 38, slotH = 34;
+            int startX = gridBox.Location.X + (gridBox.Size.Width - 8 * cellW) / 2 + 3;
+            int startY = gridBox.Location.Y + (gridBoxH - 5 * cellH) / 2 + 3;
 
             Grid = new MirItemCell[8 * 10];
-
             for (int x = 0; x < 8; x++)
             {
                 for (int y = 0; y < 10; y++)
@@ -158,7 +104,8 @@ namespace Client.MirScenes.Dialogs
                         GridType = MirGridType.Inventory,
                         Library = Libraries.Items,
                         Parent = this,
-                        Location = new Point(x * 36 + 9 + x, y % 5 * 32 + 37 + y % 5),
+                        Size = new Size(slotW, slotH),
+                        Location = new Point(startX + x * cellW, startY + (y % 5) * cellH),
                     };
 
                     if (idx >= 40)
@@ -167,7 +114,6 @@ namespace Client.MirScenes.Dialogs
             }
 
             QuestGrid = new MirItemCell[8 * 5];
-
             for (int x = 0; x < 8; x++)
             {
                 for (int y = 0; y < 5; y++)
@@ -178,118 +124,365 @@ namespace Client.MirScenes.Dialogs
                         GridType = MirGridType.QuestInventory,
                         Library = Libraries.Items,
                         Parent = this,
-                        Location = new Point(x * 36 + 9 + x, y * 32 + 37 + y),
-                        Visible = false
+                        Size = new Size(slotW, slotH),
+                        Location = new Point(startX + x * cellW, startY + y * cellH),
+                        Visible = false,
                     };
                 }
             }
 
-            WeightLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(268, 212),
-                Size = new Size(26, 14)
-            };
-            WeightBar.BeforeDraw += WeightBar_BeforeDraw;
-
+            // Locked expansion rows (4 slots each) rendered cleanly in UiKit style
             for (int i = 0; i < LockBar.Length; i++)
             {
+                int lx = startX + (i % 2) * (4 * cellW);
+                int ly = startY + (i / 2) * cellH;
+                int lw = 4 * cellW - (cellW - slotW);
                 LockBar[i] = new MirImageControl
                 {
-                    Index = 307,
-                    Library = Libraries.Prguse2,
-                    Location = new Point(9 + i % 2 * 148, 37 + i / 2 * 33),
                     Parent = this,
-                    DrawImage = true,
+                    DrawImage = false,
+                    DrawControlTexture = false,
+                    Location = new Point(lx, ly),
+                    Size = new Size(lw, slotH),
                     NotControl = true,
                     Visible = false,
                 };
+                int capturedIdx = i;
+                LockBar[i].BeforeDraw += (o, e) =>
+                {
+                    if (!LockBar[capturedIdx].Visible) return;
+                    var r = new Rectangle(LockBar[capturedIdx].DisplayLocation, LockBar[capturedIdx].Size);
+                    DXManager.FillRect(r, Color.FromArgb(180, 18, 16, 14));
+                    DXManager.StrokeRect(r, Color.FromArgb(180, 112, 92, 54), 1);
+                };
+                _ = new MirLabel
+                {
+                    Parent = LockBar[i],
+                    AutoSize = false,
+                    Location = new Point(0, 0),
+                    Size = new Size(lw, slotH),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    ForeColour = UiKitSkin.MutedLabelColour,
+                    Font = new Font(Settings.FontName, 7.5F),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = UiKitSkin.L("未解锁 (+4格)", "Locked (+4)"),
+                };
             }
 
+            // Embedded Quick-belt 6-slot strip (live MirItemCells bound to Inventory[0..5])
+            int beltY = gridBoxY + gridBoxH + 8;
+            _ = new MirSectionHeader
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, beltY),
+                Size = new Size(c.Width - 8, 22),
+                Text = UiKitSkin.L("快捷腰带栏 (1 - 6)", "Quick Belt (1 - 6)"),
+            };
+            var beltBox = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, beltY + 25),
+                Size = new Size(c.Width - 8, 48),
+                NotControl = true,
+            };
+            BeltGrid = new MirItemCell[6];
+            for (int i = 0; i < 6; i++)
+            {
+                int bx = beltBox.Location.X + 18 + i * 54;
+                int by = beltBox.Location.Y + 7;
+                BeltGrid[i] = new MirItemCell
+                {
+                    ItemSlot = i,
+                    GridType = MirGridType.Inventory,
+                    Library = Libraries.Items,
+                    Parent = this,
+                    Size = new Size(slotW, slotH),
+                    Location = new Point(bx, by),
+                };
+                _ = new MirLabel
+                {
+                    Parent = BeltGrid[i],
+                    AutoSize = false,
+                    Location = new Point(2, 1),
+                    Size = new Size(16, 13),
+                    Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(255, 224, 134),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = (i + 1).ToString(),
+                };
+            }
+            _ = new MirLabel
+            {
+                Parent = beltBox,
+                AutoSize = false,
+                Location = new Point(beltBox.Size.Width - 110, 15),
+                Size = new Size(100, 18),
+                DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 7.5F),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+                NotControl = true,
+                Text = UiKitSkin.L("右键快速放入", "Right-click equip"),
+            };
+
+            // Divider + Weight & Gold row (character gold ONLY — 元宝 lives in GameShop/Market)
+            int infoY = beltY + 80;
+            _ = new MirDivider
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, infoY),
+                Size = new Size(c.Width - 8, 6),
+            };
+
+            _ = new MirLabel
+            {
+                Parent = this,
+                AutoSize = false,
+                Location = new Point(c.X + 6, infoY + 14),
+                Size = new Size(62, 18),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8F),
+                OutLine = true,
+                NotControl = true,
+                Text = UiKitSkin.L("背包负重", "Weight"),
+            };
+
+            _weightProgressBar = new MirSkinProgressBar
+            {
+                Parent = this,
+                Style = MirProgressStyle.Standard,
+                Tone = MirProgressTone.Gold,
+                Location = new Point(c.X + 68, infoY + 12),
+                Size = new Size(212, 18),
+                Ratio = 0f,
+                LabelText = "0 / 0 (0%)",
+            };
+
+            // Keep WeightBar public field alive (invisible proxy for legacy callers)
+            WeightBar = new MirImageControl
+            {
+                Parent = this,
+                Location = _weightProgressBar.Location,
+                Size = _weightProgressBar.Size,
+                DrawImage = false,
+                Visible = false,
+                NotControl = true,
+            };
+
+            _goldBadge = new MirStatBadge
+            {
+                Parent = this,
+                Kind = MirStatBadgeKind.Gold,
+                Location = new Point(c.X + 288, infoY + 10),
+                Size = new Size(c.Width - 292, 22),
+                PrimaryColour = UiKitSkin.GoldValueColour,
+                Bold = true,
+                Text = "0",
+            };
+
+            // Transparent click overlay over gold badge so picking up gold works identically
+            GoldLabel = new MirLabel
+            {
+                Parent = this,
+                AutoSize = false,
+                Location = _goldBadge.Location,
+                Size = _goldBadge.Size,
+                BackColour = Color.Transparent,
+                ForeColour = Color.Transparent,
+                OutLine = false,
+                Sound = SoundList.Gold,
+                Hint = UiKitSkin.L("点击拾取/放下金币", "Click to pick up gold"),
+            };
+            GoldLabel.Click += (o, e) =>
+            {
+                if (GameScene.SelectedCell == null)
+                    GameScene.PickedUpGold = !GameScene.PickedUpGold && GameScene.Gold > 0;
+            };
+
+            // Slot summary pill + Live item search input with placeholder
+            int searchY = infoY + 42;
+            var slotPill = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, searchY),
+                Size = new Size(132, 24),
+                NotControl = true,
+            };
+            _slotSummaryLabel = new MirLabel
+            {
+                Parent = slotPill,
+                AutoSize = false,
+                Location = new Point(4, 2),
+                Size = new Size(124, 20),
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8F),
+                OutLine = true,
+                NotControl = true,
+                Text = "0 / 40",
+            };
+            WeightLabel = _slotSummaryLabel;
+
+            _searchInput = new MirSkinInput
+            {
+                Parent = this,
+                Location = new Point(c.X + 142, searchY),
+                Size = new Size(c.Width - 146, 24),
+                Placeholder = UiKitSkin.L("搜索背包物品...", "Search inventory..."),
+                MaxLength = 30,
+            };
+            SearchTextBox = _searchInput.InnerTextBox;
+            SearchTextBox.TextBox.TextChanged += (o, e) => ApplySearchFilter();
+
+            // Footer action buttons
+            SortButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(88, 22),
+                UiKitSkin.L("一键整理", "Sort"), MirButtonVariant.Standard, () =>
+                {
+                    if (GameScene.User == null || GameScene.User.Dead) return;
+                    Network.Enqueue(new C.SortInventory());
+                });
+
+            AddButton = UiKitSkin.CreateButton(this, new Point(f.X + 98, f.Y + 1), new Size(88, 22),
+                UiKitSkin.L("扩充包裹", "Expand"), MirButtonVariant.Standard, () =>
+                {
+                    if (GameScene.User.Inventory.Length >= 86) return;
+                    int openLevel = (GameScene.User.Inventory.Length - 46) / 4;
+                    int openGold = (1000000 + openLevel * 1000000);
+                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExtraSlots4, openGold), MirMessageBoxButtons.OKCancel);
+                    messageBox.OKButton.Click += (o, a) =>
+                    {
+                        Network.Enqueue(new C.Chat { Message = "@ADDINVENTORY" });
+                    };
+                    messageBox.Show();
+                });
+
+            DelItemButton = UiKitSkin.CreateButton(this, new Point(f.X + 192, f.Y + 1), new Size(88, 22),
+                UiKitSkin.L("回收/丢弃", "Delete"), MirButtonVariant.Accent);
+            DelItemButton.Click += DelItemButton_Click;
+
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 84, f.Y + 1), new Size(80, 22),
+                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+
+            _deleteCursorIcon = new MirImageControl
+            {
+                Parent = GameScene.Scene,
+                Library = Libraries.Prguse2,
+                Index = 366,
+                NotControl = true,
+                Visible = false
+            };
+
+            UpdateTabSelection();
         }
 
-        void Button_Click(object sender, EventArgs e)
+        private void UpdateTabSelection()
         {
-            // Ctrl + Left-click: move selected item to the tab's bag without switching tabs.
+            _suppressTabEvent = true;
+            if (_tabBar != null)
+                _tabBar.SelectedIndex = _activeTab;
+            _suppressTabEvent = false;
+        }
+
+        private void ApplySearchFilter()
+        {
+            string q = (SearchTextBox?.Text ?? string.Empty).Trim();
+            bool filtering = q.Length > 0;
+
+            void ApplyCells(MirItemCell[] cells)
+            {
+                if (cells == null) return;
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    var cell = cells[i];
+                    if (cell == null) continue;
+                    if (!filtering || cell.Item == null)
+                    {
+                        cell.SearchDimmed = false;
+                        cell.SearchHighlighted = false;
+                    }
+                    else
+                    {
+                        string name = cell.Item.FriendlyName ?? cell.Item.Info?.Name ?? string.Empty;
+                        bool match = name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                        cell.SearchDimmed = !match;
+                        cell.SearchHighlighted = match;
+                    }
+                }
+            }
+
+            ApplyCells(Grid);
+            ApplyCells(QuestGrid);
+            ApplyCells(BeltGrid);
+        }
+
+        private void OnTabSelected(int tabIndex, EventArgs e)
+        {
+            if (_suppressTabEvent) return;
+
             if (GameScene.SelectedCell != null &&
                 e is MouseEventArgs me &&
                 me.Button == MouseButtons.Left &&
                 (Control.ModifierKeys & Keys.Control) == Keys.Control)
             {
-                if (sender == ItemButton)
-                {
+                if (tabIndex == 0)
                     TryMoveSelectedInventoryItem(false);
-                }
-                else if (sender == ItemButton2)
-                {
+                else if (tabIndex == 1)
                     TryMoveSelectedInventoryItem(true);
-                }
+                UpdateTabSelection();
                 return;
             }
 
-            if (GameScene.User.Inventory.Length == 46 && sender == ItemButton2)
+            if (GameScene.User != null && GameScene.User.Inventory.Length == 46 && tabIndex == 1)
             {
+                UpdateTabSelection();
                 MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExtraSlots8), MirMessageBoxButtons.OKCancel);
-
                 messageBox.OKButton.Click += (o, a) =>
                 {
                     Network.Enqueue(new C.Chat { Message = "@ADDINVENTORY" });
                 };
                 messageBox.Show();
+                return;
             }
-            else
+
+            if (tabIndex == 0)
+                RefreshInventory();
+            else if (tabIndex == 1)
+                RefreshInventory2();
+            else if (tabIndex == 2)
             {
-                if (sender == ItemButton)
-                {
-                    RefreshInventory();
-                }
-                else if (sender == ItemButton2)
-                {
-                    RefreshInventory2();
-                }
-                else if (sender == QuestButton)
-                {
-                    Reset();
-
-                    ItemButton.Index = 737;
-                    ItemButton2.Index = 738;
-                    QuestButton.Index = 198;
-
-                    if (GameScene.User.Inventory.Length == 46)
-                    {
-                        ItemButton2.Index = 169;
-                    }
-
-                    foreach (var grid in QuestGrid)
-                    {
-                        grid.Visible = true;
-                    }
-                }
+                Reset();
+                _activeTab = 2;
+                UpdateTabSelection();
+                foreach (var grid in QuestGrid)
+                    grid.Visible = true;
+                ApplySearchFilter();
             }
         }
 
         private bool TryMoveSelectedInventoryItem(bool toSecondBag)
         {
-            // Allow dragging an item (inventory or belt) onto a bag tab to move it to that bag page.
             var selected = GameScene.SelectedCell;
             if (selected == null || selected.Item == null || selected.Locked || selected.GridType != MirGridType.Inventory)
                 return false;
 
-            const int firstBagVisibleSlots = 40; // 40 slots per bag page, belt is handled separately.
+            const int firstBagVisibleSlots = 40;
             int firstBagStart = GameScene.User.BeltIdx;
             int secondBagStart = firstBagStart + firstBagVisibleSlots;
             int inventoryLength = GameScene.User.Inventory.Length;
 
             bool targetIsSecond = toSecondBag;
-            if (targetIsSecond && inventoryLength <= secondBagStart) return false;          // no expanded bag
-            if (targetIsSecond && selected.ItemSlot >= secondBagStart) return false;        // already there
-            if (!targetIsSecond && selected.ItemSlot >= firstBagStart && selected.ItemSlot < secondBagStart) return false; // already in first bag
+            if (targetIsSecond && inventoryLength <= secondBagStart) return false;
+            if (targetIsSecond && selected.ItemSlot >= secondBagStart) return false;
+            if (!targetIsSecond && selected.ItemSlot >= firstBagStart && selected.ItemSlot < secondBagStart) return false;
 
             int start = targetIsSecond ? secondBagStart : firstBagStart;
             int end = targetIsSecond ? inventoryLength : secondBagStart;
 
             int? targetSlot = FindFirstEmptySlot(start, end, GameScene.User.Inventory);
-            if (targetSlot == null) return false; // no space
+            if (targetSlot == null) return false;
 
             Network.Enqueue(new C.MoveItem { Grid = MirGridType.Inventory, From = selected.ItemSlot, To = targetSlot.Value });
 
@@ -315,117 +508,75 @@ namespace Client.MirScenes.Dialogs
         void Reset()
         {
             foreach (MirItemCell grid in QuestGrid)
-            {
                 grid.Visible = false;
-            }
 
             foreach (MirItemCell grid in Grid)
-            {
                 grid.Visible = false;
-            }
 
             for (int i = 0; i < LockBar.Length; i++)
-            {
                 LockBar[i].Visible = false;
-            }
-
-            AddButton.Visible = false;
         }
-
-
 
         public void RefreshInventory()
         {
             Reset();
-
-            ItemButton.Index = 197;
-            ItemButton2.Index = 738;
-            QuestButton.Index = 739;
-
-            if (GameScene.User.Inventory.Length == 46)
-            {
-                ItemButton2.Index = 169;
-            }
+            _activeTab = 0;
+            UpdateTabSelection();
 
             foreach (var grid in Grid)
-            {
-                if (grid.ItemSlot < 46)
-                    grid.Visible = true;
-                else
-                    grid.Visible = false;
-            }
+                grid.Visible = grid.ItemSlot < 46;
+
+            AddButton.Enabled = GameScene.User != null && GameScene.User.Inventory.Length < 86;
+            ApplySearchFilter();
         }
 
         public void RefreshInventory2()
         {
             Reset();
-
-            ItemButton.Index = 737;
-            ItemButton2.Index = 168;
-            QuestButton.Index = 739;
+            _activeTab = 1;
+            UpdateTabSelection();
 
             foreach (var grid in Grid)
-            {
-                if (grid.ItemSlot < 46 || grid.ItemSlot >= GameScene.User.Inventory.Length)
-                    grid.Visible = false;
-                else
-                    grid.Visible = true;
-            }
+                grid.Visible = grid.ItemSlot >= 46 && grid.ItemSlot < GameScene.User.Inventory.Length;
 
             int openLevel = (GameScene.User.Inventory.Length - 46) / 4;
             for (int i = 0; i < LockBar.Length; i++)
-            {
-                LockBar[i].Visible = (i < openLevel) ? false : true;
-            }
+                LockBar[i].Visible = i >= openLevel;
 
-            AddButton.Visible = openLevel >= 10 ? false : true;
+            AddButton.Enabled = openLevel < 10;
+            ApplySearchFilter();
         }
 
         public void Process()
         {
-            WeightLabel.Text = GameScene.User.Inventory.Count(t => t == null).ToString();
-            //WeightLabel.Text = (MapObject.User.MaxBagWeight - MapObject.User.CurrentBagWeight).ToString();
-            GoldLabel.Text = GameScene.Gold.ToString("###,###,##0");
+            if (GameScene.User == null) return;
 
-            // Delete-mode cursor icon follows the mouse
+            int bagCapacity = Math.Max(0, GameScene.User.Inventory.Length - GameScene.User.BeltIdx);
+            int used = 0;
+            for (int i = GameScene.User.BeltIdx; i < GameScene.User.Inventory.Length; i++)
+            {
+                if (GameScene.User.Inventory[i] != null) used++;
+            }
+
+            if (_titleLabel != null)
+                _titleLabel.Text = UiKitSkin.L($"随身背包 · {bagCapacity}格", $"Inventory · {bagCapacity} Slots");
+
+            _slotSummaryLabel.Text = UiKitSkin.L($"已用 {used} / {bagCapacity} 格", $"Used {used} / {bagCapacity}");
+
+            int curW = MapObject.User.CurrentBagWeight;
+            int maxW = Math.Max(1, MapObject.User.Stats[Stat.BagWeight]);
+            float pct = Math.Clamp(curW / (float)maxW, 0f, 1f);
+            _weightProgressBar.Ratio = pct;
+            _weightProgressBar.Tone = pct > 0.85f ? MirProgressTone.Hp : MirProgressTone.Gold;
+            _weightProgressBar.LabelText = $"{curW} / {maxW} ({(int)(pct * 100)}%)";
+
+            string goldStr = GameScene.Gold.ToString("###,###,##0");
+            _goldBadge.Text = UiKitSkin.L($"金币  {goldStr}", $"Gold  {goldStr}");
+            GoldLabel.Text = string.Empty;
+
             if (_deleteMode && _deleteCursorIcon != null && _deleteCursorIcon.Visible)
                 UpdateDeleteCursorPos();
         }
-
-
-        private void WeightBar_BeforeDraw(object sender, EventArgs e)
-        {
-            if (WeightBar.Library == null) return;
-
-            double percent = MapObject.User.CurrentBagWeight / (double)MapObject.User.Stats[Stat.BagWeight];
-            if (percent > 1) percent = 1;
-            if (percent <= 0) return;
-
-            // Weight bar art based on fill
-            if (percent <= 0.50)
-            {
-                WeightBar.Library = Libraries.Prguse;
-                WeightBar.Index = 24;
-            }
-            else if (percent <= 0.75)
-            {
-                WeightBar.Library = Libraries.UI_32bit;
-                WeightBar.Index = 471;
-            }
-            else
-            {
-                WeightBar.Library = Libraries.UI_32bit;
-                WeightBar.Index = 470;
-            }
-
-            Rectangle section = new Rectangle
-            {
-                Size = new Size((int)((WeightBar.Size.Width - 3) * percent), WeightBar.Size.Height)
-            };
-
-            WeightBar.Library.Draw(WeightBar.Index, section, WeightBar.DisplayLocation, Color.White, false);
-        }
-
 
         public MirItemCell GetCell(ulong id)
         {
@@ -445,15 +596,12 @@ namespace Client.MirScenes.Dialogs
         public void DisplayItemGridEffect(ulong id, int type = 0)
         {
             MirItemCell cell = GetCell(id);
-
-            if (cell.Item == null) return;
-
-            MirAnimatedControl animEffect = null;
+            if (cell == null || cell.Item == null) return;
 
             switch (type)
             {
                 case 0:
-                    animEffect = new MirAnimatedControl
+                    var animEffect = new MirAnimatedControl
                     {
                         Animated = true,
                         AnimationCount = 9,
@@ -491,9 +639,9 @@ namespace Client.MirScenes.Dialogs
             }
             ToggleDeleteMode(!_deleteMode);
         }
+
         public override void OnMouseClick(MouseEventArgs e)
         {
-            // Right-click anywhere on the inventory cancels the bin toggle
             if (_deleteMode && e.Button == MouseButtons.Right)
             {
                 ToggleDeleteMode(false);
@@ -506,22 +654,18 @@ namespace Client.MirScenes.Dialogs
         public void ToggleDeleteMode(bool on)
         {
             _deleteMode = on;
-
-            DelItemButton.Index = on ? 368 : 366;
+            DelItemButton.UiKitActive = on;
+            DelItemButton.Text = on ? UiKitSkin.L("退出丢弃", "Exit Del") : UiKitSkin.L("回收/丢弃", "Delete");
 
             if (_deleteCursorIcon != null)
             {
                 _deleteCursorIcon.Visible = on;
-
                 if (on)
                 {
-                    // Use the same library as you created the icon with (Prguse2)
                     _deleteCursorIcon.Index = 366;
-
                     _binSize = _deleteCursorIcon.Library != null
                         ? _deleteCursorIcon.Library.GetSize(366)
                         : Size.Empty;
-
                     UpdateDeleteCursorPos();
                 }
             }
@@ -532,11 +676,8 @@ namespace Client.MirScenes.Dialogs
         private void UpdateDeleteCursorPos()
         {
             if (!_deleteMode || _deleteCursorIcon == null || !_deleteCursorIcon.Visible) return;
-
-            // Top-center above the pointer: bottom edge of the icon touches the cursor
             int x = CMain.MPoint.X - (_binSize.Width / 2);
             int y = CMain.MPoint.Y - _binSize.Height;
-
             _deleteCursorIcon.Location = new Point(x, y);
             _deleteCursorIcon.BringToFront();
         }
@@ -554,14 +695,12 @@ namespace Client.MirScenes.Dialogs
                 cell.Locked = false;
                 cell.Opacity = 1F;
                 cell.Redraw();
-
                 ToggleDeleteMode(false);
             }
 
             void DoDelete(ushort amt)
             {
                 SendDeleteItem(item.UniqueID, amt, false);
-
                 CancelDelete();
             }
 
@@ -576,7 +715,6 @@ namespace Client.MirScenes.Dialogs
                     DoDelete(amt);
                 };
 
-                // Cancel closes the amount box AND exits delete mode
                 if (amountBox.CancelButton != null)
                     amountBox.CancelButton.Click += (o, a) => CancelDelete();
 
@@ -597,132 +735,106 @@ namespace Client.MirScenes.Dialogs
             Network.Enqueue(new C.DeleteItem { UniqueID = uniqueId, Count = count, HeroInventory = heroInventory });
         }
     }
+
     public sealed class BeltDialog : MirImageControl
     {
         public MirLabel[] Key = new MirLabel[6];
         public MirButton CloseButton, RotateButton;
         public MirItemCell[] Grid;
+        private bool _vertical;
 
         public BeltDialog()
         {
-            Index = 1932;
-            Library = Libraries.Prguse;
+            DrawImage = false;
+            DrawControlTexture = false;
+            BackColour = Color.Transparent;
             Movable = true;
             Sort = true;
             Visible = true;
-            Location = new Point(GameScene.Scene.MainDialog.Location.X + 230, Settings.ScreenHeight - 150);
+            Size = new Size(308, 46);
+            Location = GetDockedLocation();
 
             BeforeDraw += BeltPanel_BeforeDraw;
 
-            for (int i = 0; i < Key.Length; i++)
-            {
-                Key[i] = new MirLabel
-                {
-                    Parent = this,
-                    Size = new Size(26, 14),
-                    Location = new Point(8 + i * 35, 2),
-                    Text = (i + 1).ToString()
-                };
-            }
-
-            RotateButton = new MirButton
-            {
-                HoverIndex = 1927,
-                Index = 1926,
-                Location = new Point(222, 3),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 1928,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate)
-            };
-            RotateButton.Click += (o, e) => Flip();
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 1924,
-                Index = 1923,
-                Location = new Point(222, 19),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 1925,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CloseKey), CMain.InputKeys.GetKey(KeybindOptions.Belt))
-            };
-            CloseButton.Click += (o, e) => Hide();
-
             Grid = new MirItemCell[6];
-
             for (int x = 0; x < 6; x++)
             {
                 Grid[x] = new MirItemCell
                 {
                     ItemSlot = x,
-                    Size = new Size(32, 32),
+                    Size = new Size(38, 36),
                     GridType = MirGridType.Inventory,
                     Library = Libraries.Items,
                     Parent = this,
-                    Location = new Point(x * 35 + 12, 3),
+                    Location = new Point(8 + x * 44, 5),
+                };
+
+                Key[x] = new MirLabel
+                {
+                    Parent = this,
+                    Size = new Size(18, 13),
+                    Location = new Point(10 + x * 44, 6),
+                    Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                    ForeColour = UiKitSkin.GoldTitleColour,
+                    OutLine = true,
+                    NotControl = true,
+                    Text = (x + 1).ToString()
                 };
             }
 
+            RotateButton = UiKitSkin.CreateButton(this, new Point(274, 5), new Size(26, 17), "↻", MirButtonVariant.Slim, Flip);
+            RotateButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate);
+
+            CloseButton = UiKitSkin.CreateButton(this, new Point(274, 24), new Size(26, 17), "×", MirButtonVariant.Slim, Hide);
+            CloseButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CloseKey, CMain.InputKeys.GetKey(KeybindOptions.Belt));
+        }
+
+        public Point GetDockedLocation()
+        {
+            int mainX = GameScene.Scene?.MainDialog?.Location.X ?? 0;
+            int mainW = GameScene.Scene?.MainDialog?.Size.Width ?? Settings.ScreenWidth;
+            int rightEdge = mainX + mainW - 174;
+            return new Point(rightEdge - Size.Width, Settings.ScreenHeight - 74);
         }
 
         private void BeltPanel_BeforeDraw(object sender, EventArgs e)
         {
-            //if Transparent return
-
-            if (Libraries.Prguse != null)
-                Libraries.Prguse.Draw(Index + 1, DisplayLocation, Color.White, false, 0.5F);
+            if (!Visible) return;
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, opacity: 0.94f);
         }
 
         public void Flip()
         {
-            //0,70 LOCATION
-            if (Index == 1932)
+            _vertical = !_vertical;
+            if (_vertical)
             {
-                Index = 1944;
-                Location = new Point(0, 200);
-
+                Size = new Size(50, 304);
+                Location = new Point(6, 200);
                 for (int x = 0; x < 6; x++)
-                    Grid[x].Location = new Point(3, x * 35 + 12);
-
-                CloseButton.Index = 1935;
-                CloseButton.HoverIndex = 1936;
-                CloseButton.Location = new Point(3, 222);
-                CloseButton.PressedIndex = 1937;
-
-                RotateButton.Index = 1938;
-                RotateButton.HoverIndex = 1939;
-                RotateButton.Location = new Point(19, 222);
-                RotateButton.PressedIndex = 1940;
-
+                {
+                    Grid[x].Location = new Point(6, 8 + x * 44);
+                    Key[x].Location = new Point(8, 9 + x * 44);
+                }
+                RotateButton.Size = new Size(18, 22);
+                RotateButton.Location = new Point(6, 274);
+                CloseButton.Size = new Size(18, 22);
+                CloseButton.Location = new Point(26, 274);
             }
             else
             {
-                Index = 1932;
-                Location = new Point(GameScene.Scene.MainDialog.Location.X + 230, Settings.ScreenHeight - 150);
-
+                Size = new Size(308, 46);
+                Location = GetDockedLocation();
                 for (int x = 0; x < 6; x++)
-                    Grid[x].Location = new Point(x * 35 + 12, 3);
-
-                CloseButton.Index = 1923;
-                CloseButton.HoverIndex = 1924;
-                CloseButton.Location = new Point(222, 19);
-                CloseButton.PressedIndex = 1925;
-
-                RotateButton.Index = 1926;
-                RotateButton.HoverIndex = 1927;
-                RotateButton.Location = new Point(222, 3);
-                RotateButton.PressedIndex = 1928;
-            }
-
-            for (int i = 0; i < Key.Length; i++)
-            {
-                Key[i].Location = (Index != 1932) ? new Point(-1, 11 + i * 35) : new Point(8 + i * 35, 2);
+                {
+                    Grid[x].Location = new Point(8 + x * 44, 5);
+                    Key[x].Location = new Point(10 + x * 44, 6);
+                }
+                RotateButton.Size = new Size(26, 17);
+                RotateButton.Location = new Point(274, 5);
+                CloseButton.Size = new Size(26, 17);
+                CloseButton.Location = new Point(274, 24);
             }
         }
-
 
         public MirItemCell GetCell(ulong id)
         {

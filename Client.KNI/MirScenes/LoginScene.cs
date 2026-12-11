@@ -4,6 +4,7 @@ using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using S = ServerPackets;
 using C = ClientPackets;
 
@@ -11,6 +12,8 @@ namespace Client.MirScenes
 {
     public sealed class LoginScene : MirScene
     {
+        public static bool SuppressAutoLoginOnce;
+
         private MirAnimatedControl _background;
         public MirLabel Version;
 
@@ -26,6 +29,7 @@ namespace Client.MirScenes
 
         public LoginScene()
         {
+            UiKit.Prewarm();
             SoundManager.PlayMusic(SoundList.IntroMusic, true);
             Disposing += (o, e) => SoundManager.StopMusic();
 
@@ -323,121 +327,170 @@ namespace Client.MirScenes
         public sealed class LoginDialog : MirImageControl
         {
             public MirImageControl TitleLabel, AccountIDLabel, PassLabel;
-            public MirButton AccountButton, CloseButton, OKButton, PassButton, ViewKeyButton;
+            public MirButton AccountButton, CloseButton, OKButton, PassButton, ViewKeyButton, LangButton;
+            public MirCheckBox RememberCheckBox, AutoLoginCheckBox;
             public MirTextBox AccountIDTextBox, PasswordTextBox;
+            private MirLabel _titleText, _accText, _passText, _noticeText, _footerLabel;
+            private MirSectionHeader _serverHeader;
+            private MirButton _headerCloseButton;
             private bool _accountIDValid, _passwordValid;
 
             public LoginDialog()
             {
-                Index = 1084;
-                Library = Libraries.Prguse;
-                Location = new Point((Settings.ScreenWidth - Size.Width)/2, (Settings.ScreenHeight - Size.Height)/2);
+                const int w = 486, h = 488;
+                var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("传奇 2 · 账号登录", "Legend of Mir 2 · Login"), out _titleText, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+                Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
                 PixelDetect = false;
-                Size = new Size(328, 220);
 
-                TitleLabel = new MirImageControl
-                    {
-                        Index = 30,
-                        Library = Libraries.Title,
-                        Parent = this,
-                    };
-                TitleLabel.Location = new Point((Size.Width - TitleLabel.Size.Width)/2, 12);
+                var c = layout.Content;
+                var f = layout.Footer;
 
-                AccountIDLabel = new MirImageControl
-                    {
-                        Index = 31,
-                        Library = Libraries.Title,
-                        Parent = this,
-                        Location = new Point(52, 83),
-                    };
+                _headerCloseButton = UiKitSkin.CreateCloseButton(this, w, () => Program.Form.Close());
 
-                PassLabel = new MirImageControl
-                    {
-                        Index = 32,
-                        Library = Libraries.Title,
-                        Parent = this,
-                        Location = new Point(43, 105)
-                    };
+                // Keep legacy image fields non-null hidden placeholders if any external code inspects them
+                TitleLabel = new MirImageControl { Parent = this, Visible = false };
+                AccountIDLabel = new MirImageControl { Parent = this, Visible = false };
+                PassLabel = new MirImageControl { Parent = this, Visible = false };
 
-                OKButton = new MirButton
-                    {
-                        Enabled = false,
-                        Size = new Size(42,42),
-                        HoverIndex = 321,
-                        Index = 320,
-                        Library = Libraries.Title,
-                        Location = new Point(227, 81),
-                        Parent = this,
-                        PressedIndex = 322
-                    };
-                OKButton.Click += (o, e) => Login();
-
-                AccountButton = new MirButton
-                    {
-                        HoverIndex = 324,
-                        Index = 323,
-                        Library = Libraries.Title,
-                        Location = new Point(60, 163),
-                        Parent = this,
-                        PressedIndex = 325,
-                    };
-
-                PassButton = new MirButton
-                    {
-                        HoverIndex = 327,
-                        Index = 326,
-                        Library = Libraries.Title,
-                        Location = new Point(166, 163),
-                        Parent = this,
-                        PressedIndex = 328,
-                    };
-
-                ViewKeyButton = new MirButton
+                // Top Server status banner matching BuildLoginDialog 1:1
+                int y = c.Y + 10;
+                string srvName = string.IsNullOrWhiteSpace(Settings.P_ServerName) ? Settings.IPAddress : Settings.P_ServerName;
+                _serverHeader = new MirSectionHeader
                 {
-                    HoverIndex = 333,
-                    Index = 332,
-                    Library = Libraries.Title,
-                    Location = new Point(60, 189),
                     Parent = this,
-                    PressedIndex = 334,
+                    Location = new Point(c.X + 8, y),
+                    Size = new Size(c.Width - 16, 24),
+                    Text = $"{UiKitSkin.L("当前服务器：", "Server: ")}{srvName}    [{UiKitSkin.L("流畅", "Online")}]",
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 };
+                y += 38;
 
-                CloseButton = new MirButton
-                    {
-                        HoverIndex = 330,
-                        Index = 329,
-                        Library = Libraries.Title,
-                        Location = new Point(166, 189),
-                        Parent = this,
-                        PressedIndex = 331,
-                    };
-                CloseButton.Click += (o, e) => Program.Form.Close();
+                // Form card matching BuildLoginDialog (142px height)
+                var formBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 20, y), Size = new Size(c.Width - 40, 142), NotControl = true };
+                int fw = formBox.Size.Width;
 
-                PasswordTextBox = new MirTextBox
+                _accText = new MirLabel
                 {
-                    Location = new Point(85, 108),
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 15),
-                    MaxLength = Globals.MaxPasswordLength
+                    Parent = formBox, AutoSize = false, Location = new Point(18, 18), Size = new Size(76, 22),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = Color.FromArgb(236, 222, 186), OutLine = true, NotControl = true,
+                    Text = UiKitSkin.L("游戏账号", "Account"),
                 };
-
-                PasswordTextBox.TextBox.TextChanged += PasswordTextBox_TextChanged;
-                PasswordTextBox.TextBox.KeyPress += TextBox_KeyPress;
-                PasswordTextBox.Text = Settings.Password;
-
-                AccountIDTextBox = new MirTextBox
-                {
-                    Location = new Point(85, 85),
-                    Parent = this,
-                    Size = new Size(136, 15),
-                    MaxLength = Globals.MaxAccountIDLength
-                };
-
+                AccountIDTextBox = UiKitSkin.CreateInputBox(formBox, new Point(98, 16), new Size(fw - 118, 26), out _, maxLength: Globals.MaxAccountIDLength);
                 AccountIDTextBox.TextBox.TextChanged += AccountIDTextBox_TextChanged;
                 AccountIDTextBox.TextBox.KeyPress += TextBox_KeyPress;
-                AccountIDTextBox.Text = Settings.AccountID;
 
+                _passText = new MirLabel
+                {
+                    Parent = formBox, AutoSize = false, Location = new Point(18, 56), Size = new Size(76, 22),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = Color.FromArgb(236, 222, 186), OutLine = true, NotControl = true,
+                    Text = UiKitSkin.L("登录密码", "Password"),
+                };
+                PasswordTextBox = UiKitSkin.CreateInputBox(formBox, new Point(98, 54), new Size(fw - 118, 26), out _, maxLength: Globals.MaxPasswordLength, password: true);
+                PasswordTextBox.TextBox.TextChanged += PasswordTextBox_TextChanged;
+                PasswordTextBox.TextBox.KeyPress += TextBox_KeyPress;
+
+                // Blueprint option row: Remember Account + Auto Login + Live Language Toggle
+                RememberCheckBox = UiKitSkin.CreateCheckBox(formBox, new Point(98, 98), new Size(104, 20), UiKitSkin.L("记住账号", "Remember"), Settings.RememberAccount);
+                RememberCheckBox.Click += (o, e) =>
+                {
+                    Settings.RememberAccount = RememberCheckBox.Checked;
+                    if (!Settings.RememberAccount && AutoLoginCheckBox != null)
+                    {
+                        AutoLoginCheckBox.Checked = false;
+                        Settings.AutoLogin = false;
+                    }
+                    Settings.Save();
+                };
+
+                AutoLoginCheckBox = UiKitSkin.CreateCheckBox(formBox, new Point(208, 98), new Size(104, 20), UiKitSkin.L("自动登录", "Auto Login"), Settings.AutoLogin);
+                AutoLoginCheckBox.Click += (o, e) =>
+                {
+                    Settings.AutoLogin = AutoLoginCheckBox.Checked;
+                    if (Settings.AutoLogin && RememberCheckBox != null)
+                    {
+                        RememberCheckBox.Checked = true;
+                        Settings.RememberAccount = true;
+                    }
+                    Settings.Save();
+                };
+
+                LangButton = UiKitSkin.CreateButton(formBox, new Point(fw - 78, 98), new Size(60, 20),
+                    UiKitSkin.IsChinese() ? "中 / EN" : "EN / 中", MirButtonVariant.Slim, ToggleLoginLanguage);
+
+                y += 160;
+
+                // Prominent Hero Login button matching BuildLoginDialog (270x35)
+                OKButton = UiKitSkin.CreateButton(this, new Point(c.X + (c.Width - 270) / 2, y), new Size(270, 35), UiKitSkin.L("进入玛法大陆 · 登 录", "ENTER MIR2 · LOGIN"), MirButtonVariant.Hero, Login);
+                OKButton.Enabled = false;
+
+                y += 52;
+                _ = new MirDivider { Parent = this, Location = new Point(c.X + 20, y), Size = new Size(c.Width - 40, 6), NotControl = true };
+                y += 20;
+
+                // 3 utility buttons row matching BuildLoginDialog (bw = 124)
+                int bw = 124;
+                int startX = c.X + (c.Width - (bw * 3 + 16)) / 2;
+                AccountButton = UiKitSkin.CreateButton(this, new Point(startX, y), new Size(bw, 25), UiKitSkin.L("注册新账号", "Register"));
+                PassButton = UiKitSkin.CreateButton(this, new Point(startX + bw + 8, y), new Size(bw, 25), UiKitSkin.L("修改密码", "Password"));
+                ViewKeyButton = UiKitSkin.CreateButton(this, new Point(startX + (bw + 8) * 2, y), new Size(bw, 25), UiKitSkin.L("安全软键盘", "Keypad"));
+
+                y += 42;
+                var noticeBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 20, y), Size = new Size(c.Width - 40, 56), NotControl = true };
+                _noticeText = new MirLabel
+                {
+                    Parent = noticeBox, AutoSize = false, Location = new Point(12, 8), Size = new Size(noticeBox.Size.Width - 24, 40),
+                    DrawFormat = TextFormatFlags.WordBreak | TextFormatFlags.Left,
+                    Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(196, 190, 174), OutLine = true, NotControl = true,
+                    Text = UiKitSkin.L(
+                        "最新公告：全新 2x Retina 引擎与跨图自动寻路已上线！\n健康游戏忠告：抵制不良游戏，拒绝盗版游戏，适度游戏益脑。",
+                        "Notice: Native 2x Retina UiKit engine & cross-map AutoPilot are live!\nPlay responsibly and keep your account credentials safe."),
+                };
+
+                // Heavy footer: branding left + Exit button right
+                _footerLabel = new MirLabel
+                {
+                    Parent = this, AutoSize = false, Location = new Point(f.X + 8, f.Y + 2), Size = new Size(220, 20),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(230, 224, 210), OutLine = true, NotControl = true,
+                    Text = "Crystal Native · 2x Retina",
+                };
+                CloseButton = UiKitSkin.CreateButton(this, new Point(f.Right - 92, f.Y + 1), new Size(88, 22), UiKitSkin.L("退出游戏", "Exit Game"), MirButtonVariant.Standard, () => Program.Form.Close());
+
+                PasswordTextBox.Text = Settings.AutoLogin ? Settings.Password : string.Empty;
+                AccountIDTextBox.Text = Settings.RememberAccount ? Settings.AccountID : string.Empty;
+            }
+
+            private void ToggleLoginLanguage()
+            {
+                Settings.Language = UiKitSkin.IsChinese() ? "English" : "Chinese";
+                try
+                {
+                    string file = Path.Combine(Settings.GameDataPath, "Text", "Client", Settings.Language + ".json");
+                    if (File.Exists(file)) GameLanguage.LoadClientLanguage(file);
+                }
+                catch { }
+                Settings.Save();
+                if (_titleText != null) _titleText.Text = UiKitSkin.L("传奇 2 · 账号登录", "Legend of Mir 2 · Login");
+                string srvName = string.IsNullOrWhiteSpace(Settings.P_ServerName) ? Settings.IPAddress : Settings.P_ServerName;
+                if (_serverHeader != null) _serverHeader.Text = $"{UiKitSkin.L("当前服务器：", "Server: ")}{srvName}    [{UiKitSkin.L("流畅", "Online")}]";
+                if (LangButton != null) LangButton.Text = UiKitSkin.IsChinese() ? "中 / EN" : "EN / 中";
+                if (_accText != null) _accText.Text = UiKitSkin.L("游戏账号", "Account");
+                if (_passText != null) _passText.Text = UiKitSkin.L("登录密码", "Password");
+                if (RememberCheckBox != null) RememberCheckBox.LabelText = UiKitSkin.L("记住账号", "Remember");
+                if (AutoLoginCheckBox != null) AutoLoginCheckBox.LabelText = UiKitSkin.L("自动登录", "Auto Login");
+                if (ViewKeyButton != null) ViewKeyButton.Text = UiKitSkin.L("安全软键盘", "Keypad");
+                if (OKButton != null) OKButton.Text = UiKitSkin.L("进入玛法大陆 · 登 录", "ENTER MIR2 · LOGIN");
+                if (AccountButton != null) AccountButton.Text = UiKitSkin.L("注册新账号", "Register");
+                if (PassButton != null) PassButton.Text = UiKitSkin.L("修改密码", "Password");
+                if (CloseButton != null) CloseButton.Text = UiKitSkin.L("退出游戏", "Exit Game");
+                if (_noticeText != null)
+                {
+                    _noticeText.Text = UiKitSkin.L(
+                        "最新公告：全新 2x Retina 引擎与跨图自动寻路已上线！\n健康游戏忠告：抵制不良游戏，拒绝盗版游戏，适度游戏益脑。",
+                        "Notice: Native 2x Retina UiKit engine & cross-map AutoPilot are live!\nPlay responsibly and keep your account credentials safe.");
+                }
             }
 
             private void AccountIDTextBox_TextChanged(object sender, EventArgs e)
@@ -457,6 +510,8 @@ namespace Client.MirScenes
                     AccountIDTextBox.Border = true;
                     AccountIDTextBox.BorderColour = Color.Green;
                 }
+
+                RefreshLoginButton();
             }
             private void PasswordTextBox_TextChanged(object sender, EventArgs e)
             {
@@ -506,6 +561,12 @@ namespace Client.MirScenes
             private void Login()
             {
                 OKButton.Enabled = false;
+                if (Settings.RememberAccount)
+                    Settings.AccountID = AccountIDTextBox.Text;
+                else
+                    Settings.AccountID = string.Empty;
+                Settings.Password = Settings.AutoLogin ? PasswordTextBox.Text : string.Empty;
+                Settings.Save();
                 Network.Enqueue(new C.Login {AccountID = AccountIDTextBox.Text, Password = PasswordTextBox.Text});
             }
 
@@ -515,7 +576,10 @@ namespace Client.MirScenes
                 Visible = true;
                 AccountIDTextBox.SetFocus();
 
-                if (Settings.Password != string.Empty && Settings.AccountID != string.Empty)
+                bool suppress = LoginScene.SuppressAutoLoginOnce;
+                LoginScene.SuppressAutoLoginOnce = false;
+
+                if (!suppress && Settings.AutoLogin && !string.IsNullOrEmpty(Settings.Password) && !string.IsNullOrEmpty(Settings.AccountID))
                 {
                     Login();
                 }
@@ -565,74 +629,25 @@ namespace Client.MirScenes
             {
                 _loginDialog = loginDialog;
 
-                Index = 1080;
-                Library = Libraries.Prguse;
-                Location = new Point((Client.Settings.ScreenWidth - Size.Width) / 2 + 285, (Client.Settings.ScreenHeight - Size.Height) / 2 + 150);
+                const int w = 236, h = 304;
+                var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("安全软键盘", "Secure Keypad"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+                Location = new Point((Client.Settings.ScreenWidth - w) / 2 + 230, (Client.Settings.ScreenHeight - h) / 2 + 20);
                 Visible = true;
+                var f = layout.Footer;
 
-                KeyEscButton = new MirButton
-                {
-                    Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BtnEsc),
-                    HoverIndex = 301,
-                    Index = 300,
-                    Library = Libraries.Title,
-                    Location = new Point(12, 12),
-                    Parent = this,
-                    PressedIndex = 302,
-                    CenterText = true
-                };
-                KeyEscButton.Click += (o, e) => Dispose();
-
-                KeyDelButton = new MirButton
-                {
-                    Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BtnDelete),
-                    HoverIndex = 304,
-                    Index = 303,
-                    Library = Libraries.Title,
-                    Location = new Point(140, 76),
-                    Parent = this,
-                    PressedIndex = 305,
-                    CenterText = true
-                };
-                KeyDelButton.Click += (o, e) => SecureKeyDelete();
-
-                KeyEnterButton = new MirButton
-                {
-                    Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BtnEnter),
-                    HoverIndex = 307,
-                    Index = 306,
-                    Library = Libraries.Title,
-                    Location = new Point(140, 236),
-                    Parent = this,
-                    PressedIndex = 308,
-                    CenterText = true
-
-                };
-                KeyEnterButton.Click += (o, e) =>
-                {
-                    KeyPressEventArgs arg = new KeyPressEventArgs((char)Keys.Enter);
-
-                    _loginDialog.TextBox_KeyPress(o, arg);
-                };
-
-                KeyRandButton = new MirButton
-                {
-                    Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BtnRandom),
-                    HoverIndex = 310,
-                    Index = 309,
-                    Library = Libraries.Title,
-                    Location = new Point(76, 236),
-                    Parent = this,
-                    PressedIndex = 311,
-                    CenterText = true
-                };
-                KeyRandButton.Click += (o, e) =>
+                KeyEscButton = UiKitSkin.CreateCloseButton(this, w, Dispose);
+                KeyDelButton = UiKitSkin.CreateButton(this, new Point(f.X + 2, f.Y + 1), new Size(64, 22), UiKitSkin.L("退格", "Del"), MirButtonVariant.Slim, SecureKeyDelete);
+                KeyRandButton = UiKitSkin.CreateButton(this, new Point(f.X + 70, f.Y + 1), new Size(64, 22), UiKitSkin.L("乱序", "Rand"), MirButtonVariant.Slim, () =>
                 {
                     _letters = new string(_letters.OrderBy(s => Guid.NewGuid()).ToArray()).ToCharArray();
                     _numbers = new string(_numbers.OrderBy(s => Guid.NewGuid()).ToArray()).ToCharArray();
-
                     UpdateKeys();
-                };
+                });
+                KeyEnterButton = UiKitSkin.CreateButton(this, new Point(f.Right - 66, f.Y + 1), new Size(64, 22), UiKitSkin.L("确认", "Enter"), MirButtonVariant.Accent, () =>
+                {
+                    KeyPressEventArgs arg = new KeyPressEventArgs((char)Keys.Enter);
+                    _loginDialog.TextBox_KeyPress(this, arg);
+                });
 
                 UpdateKeys();
             }
@@ -643,6 +658,7 @@ namespace Client.MirScenes
                 {
                     if (button != null && !button.IsDisposed) button.Dispose();
                 }
+                _buttons.Clear();
             }
 
             private void UpdateKeys()
@@ -652,43 +668,14 @@ namespace Client.MirScenes
                 for (int i = 0; i < _numbers.Length; i++)
                 {
                     char key = _numbers[i];
-
-                    MirButton numButton = new MirButton
-                    {
-                        HoverIndex = 1082,
-                        Index = 1081,
-                        Size = new Size(32, 30),
-                        Library = Libraries.Prguse,
-                        Location = new Point(12 + (i % 6 * 32), 44 + (i / 6 * 32)),
-                        Parent = this,
-                        PressedIndex = 1083,
-                        Text = _numbers[i].ToString(),
-                        CenterText = true
-                    };
-                    numButton.Click += (o, e) => SecureKeyPress(key);
-
+                    MirButton numButton = UiKitSkin.CreateButton(this, new Point(16 + (i % 6 * 34), 40 + (i / 6 * 30)), new Size(31, 26), key.ToString(), MirButtonVariant.Slim, () => SecureKeyPress(key));
                     _buttons.Add(numButton);
                 }
 
                 for (int i = 0; i < _letters.Length; i++)
                 {
                     char key = _letters[i];
-
-                    MirButton alphButton = new MirButton
-                    {
-                        HoverIndex = 1082,
-                        Index = 1081,
-                        Size = new Size(32, 30),
-                        Library = Libraries.Prguse,
-                        Location = new Point(12 + (i % 6 * 32), 108 + (i / 6 * 32)),
-                        Parent = this,
-                        PressedIndex = 1083,
-                        Text = _letters[i].ToString(),
-                        CenterText = true
-                    };
-
-                    alphButton.Click += (o, e) => SecureKeyPress(key);
-
+                    MirButton alphButton = UiKitSkin.CreateButton(this, new Point(16 + (i % 6 * 34), 104 + (i / 6 * 30)), new Size(31, 26), key.ToString(), MirButtonVariant.Slim, () => SecureKeyPress(key));
                     _buttons.Add(alphButton);
                 }
             }
@@ -770,152 +757,70 @@ namespace Client.MirScenes
 
             public NewAccountDialog()
             {
-                Index = 63;
-                Library = Libraries.Prguse;
-                Size = new Size();
-                Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+                const int w = 480, h = 434;
+                var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("注册新账号", "Create Account"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+                Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+                var c = layout.Content;
+                var f = layout.Footer;
+                UiKitSkin.CreateCloseButton(this, w, Dispose);
 
-                CancelButton = new MirButton
+                var form = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(c.Width - 16, c.Height - 66), NotControl = true };
+                MirTextBox MakeRow(int rowIdx, string zh, string en, int maxLen, bool pw = false)
                 {
-                    HoverIndex = 204,
-                    Index = 203,
-                    Library = Libraries.Title,
-                    Location = new Point(409, 425),
-                    Parent = this,
-                    PressedIndex = 205
-                };
-                CancelButton.Click += (o, e) => Dispose();
+                    int ry = 10 + rowIdx * 34;
+                    _ = new MirLabel
+                    {
+                        Parent = form, AutoSize = false, Location = new Point(10, ry + 2), Size = new Size(108, 22),
+                        DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                        ForeColour = UiKitSkin.WarmBodyColour, OutLine = true, NotControl = true,
+                        Text = UiKitSkin.L(zh, en),
+                    };
+                    return UiKitSkin.CreateInputBox(form, new Point(126, ry), new Size(form.Size.Width - 142, 26), out _, maxLength: maxLen, password: pw);
+                }
 
-                OKButton = new MirButton
-                {
-                    Enabled = false,
-                    HoverIndex = 201,
-                    Index = 200,
-                    Library = Libraries.Title,
-                    Location = new Point(135, 425),
-                    Parent = this,
-                    PressedIndex = 202,
-                };
-                OKButton.Click += (o, e) => CreateAccount();
+                AccountIDTextBox = MakeRow(0, "登录账号*", "Account ID*", Globals.MaxAccountIDLength);
+                AccountIDTextBox.TextBox.TextChanged += AccountIDTextBox_TextChanged;
+                AccountIDTextBox.TextBox.GotFocus += AccountIDTextBox_GotFocus;
 
-                Password1TextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 129),
-                    MaxLength = Globals.MaxPasswordLength,
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = Globals.MaxPasswordLength },
-                };
+                Password1TextBox = MakeRow(1, "设置密码*", "Password*", Globals.MaxPasswordLength, pw: true);
                 Password1TextBox.TextBox.TextChanged += Password1TextBox_TextChanged;
                 Password1TextBox.TextBox.GotFocus += PasswordTextBox_GotFocus;
 
-                Password2TextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 155),
-                    MaxLength = Globals.MaxPasswordLength,
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = Globals.MaxPasswordLength },
-                };
+                Password2TextBox = MakeRow(2, "确认密码*", "Confirm*", Globals.MaxPasswordLength, pw: true);
                 Password2TextBox.TextBox.TextChanged += Password2TextBox_TextChanged;
                 Password2TextBox.TextBox.GotFocus += PasswordTextBox_GotFocus;
 
-                UserNameTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 189),
-                    MaxLength = 20,
-                    Parent = this,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = 20 },
-                };
+                UserNameTextBox = MakeRow(3, "真实姓名", "User Name", 20);
                 UserNameTextBox.TextBox.TextChanged += UserNameTextBox_TextChanged;
                 UserNameTextBox.TextBox.GotFocus += UserNameTextBox_GotFocus;
 
-
-                BirthDateTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 215),
-                    MaxLength = 10,
-                    Parent = this,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = 10 },
-                };
+                BirthDateTextBox = MakeRow(4, "出生日期", "Birth Date", 10);
                 BirthDateTextBox.TextBox.TextChanged += BirthDateTextBox_TextChanged;
                 BirthDateTextBox.TextBox.GotFocus += BirthDateTextBox_GotFocus;
 
-                QuestionTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 250),
-                    MaxLength = 30,
-                    Parent = this,
-                    Size = new Size(190, 18),
-                    TextBox = { MaxLength = 30 },
-                };
+                QuestionTextBox = MakeRow(5, "密保问题", "Question", 30);
                 QuestionTextBox.TextBox.TextChanged += QuestionTextBox_TextChanged;
                 QuestionTextBox.TextBox.GotFocus += QuestionTextBox_GotFocus;
 
-                AnswerTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 276),
-                    MaxLength = 30,
-                    Parent = this,
-                    Size = new Size(190, 18),
-                    TextBox = { MaxLength = 30 },
-                };
+                AnswerTextBox = MakeRow(6, "密保答案", "Answer", 30);
                 AnswerTextBox.TextBox.TextChanged += AnswerTextBox_TextChanged;
                 AnswerTextBox.TextBox.GotFocus += AnswerTextBox_GotFocus;
 
-                EMailTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 311),
-                    MaxLength = 50,
-                    Parent = this,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = 50 },
-                };
+                EMailTextBox = MakeRow(7, "电子邮箱", "E-Mail", 50);
                 EMailTextBox.TextBox.TextChanged += EMailTextBox_TextChanged;
                 EMailTextBox.TextBox.GotFocus += EMailTextBox_GotFocus;
 
-
+                var descWell = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Bottom - 54), Size = new Size(c.Width - 16, 48), NotControl = true };
                 Description = new MirLabel
                 {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(15, 340),
-                    Parent = this,
-                    Size = new Size(300, 70),
-                    Visible = false
+                    Location = new Point(8, 4), Parent = descWell, Size = new Size(descWell.Size.Width - 16, 40),
+                    DrawFormat = TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter,
+                    ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, NotControl = true, Visible = false
                 };
 
-                AccountIDTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(226, 103),
-                    MaxLength = Globals.MaxAccountIDLength,
-                    Parent = this,
-                    Size = new Size(136, 18),
-                };
-
-                AccountIDTextBox.TextBox.MaxLength = Globals.MaxAccountIDLength;
-                AccountIDTextBox.TextBox.TextChanged += AccountIDTextBox_TextChanged;
-                AccountIDTextBox.TextBox.GotFocus += AccountIDTextBox_GotFocus;
+                OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 110, f.Y + 1), new Size(102, 22), UiKitSkin.L("确认注册", "Register"), MirButtonVariant.Accent, CreateAccount);
+                OKButton.Enabled = false;
+                CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, f.Y + 1), new Size(102, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
             }
 
 
@@ -1176,86 +1081,43 @@ namespace Client.MirScenes
             
             public ChangePasswordDialog()
             {
-                Index = 50;
-                Library = Libraries.Prguse;
-                Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+                const int w = 408, h = 256;
+                var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("修改账号密码", "Change Password"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+                Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+                var c = layout.Content;
+                var f = layout.Footer;
+                UiKitSkin.CreateCloseButton(this, w, Dispose);
 
-                CancelButton = new MirButton
+                var form = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(c.Width - 16, c.Height - 12), NotControl = true };
+                MirTextBox MakeRow(int rowIdx, string zh, string en, int maxLen, bool pw = false)
                 {
-                    HoverIndex = 111,
-                    Index = 110,
-                    Library = Libraries.Title,
-                    Location = new Point(222, 236),
-                    Parent = this,
-                    PressedIndex = 112
-                };
-                CancelButton.Click += (o, e) => Dispose();
+                    int ry = 14 + rowIdx * 38;
+                    _ = new MirLabel
+                    {
+                        Parent = form, AutoSize = false, Location = new Point(10, ry + 2), Size = new Size(96, 22),
+                        DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                        ForeColour = UiKitSkin.WarmBodyColour, OutLine = true, NotControl = true,
+                        Text = UiKitSkin.L(zh, en),
+                    };
+                    return UiKitSkin.CreateInputBox(form, new Point(114, ry), new Size(form.Size.Width - 130, 26), out _, maxLength: maxLen, password: pw);
+                }
 
-                OKButton = new MirButton
-                {
-                    Enabled = false,
-                    HoverIndex = 108,
-                    Index = 107,
-                    Library = Libraries.Title,
-                    Location = new Point(80, 236),
-                    Parent = this,
-                    PressedIndex = 109,
-                };
-                OKButton.Click += (o, e) => ChangePassword();
-
-
-                AccountIDTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(178, 75),
-                    MaxLength = Globals.MaxAccountIDLength,
-                    Parent = this,
-                    Size = new Size(136, 18),
-                };
+                AccountIDTextBox = MakeRow(0, "登录账号", "Account ID", Globals.MaxAccountIDLength);
                 AccountIDTextBox.SetFocus();
-                AccountIDTextBox.TextBox.MaxLength = Globals.MaxAccountIDLength;
                 AccountIDTextBox.TextBox.TextChanged += AccountIDTextBox_TextChanged;
 
-                CurrentPasswordTextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(178, 113),
-                    MaxLength = Globals.MaxPasswordLength,
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = Globals.MaxPasswordLength },
-                };
+                CurrentPasswordTextBox = MakeRow(1, "当前密码", "Current PW", Globals.MaxPasswordLength, pw: true);
                 CurrentPasswordTextBox.TextBox.TextChanged += CurrentPasswordTextBox_TextChanged;
 
-                NewPassword1TextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(178, 151),
-                    MaxLength = Globals.MaxPasswordLength,
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = Globals.MaxPasswordLength },
-                };
+                NewPassword1TextBox = MakeRow(2, "新的密码", "New PW", Globals.MaxPasswordLength, pw: true);
                 NewPassword1TextBox.TextBox.TextChanged += NewPassword1TextBox_TextChanged;
 
-                NewPassword2TextBox = new MirTextBox
-                {
-                    Border = true,
-                    BorderColour = Color.Gray,
-                    Location = new Point(178, 188),
-                    MaxLength = Globals.MaxPasswordLength,
-                    Parent = this,
-                    Password = true,
-                    Size = new Size(136, 18),
-                    TextBox = { MaxLength = Globals.MaxPasswordLength },
-                };
+                NewPassword2TextBox = MakeRow(3, "确认密码", "Confirm PW", Globals.MaxPasswordLength, pw: true);
                 NewPassword2TextBox.TextBox.TextChanged += NewPassword2TextBox_TextChanged;
 
+                OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 104, f.Y + 1), new Size(96, 22), UiKitSkin.L("确认修改", "Confirm"), MirButtonVariant.Accent, ChangePassword);
+                OKButton.Enabled = false;
+                CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, f.Y + 1), new Size(96, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
             }
 
             void RefreshConfirmButton()

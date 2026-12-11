@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -23,234 +24,149 @@ namespace Client.MirScenes.Dialogs
         public int StartIndex = 0;
         public int Page = 0;
 
+        private MirSkinTabBar _tabBar;
+        private MirSkinInput _quickAddInput;
+        private MirInsetBox _listBox;
+
         public FriendDialog()
         {
-            Index = 199;
-            Library = Libraries.Title;
+            const int w = 396, h = 424;
             Movable = true;
             Sort = true;
-            Location = Center;
+            Visible = false;
 
-            TitleLabel = new MirImageControl
-            {
-                Index = 6,
-                Library = Libraries.Title,
-                Location = new Point(18, 8),
-                Parent = this
-            };
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("好友与黑名单", "Friends & Blacklist"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            FriendLabel = new MirImageControl
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            FriendLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            BlacklistLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            _tabBar = new MirSkinTabBar
             {
-                Index = 163,
-                Library = Libraries.Title,
-                Location = new Point(10, 34),
                 Parent = this,
-                Sound = SoundList.ButtonA,
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 8, 23),
             };
-            FriendLabel.Click += (o, e) =>
+            _tabBar.SetTabs(UiKitSkin.L("好友列表", "Friends"), UiKitSkin.L("黑名单", "Blacklist"));
+            _tabBar.SelectedChanged += (o, idx) =>
             {
-                _tempBlockedTab = false;
+                _tempBlockedTab = idx == 1;
                 UpdateDisplay();
             };
 
-            BlacklistLabel = new MirImageControl
+            // Inline quick-add bar (matching BuildSocialDialogBlueprint)
+            _quickAddInput = new MirSkinInput
             {
-                Index = 167,
-                Library = Libraries.Title,
-                Location = new Point(128, 34),
                 Parent = this,
-                Sound = SoundList.ButtonA,
-            };
-            BlacklistLabel.Click += (o, e) =>
-            {
-                _tempBlockedTab = true;
-                UpdateDisplay();
+                Location = new Point(c.X + 4, c.Y + 32),
+                Size = new Size(c.Width - 96, 24),
+                Placeholder = UiKitSkin.L("输入玩家名称添加好友...", "Enter player name..."),
+                MaxLength = 20,
             };
 
-            PageNumberLabel = new MirLabel
+            AddButton = UiKitSkin.CreateButton(this, new Point(c.Right - 88, c.Y + 32), new Size(84, 24), UiKitSkin.L("+ 添加", "+ Add"), MirButtonVariant.Standard, () =>
             {
-                Text = "",
-                Parent = this,
-                Size = new Size(83, 17),
-                Location = new Point(87, 216),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
-            };
-
-            #region Buttons
-
-            PreviousButton = new MirButton
-            {
-                Index = 240,
-                HoverIndex = 241,
-                PressedIndex = 242,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(70, 218),
-                Sound = SoundList.ButtonA,
-            };
-            PreviousButton.Click += (o, e) =>
-            {
-                Page--;
-                if (Page < 0) Page = 0;
-                StartIndex = Rows.Length * Page;
-                Update();
-            };
-
-            NextButton = new MirButton
-            {
-                Index = 243,
-                HoverIndex = 244,
-                PressedIndex = 245,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(171, 218),
-                Sound = SoundList.ButtonA,
-            };
-            NextButton.Click += (o, e) =>
-            {
-                Page++;
-                if (Page > Friends.Count() / Rows.Length) Page = Friends.Count() / Rows.Length;
-                StartIndex = Rows.Length * Page;
-
-                Update();
-            };
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(237, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
-
-            AddButton = new MirButton
-            {
-                Index = 554,
-                HoverIndex = 555,
-                PressedIndex = 556,
-                Library = Libraries.Prguse,
-                Location = new Point(60, 241),
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddFriend)
-            };
-            AddButton.Click += (o, e) =>
-            {
-                string message = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendEnterAddName);
-                if (_blockedTab)
+                string typed = (_quickAddInput?.Text ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(typed))
                 {
-                    message = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendEnterBlockName);
+                    Network.Enqueue(new C.AddFriend { Name = typed, Blocked = _blockedTab });
+                    _quickAddInput.Text = string.Empty;
+                    return;
                 }
-
+                string message = _blockedTab
+                    ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendEnterBlockName)
+                    : GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendEnterAddName);
                 MirInputBox inputBox = new MirInputBox(message);
-
                 inputBox.OKButton.Click += (o1, e1) =>
                 {
                     Network.Enqueue(new C.AddFriend { Name = inputBox.InputTextBox.Text, Blocked = _blockedTab });
                     inputBox.Dispose();
                 };
-
                 inputBox.Show();
+            });
+            AddButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddFriend);
+
+            _listBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 62), Size = new Size(c.Width - 8, 232), NotControl = true };
+
+            int pagerY = c.Y + 298;
+            PreviousButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 74, pagerY), new Size(34, 20), "◀", MirButtonVariant.Slim, () =>
+            {
+                Page--;
+                if (Page < 0) Page = 0;
+                StartIndex = Rows.Length * Page;
+                Update();
+            });
+
+            PageNumberLabel = new MirLabel
+            {
+                Text = "1 / 1",
+                Parent = this,
+                Size = new Size(72, 18),
+                Location = new Point(w / 2 - 36, pagerY + 1),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                NotControl = true,
             };
 
-            RemoveButton = new MirButton
+            NextButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 40, pagerY), new Size(34, 20), "▶", MirButtonVariant.Slim, () =>
             {
-                Index = 557,
-                HoverIndex = 558,
-                PressedIndex = 559,
-                Library = Libraries.Prguse,
-                Location = new Point(88, 241),
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveFriend),
-            };
-            RemoveButton.Click += (o, e) =>
+                Page++;
+                if (Page > Friends.Count() / Rows.Length) Page = Friends.Count() / Rows.Length;
+                StartIndex = Rows.Length * Page;
+                Update();
+            });
+
+            int bw = (f.Width - 20) / 5;
+            RemoveButton = UiKitSkin.CreateButton(this, new Point(f.X + 2, f.Y + 1), new Size(bw, 22), UiKitSkin.L("删除", "Del"), MirButtonVariant.Slim, () =>
             {
                 if (SelectedFriend == null) return;
-
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.ConfirmRemoveItem), SelectedFriend.Name), MirMessageBoxButtons.YesNo);
-
+                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ConfirmRemoveItem, SelectedFriend.Name), MirMessageBoxButtons.YesNo);
                 messageBox.YesButton.Click += (o1, e1) =>
                 {
                     Network.Enqueue(new C.RemoveFriend { CharacterIndex = SelectedFriend.Index });
                     messageBox.Dispose();
                 };
-
                 messageBox.Show();
-            };
+            });
+            RemoveButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveFriend);
 
-            MemoButton = new MirButton
-            {
-                Index = 560,
-                HoverIndex = 561,
-                PressedIndex = 562,
-                Library = Libraries.Prguse,
-                Location = new Point(116, 241),
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendMemo)
-
-            };
-            MemoButton.Click += (o, e) =>
+            MemoButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 1, f.Y + 1), new Size(bw, 22), UiKitSkin.L("备注", "Memo"), MirButtonVariant.Slim, () =>
             {
                 if (SelectedFriend == null) return;
-
                 GameScene.Scene.MemoDialog.Friend = SelectedFriend;
                 GameScene.Scene.MemoDialog.Show();
-            };
+            });
+            MemoButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendMemo);
 
-            EmailButton = new MirButton
-            {
-                Index = 563,
-                HoverIndex = 564,
-                PressedIndex = 565,
-                Library = Libraries.Prguse,
-                Location = new Point(144, 241),
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendMail),
-            };
-            EmailButton.Click += (o, e) =>
+            EmailButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 2, f.Y + 1), new Size(bw, 22), UiKitSkin.L("邮件", "Mail"), MirButtonVariant.Slim, () =>
             {
                 if (SelectedFriend == null) return;
-
                 GameScene.Scene.MailComposeLetterDialog.ComposeMail(SelectedFriend.Name);
-            };
+            });
+            EmailButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendMail);
 
-            WhisperButton = new MirButton
-            {
-                Index = 566,
-                HoverIndex = 567,
-                PressedIndex = 568,
-                Library = Libraries.Prguse,
-                Location = new Point(172, 241),
-                Parent = this,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendWhisper)
-            };
-            WhisperButton.Click += (o, e) =>
+            WhisperButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 3, f.Y + 1), new Size(bw, 22), UiKitSkin.L("私聊", "PM"), MirButtonVariant.Slim, () =>
             {
                 if (SelectedFriend == null) return;
-
                 if (!SelectedFriend.Online)
                 {
                     GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PlayerNotOnline), ChatType.System);
                     return;
                 }
-
                 GameScene.Scene.ChatDialog.ChatTextBox.SetFocus();
                 GameScene.Scene.ChatDialog.ChatTextBox.Text = "/" + SelectedFriend.Name + " ";
                 GameScene.Scene.ChatDialog.ChatTextBox.Visible = true;
                 GameScene.Scene.ChatDialog.ChatTextBox.TextBox.SelectionLength = 0;
                 GameScene.Scene.ChatDialog.ChatTextBox.TextBox.SelectionStart = GameScene.Scene.ChatDialog.ChatTextBox.Text.Length;
-            };
-            #endregion
+            });
+            WhisperButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendWhisper);
+
+            _ = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 4, f.Y + 1), new Size(f.Width - 4 - (bw + 4) * 4, 22), UiKitSkin.L("关闭", "Close"), MirButtonVariant.Standard, Hide);
         }
 
         private void UpdateDisplay()
@@ -260,17 +176,7 @@ namespace Client.MirScenes.Dialogs
             if (_blockedTab != _tempBlockedTab)
             {
                 _blockedTab = _tempBlockedTab;
-
-                if (_blockedTab)
-                {
-                    FriendLabel.Index = 164;
-                    BlacklistLabel.Index = 166;
-                }
-                else
-                {
-                    FriendLabel.Index = 163;
-                    BlacklistLabel.Index = 167;
-                }
+                if (_tabBar != null) _tabBar.SelectedIndex = _blockedTab ? 1 : 0;
                 Update();
                 GameScene.Scene.MemoDialog.Hide();
                 GameScene.Scene.DisposeMemoLabel();
@@ -316,7 +222,8 @@ namespace Client.MirScenes.Dialogs
                 Rows[i] = new FriendRow
                 {
                     Friend = filteredFriends[i + StartIndex],
-                    Location = new Point((i % 2) * 115 + 16, 55 + ((i) / 2) * 22),
+                    Location = new Point(_listBox.Location.X + 6 + (i % 2) * ((_listBox.Size.Width - 16) / 2 + 4), _listBox.Location.Y + 6 + (i / 2) * 36),
+                    Size = new Size((_listBox.Size.Width - 16) / 2, 32),
                     Parent = this,
                 };
                 Rows[i].Click += (o, e) =>
@@ -406,21 +313,52 @@ namespace Client.MirScenes.Dialogs
         public FriendRow()
         {
             Sound = SoundList.ButtonA;
-            Size = new Size(115, 17);
+            Size = new Size(168, 32);
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
 
             BeforeDraw += FriendRow_BeforeDraw;
 
             NameLabel = new MirLabel
             {
-                Location = new Point(0, 0),
-                Size = new Size(115, 17),
-                BackColour = Color.Empty,
-                DrawFormat = TextFormatFlags.VerticalCenter,
+                AutoSize = false,
+                Location = new Point(8, 3),
+                Size = new Size(152, 16),
+                BackColour = Color.Transparent,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                OutLine = true,
+                Parent = this,
+                NotControl = true,
+            };
+
+            OnlineLabel = new MirLabel
+            {
+                AutoSize = false,
+                Location = new Point(16, 17),
+                Size = new Size(144, 13),
+                BackColour = Color.Transparent,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 7F),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
                 Parent = this,
                 NotControl = true,
             };
 
             UpdateInterface();
+        }
+
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+            int x = DisplayLocation.X, y = DisplayLocation.Y;
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, Selected ? "input_focus" : "inset", x, y, Size.Width, Size.Height);
+            if (Selected)
+                DXManager.FillRect(new Rectangle(x + 3, y + 3, Math.Max(1, Size.Width - 6), Math.Max(1, Size.Height - 6)), Color.FromArgb(62, 168, 124, 46));
+            else if (MouseControl == this)
+                DXManager.FillRect(new Rectangle(x + 3, y + 3, Math.Max(1, Size.Width - 6), Math.Max(1, Size.Height - 6)), Color.FromArgb(34, 152, 118, 56));
+            base.DrawControl();
         }
 
         void FriendRow_BeforeDraw(object sender, EventArgs e)
@@ -432,25 +370,11 @@ namespace Client.MirScenes.Dialogs
         {
             if (Friend == null) return;
 
-            NameLabel.Text = Friend.Name;
-
-            if (Friend.Online)
-            {
-                NameLabel.ForeColour = Color.Green;
-            }
-            else
-            {
-                NameLabel.ForeColour = Color.White;
-            }
-
-            if (Selected)
-            {
-                NameLabel.BackColour = Color.Gray;
-            }
-            else
-            {
-                NameLabel.BackColour = Color.Empty;
-            }
+            NameLabel.Text = (Friend.Online ? "● " : "○ ") + Friend.Name;
+            NameLabel.ForeColour = Friend.Online ? Color.FromArgb(148, 232, 164) : Color.FromArgb(156, 160, 170);
+            OnlineLabel.Text = string.IsNullOrWhiteSpace(Friend.Memo)
+                ? (Friend.Online ? UiKitSkin.L("在线", "Online") : UiKitSkin.L("离线", "Offline"))
+                : Friend.Memo;
         }
 
 
@@ -487,65 +411,37 @@ namespace Client.MirScenes.Dialogs
 
         public MemoDialog()
         {
-            Index = 209;
-            Library = Libraries.Title;
+            const int w = 248, h = 198;
             Movable = true;
             Sort = true;
-            Location = Center;
+            Visible = false;
 
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("好友备注", "Friend Memo"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 8, c.Height - 8), NotControl = true };
             MemoTextBox = new MirTextBox
             {
-                ForeColour = Color.White,
+                BackColour = Color.Transparent,
+                ForeColour = UiKitSkin.WarmBodyColour,
                 Parent = this,
-                Font = new Font(Settings.FontName, 8F),
-                Location = new Point(15, 30),
-                Size = new Size(165, 100),
+                Font = new Font(Settings.FontName, 8.5F),
+                Location = new Point(c.X + 10, c.Y + 10),
+                Size = new Size(c.Width - 20, c.Height - 20),
             };
             MemoTextBox.MultiLine();
 
-            OKButton = new MirButton
+            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 96, f.Y + 1), new Size(90, 22), UiKitSkin.L("保 存", "Save"), MirButtonVariant.Accent, () =>
             {
-                Index = 382,
-                HoverIndex = 383,
-                PressedIndex = 384,
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Location = new Point(30, 133)
-            };
-            OKButton.Click += (o, e) =>
-            {
-                Network.Enqueue(new C.AddMemo { CharacterIndex = Friend.Index, Memo = MemoTextBox.Text });
+                if (Friend != null)
+                    Network.Enqueue(new C.AddMemo { CharacterIndex = Friend.Index, Memo = MemoTextBox.Text });
                 Hide();
-            };
+            });
 
-            CancelButton = new MirButton
-            {
-                Index = 385,
-                HoverIndex = 386,
-                PressedIndex = 387,
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Location = new Point(115, 133)
-            };
-            CancelButton.Click += (o, e) => Hide();
-
-            #region Buttons
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(168, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
-
-            #endregion
+            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(90, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Hide);
         }
 
         public override void Show()

@@ -5639,9 +5639,14 @@ namespace Client.MirObjects
             {
                 CreateMonsterLabel(splitName[s], s);
 
-                //TempLabel.Text = splitName[s];//When CreateLabel() is called, the name is already determined, so there's no need to assign it every time in DrawName.
-                TempLabel.Location = new Point(DisplayRectangle.X + (48 - TempLabel.Size.Width) / 2, DisplayRectangle.Y - (32 - TempLabel.Size.Height / 2) + (Dead ? 35 : 8) - (((splitName.Count() - 1) * 10) / 2) + (s * 12) + yOffset);
-                TempLabel.Draw();
+                int y = DisplayRectangle.Y - (32 - TempLabel.Size.Height / 2) + (Dead ? 35 : 8) - (((splitName.Count() - 1) * 10) / 2) + (s * 12) + yOffset;
+                if (s == 0)
+                    DrawNameLabelWithBrackets(TempLabel, DisplayRectangle.X + 24, y);
+                else
+                {
+                    TempLabel.Location = new Point(DisplayRectangle.X + (48 - TempLabel.Size.Width) / 2, y);
+                    TempLabel.Draw();
+                }
             }
         }
 

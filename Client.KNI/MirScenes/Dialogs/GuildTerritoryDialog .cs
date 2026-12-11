@@ -5,6 +5,7 @@ using System.Linq;
 using System.Drawing;
 using Client.MirSounds;
 using Client.MirNetwork;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -86,37 +87,19 @@ namespace Client.MirScenes.Dialogs
         public int selectedIndex = -1;
         public GuildTerritoryDialog()
         {
-            Index = 680;
-            Library = Libraries.Prguse;
+            const int w = 584, h = 286;
             Movable = true;
             Sort = true;
 
-            #region Buttons.
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("行会领地列表", "Guild Territories"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
+            UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            var closeButton = new MirButton
-            {
-                Parent = this,
-                Index = 361,
-                PressedIndex = 363,
-                HoverIndex = 362,
-                Library = Libraries.Prguse,
-                Location = new Point(544, 8),
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExitButton)
-            };
-            closeButton.Click += (o, e) => Hide();
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 24), Size = new Size(c.Width - 8, c.Height - 28), NotControl = true };
 
-            var prevButton = new MirButton
-            {
-                HoverIndex = 241,
-                Index = 240,
-                Location = new Point(214, 213),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 242,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PageBack)
-            };
-            prevButton.Click += (o, e) =>
+            var prevButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(68, 22), "◀", MirButtonVariant.Slim, () =>
             {
                 if ((Page - 1) >= 0)
                 {
@@ -124,20 +107,10 @@ namespace Client.MirScenes.Dialogs
                     Network.Enqueue(new C.GuildTerritoryPage { Page = Page });
                     Reset();
                 }
-            };
+            });
+            prevButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PageBack);
 
-            var nextButton = new MirButton
-            {
-                HoverIndex = 244,
-                Index = 243,
-                Location = new Point(317, 213),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 245,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PageForward)
-            };
-            nextButton.Click += (o, e) =>
+            var nextButton = UiKitSkin.CreateButton(this, new Point(f.X + 82, f.Y + 1), new Size(68, 22), "▶", MirButtonVariant.Slim, () =>
             {
                 if (((Page + 1) * 7) < Lenght)
                 {
@@ -145,122 +118,33 @@ namespace Client.MirScenes.Dialogs
                     Network.Enqueue(new C.GuildTerritoryPage { Page = Page });
                     Reset();
                 }
-            };
+            });
+            nextButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PageForward);
 
-
-            var mailButton = new MirButton
-            {
-                Index = 437,
-                HoverIndex = 438,
-                PressedIndex = 439,
-                Library = Libraries.Prguse,
-                Location = new Point(262, 208),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MailGuildLeader)
-            };
-            mailButton.Click += (o, e) =>
+            var mailButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 56, f.Y + 1), new Size(106, 22), UiKitSkin.L("致信会长", "Mail Leader"), MirButtonVariant.Standard, () =>
             {
                 var GT = GTRowList.FirstOrDefault(x => x.Idx.Text == selectedIndex.ToString());
-
                 if (GT == null || GT.OwnerName.Text == GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.None)) return;
-
                 GameScene.Scene.MailComposeLetterDialog.ComposeMail(GT.Owner1);
-            };
+            });
+            mailButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MailGuildLeader);
 
-            BuyButton = new MirButton
-            {
-                Index = 437,
-                HoverIndex = 438,
-                PressedIndex = 439,
-                Library = Libraries.Prguse,
-                Location = new Point(292, 208),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Purchase),
-                Visible = false
-            };
-            BuyButton.Click += (o, e) =>
+            BuyButton = UiKitSkin.CreateButton(this, new Point(f.Right - 106, f.Y + 1), new Size(98, 22), UiKitSkin.L("购买领地", "Purchase"), MirButtonVariant.Accent, () =>
             {
                 var GT = GTRowList.FirstOrDefault(x => x.Idx.Text == selectedIndex.ToString());
-
                 if (GT == null || GT.OwnerName.Text == GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.None)) return;
                 if (GT.Status.Text != GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ForSale)) return;
-
                 Network.Enqueue(new C.PurchaseGuildTerritory { Owner = GT.GuildOwner.Text });
-            };
+            });
+            BuyButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Purchase);
+            BuyButton.Visible = false;
 
-            #endregion
-
-            #region Labels.
-
-            var _titleLabel = new MirImageControl
-            {
-                Index = 54,
-                Library = Libraries.Title,
-                Location = new Point(217, 11),
-                Parent = this
-            };
-
-            var __gtnumberLabel = new MirLabel
-            {
-                Location = new Point(15, 38),
-                AutoSize = true,
-                Parent = this,
-                ForeColour = Color.Goldenrod,
-                Font = new Font(Settings.FontName, 8F),
-                NotControl = true,
-                BackColour = Color.Transparent,
-                Text = "GT #"
-            };
-
-            var __gtguildLabel = new MirLabel
-            {
-                Location = new Point(60, 38),
-                AutoSize = true,
-                Parent = this,
-                ForeColour = Color.Goldenrod,
-                Font = new Font(Settings.FontName, 8F),
-                NotControl = true,
-                BackColour = Color.Transparent,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OwningGuild)
-            };
-
-            var __gtguildownersLabel = new MirLabel
-            {
-                Location = new Point(230, 38),
-                AutoSize = true,
-                Parent = this,
-                ForeColour = Color.Goldenrod,
-                Font = new Font(Settings.FontName, 8F),
-                NotControl = true,
-                BackColour = Color.Transparent,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildLeaders)
-            };
-
-            var __gtstatusLabel = new MirLabel
-            {
-                Location = new Point(380, 38),
-                AutoSize = true,
-                Parent = this,
-                ForeColour = Color.Goldenrod,
-                Font = new Font(Settings.FontName, 8F),
-                NotControl = true,
-                BackColour = Color.Transparent,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GTStatus)
-            };
-
-            var __gtpriceLabel = new MirLabel
-            {
-                Location = new Point(480, 38),
-                AutoSize = true,
-                Parent = this,
-                ForeColour = Color.Goldenrod,
-                Font = new Font(Settings.FontName, 8F),
-                NotControl = true,
-                BackColour = Color.Transparent,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GTPrice)
-            };
+            var __gtnumberLabel = new MirLabel { Location = new Point(c.X + 12, c.Y + 4), AutoSize = true, Parent = this, ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), NotControl = true, BackColour = Color.Transparent, Text = "GT #" };
+            var __gtguildLabel = new MirLabel { Location = new Point(c.X + 56, c.Y + 4), AutoSize = true, Parent = this, ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), NotControl = true, BackColour = Color.Transparent, Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OwningGuild) };
+            var __gtguildownersLabel = new MirLabel { Location = new Point(c.X + 206, c.Y + 4), AutoSize = true, Parent = this, ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), NotControl = true, BackColour = Color.Transparent, Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildLeaders) };
+            var __gtstatusLabel = new MirLabel { Location = new Point(c.X + 370, c.Y + 4), AutoSize = true, Parent = this, ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), NotControl = true, BackColour = Color.Transparent, Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GTStatus) };
+            var __gtpriceLabel = new MirLabel { Location = new Point(c.X + 468, c.Y + 4), AutoSize = true, Parent = this, ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), NotControl = true, BackColour = Color.Transparent, Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GTPrice) };
+            _ = (__gtnumberLabel, __gtguildLabel, __gtguildownersLabel, __gtstatusLabel, __gtpriceLabel);
 
             for (int i = 0; i < 7; i++)
             {
@@ -294,8 +178,6 @@ namespace Client.MirScenes.Dialogs
 
                 GTRowList.Add(gt);
             }
-
-            #endregion
         }
 
         public void Reset()

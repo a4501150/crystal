@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -23,6 +24,12 @@ namespace Client.MirScenes.Dialogs
         {
             Movable = false;
             Sort = true;
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X - 8, DisplayLocation.Y - 8, Size.Width + 16, Size.Height + 16);
+            };
 
             _animation = new MirAnimatedControl
             {

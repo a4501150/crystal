@@ -1,5 +1,6 @@
 ﻿using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirControls
 {
@@ -21,70 +22,27 @@ namespace Client.MirControls
             Modal = true;
             Movable = false;
 
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 280, h = 148;
+            var layout = UiKitSkin.ApplyWindow(this, w, h, title, out TitleLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
 
-            Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            TitleLabel = new MirLabel
-            {
-                AutoSize = true,
-                Location = new Point(19, 8),
-                Parent = this,
-                NotControl = true,
-                Text = title
-            };
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(180, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Dispose();
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Dispose);
 
             ItemImage = new MirControl
             {
-                Location = new Point(15, 34),
-                Size = new Size(38, 34),
+                Location = new Point(c.X + 12, c.Y + 18),
+                Size = new Size(40, 36),
                 Parent = this,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
             };
+            ItemImage.BeforeDraw += (o, e) => UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", ItemImage.DisplayLocation.X, ItemImage.DisplayLocation.Y, ItemImage.Size.Width, ItemImage.Size.Height);
             ItemImage.AfterDraw += (o, e) => DrawItem();
 
-            OKButton = new MirButton
-            {
-                HoverIndex = 201,
-                Index = 200,
-                Library = Libraries.Title,
-                Location = new Point(23, 76),
-                Parent = this,
-                PressedIndex = 202,
-            };
-            OKButton.Click += (o, e) => Dispose();
-
-            CancelButton = new MirButton
-            {
-                HoverIndex = 204,
-                Index = 203,
-                Library = Libraries.Title,
-                Location = new Point(110, 76),
-                Parent = this,
-                PressedIndex = 205,
-            };
-            CancelButton.Click += (o, e) => Dispose();
-
-            InputTextBox = new MirTextBox
-            {
-                Parent = this,
-                Border = true,
-                BorderColour = Color.Lime,
-                Location = new Point(58, 43),
-                Size = new Size(132, 19),
-            };
+            InputTextBox = UiKitSkin.CreateInputBox(this, new Point(c.X + 62, c.Y + 23), new Size(c.Width - 74, 26), out _, maxLength: 16, password: false);
             InputTextBox.SetFocus();
             InputTextBox.TextBox.KeyPress += MirInputBox_KeyPress;
             InputTextBox.TextBox.TextChanged += TextBox_TextChanged;
@@ -92,81 +50,50 @@ namespace Client.MirControls
             InputTextBox.TextBox.SelectionStart = 0;
             InputTextBox.TextBox.SelectionLength = InputTextBox.Text.Length;
 
+            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 90, f.Y + 1), new Size(84, 22), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
+            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(84, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
         }
         public MirAmountBox(string title, int image, string message)
         {
             ImageIndex = image;
-
             Modal = true;
             Movable = false;
 
-            Index = 238;
-            Library = Libraries.Prguse;
+            const int w = 280, h = 148;
+            var layout = UiKitSkin.ApplyWindow(this, w, h, title, out TitleLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
 
-            Location = new Point((800 - Size.Width) / 2, (600 - Size.Height) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Dispose);
 
-
-            TitleLabel = new MirLabel
+            ItemImage = new MirControl
             {
-                AutoSize = true,
-                Location = new Point(19, 8),
+                Location = new Point(c.X + 12, c.Y + 18),
+                Size = new Size(40, 36),
                 Parent = this,
-                NotControl = true,
-                Text = title
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
             };
+            ItemImage.BeforeDraw += (o, e) => UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", ItemImage.DisplayLocation.X, ItemImage.DisplayLocation.Y, ItemImage.Size.Width, ItemImage.Size.Height);
+            ItemImage.AfterDraw += (o, e) => DrawItem();
 
             TextLabel = new MirLabel
             {
-                AutoSize = true,
-                Location = new Point(60, 43),
-                ForeColour = Color.Yellow,
+                AutoSize = false,
+                Location = new Point(c.X + 62, c.Y + 16),
+                Size = new Size(c.Width - 74, 42),
+                DrawFormat = TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter,
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
                 Parent = this,
                 NotControl = true,
                 Text = message
             };
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(180, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Dispose();
-
-            ItemImage = new MirControl
-            {
-                Location = new Point(15, 34),
-                Size = new Size(38, 34),
-                Parent = this,
-            };
-            ItemImage.AfterDraw += (o, e) => DrawItem();
-
-            OKButton = new MirButton
-            {
-                HoverIndex = 201,
-                Index = 200,
-                Library = Libraries.Title,
-                Location = new Point(23, 76),
-                Parent = this,
-                PressedIndex = 202,
-            };
-            OKButton.Click += (o, e) => Dispose();
-
-            CancelButton = new MirButton
-            {
-                HoverIndex = 204,
-                Index = 203,
-                Library = Libraries.Title,
-                Location = new Point(110, 76),
-                Parent = this,
-                PressedIndex = 205,
-            };
-            CancelButton.Click += (o, e) => Dispose();
+            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 90, f.Y + 1), new Size(84, 22), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
+            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(84, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
         }
 
         void TextBox_TextChanged(object sender, EventArgs e)

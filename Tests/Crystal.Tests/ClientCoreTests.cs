@@ -52,6 +52,7 @@ internal sealed class FakeTransport : IGameTransport
     public void Dispose() => Disconnect("disposed");
 }
 
+[Collection("PacketStatic")]
 public sealed class ClientCoreTests
 {
     [Fact]

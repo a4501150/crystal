@@ -1,6 +1,9 @@
-﻿using Client.MirControls;
+using System;
+using System.Drawing;
+using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -16,368 +19,121 @@ namespace Client.MirScenes.Dialogs
 
         public ChatOptionDialog()
         {
-            Index = 466;
-            Library = Libraries.Title;
-            Size = new Size(224, 180);
+            const int w = 264, h = 232;
             Movable = true;
             Sort = true;
-            Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2);
+            Visible = false;
+
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("聊天过滤设置", "Chat Settings"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
             BeforeDraw += ChatFilterPanel_BeforeDraw;
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            FilterTabButton = new MirButton
-            {
-                Index = 463,
-                PressedIndex = 462,
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Location = new Point(8, 8)
-            };
-            FilterTabButton.Click += (o, e) => SwitchTab(0);
+            int tw = (c.Width - 12) / 2;
+            FilterTabButton = UiKitSkin.CreateButton(this, new Point(c.X + 4, c.Y + 4), new Size(tw, 22), UiKitSkin.L("频道过滤", "Filters"), MirButtonVariant.Slim, () => SwitchTab(0));
+            ChatTabButton = UiKitSkin.CreateButton(this, new Point(c.X + 8 + tw, c.Y + 4), new Size(c.Width - 12 - tw, 22), UiKitSkin.L("背景透明", "Opacity"), MirButtonVariant.Slim, () => SwitchTab(1));
 
-            ChatTabButton = new MirButton
-            {
-                Index = 464,
-                PressedIndex = 465,
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Location = new Point(78, 8)
-            };
-            ChatTabButton.Click += (o, e) => SwitchTab(1);
+            var box = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 30), Size = new Size(c.Width - 8, c.Height - 34), NotControl = true };
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(198, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+            int bw = (box.Size.Width - 20) / 2;
+            AllButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, c.Y + 36), new Size(box.Size.Width - 12, 22), UiKitSkin.L("全部显示 / 屏蔽", "Toggle All"), MirButtonVariant.Slim, ToggleAllFilters);
 
-            #region Filters
+            GeneralButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, c.Y + 62), new Size(bw, 22), UiKitSkin.L("综合聊天", "Normal"), MirButtonVariant.Slim, () => { Settings.FilterNormalChat = !Settings.FilterNormalChat; CheckAllFilters(); });
+            WhisperButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, c.Y + 88), new Size(bw, 22), UiKitSkin.L("私聊消息", "Whisper"), MirButtonVariant.Slim, () => { Settings.FilterWhisperChat = !Settings.FilterWhisperChat; CheckAllFilters(); });
+            ShoutButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, c.Y + 114), new Size(bw, 22), UiKitSkin.L("区域喊话", "Shout"), MirButtonVariant.Slim, () => { Settings.FilterShoutChat = !Settings.FilterShoutChat; CheckAllFilters(); });
+            SystemButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, c.Y + 140), new Size(bw, 22), UiKitSkin.L("系统提示", "System"), MirButtonVariant.Slim, () => { Settings.FilterSystemChat = !Settings.FilterSystemChat; CheckAllFilters(); });
 
-            AllButton = new MirButton
-            {
-                Index = 2087,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(74, 47),
-                Sound = SoundList.ButtonA,
-                Size = new Size(16, 12)
-            };
-            AllButton.Click += (o, e) => ToggleAllFilters();
+            int col2X = c.X + 16 + bw;
+            LoverButton = UiKitSkin.CreateButton(this, new Point(col2X, c.Y + 62), new Size(bw, 22), UiKitSkin.L("伴侣频道", "Lover"), MirButtonVariant.Slim, () => { Settings.FilterLoverChat = !Settings.FilterLoverChat; CheckAllFilters(); });
+            MentorButton = UiKitSkin.CreateButton(this, new Point(col2X, c.Y + 88), new Size(bw, 22), UiKitSkin.L("师徒频道", "Mentor"), MirButtonVariant.Slim, () => { Settings.FilterMentorChat = !Settings.FilterMentorChat; CheckAllFilters(); });
+            GroupButton = UiKitSkin.CreateButton(this, new Point(col2X, c.Y + 114), new Size(bw, 22), UiKitSkin.L("队伍频道", "Group"), MirButtonVariant.Slim, () => { Settings.FilterGroupChat = !Settings.FilterGroupChat; CheckAllFilters(); });
+            GuildButton = UiKitSkin.CreateButton(this, new Point(col2X, c.Y + 140), new Size(bw, 22), UiKitSkin.L("行会频道", "Guild"), MirButtonVariant.Slim, () => { Settings.FilterGuildChat = !Settings.FilterGuildChat; CheckAllFilters(); });
 
-            GeneralButton = new MirButton
-            {
-                Index = 2071,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(40, 69),
-                Sound = SoundList.ButtonA
-            };
-            GeneralButton.Click += (o, e) =>
-            {
-                Settings.FilterNormalChat = !Settings.FilterNormalChat;
-                CheckAllFilters();
-            };
+            TransparencyOffButton = UiKitSkin.CreateButton(this, new Point(c.X + 18, c.Y + 82), new Size(bw - 8, 26), UiKitSkin.L("标准不透明", "Solid"), MirButtonVariant.Standard, () => { Settings.TransparentChat = false; UpdateTransparency(); });
+            TransparencyOffButton.Visible = false;
 
-            WhisperButton = new MirButton
-            {
-                Index = 2075,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(40, 92),
-                Sound = SoundList.ButtonA
-            };
-            WhisperButton.Click += (o, e) =>
-            {
-                Settings.FilterWhisperChat = !Settings.FilterWhisperChat;
-                CheckAllFilters();
-            };
+            TransparencyOnButton = UiKitSkin.CreateButton(this, new Point(col2X + 4, c.Y + 82), new Size(bw - 8, 26), UiKitSkin.L("半透明背景", "Translucent"), MirButtonVariant.Standard, () => { Settings.TransparentChat = true; UpdateTransparency(); });
+            TransparencyOnButton.Visible = false;
 
-            ShoutButton = new MirButton
-            {
-                Index = 2073,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(40, 115),
-                Sound = SoundList.ButtonA
-            };
-            ShoutButton.Click += (o, e) =>
-            {
-                Settings.FilterShoutChat = !Settings.FilterShoutChat;
-                CheckAllFilters();
-            };
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 82, f.Y + 1), new Size(78, 22), UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
 
-            SystemButton = new MirButton
-            {
-                Index = 2085,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(40, 138),
-                Sound = SoundList.ButtonA
-            };
-            SystemButton.Click += (o, e) =>
-            {
-                Settings.FilterSystemChat = !Settings.FilterSystemChat;
-                CheckAllFilters();
-            };
-
-            LoverButton = new MirButton
-            {
-                Index = 2077,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(135, 69),
-                Sound = SoundList.ButtonA
-            };
-            LoverButton.Click += (o, e) =>
-            {
-                Settings.FilterLoverChat = !Settings.FilterLoverChat;
-                CheckAllFilters();
-            };
-
-            MentorButton = new MirButton
-            {
-                Index = 2079,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(135, 92),
-                Sound = SoundList.ButtonA
-            };
-            MentorButton.Click += (o, e) =>
-            {
-                Settings.FilterMentorChat = !Settings.FilterMentorChat;
-                CheckAllFilters();
-            };
-
-            GroupButton = new MirButton
-            {
-                Index = 2081,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(135, 115),
-                Sound = SoundList.ButtonA
-            };
-            GroupButton.Click += (o, e) =>
-            {
-                Settings.FilterGroupChat = !Settings.FilterGroupChat;
-                CheckAllFilters();
-            };
-
-            GuildButton = new MirButton
-            {
-                Index = 2083,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(135, 138),
-                Sound = SoundList.ButtonA
-            };
-            GuildButton.Click += (o, e) =>
-            {
-                Settings.FilterGuildChat = !Settings.FilterGuildChat;
-                CheckAllFilters();
-            };
-
-            #endregion
-
-            #region Transparency
-
-            TransparencyOffButton = new MirButton
-            {
-                Index = 471,
-                HoverIndex = 472,
-                PressedIndex = 470,
-                Location = new Point(45, 90),
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Visible = false
-            };
-            TransparencyOffButton.Click += (o, e) =>
-            {
-                Settings.TransparentChat = false;
-                UpdateTransparency();
-            };
-
-            TransparencyOnButton = new MirButton
-            {
-                Index = 474,
-                HoverIndex = 475,
-                PressedIndex = 473,
-                Location = new Point(115, 90),
-                Parent = this,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Visible = false
-            };
-            TransparencyOnButton.Click += (o, e) =>
-            {
-                Settings.TransparentChat = true;
-                UpdateTransparency();
-            };
-
-            #endregion
-
+            SwitchTab(0);
             CheckAllFilters();
             UpdateTransparency();
         }
 
         private void ChatFilterPanel_BeforeDraw(object sender, EventArgs e)
         {
-            AllButton.Index = AllFiltersOff ? 2087 : 2086;
-
-            GeneralButton.Index = Settings.FilterNormalChat ? 2070 : 2071;
-            WhisperButton.Index = Settings.FilterWhisperChat ? 2074 : 2075;
-            ShoutButton.Index = Settings.FilterShoutChat ? 2072 : 2073;
-            SystemButton.Index = Settings.FilterSystemChat ? 2084 : 2085;
-            LoverButton.Index = Settings.FilterLoverChat ? 2076 : 2077;
-            MentorButton.Index = Settings.FilterMentorChat ? 2078 : 2079;
-            GroupButton.Index = Settings.FilterGroupChat ? 2080 : 2081; 
-            GuildButton.Index = Settings.FilterGuildChat ? 2082 : 2083;
+            AllButton.UiKitSelected = AllFiltersOff;
+            GeneralButton.UiKitSelected = !Settings.FilterNormalChat;
+            WhisperButton.UiKitSelected = !Settings.FilterWhisperChat;
+            ShoutButton.UiKitSelected = !Settings.FilterShoutChat;
+            SystemButton.UiKitSelected = !Settings.FilterSystemChat;
+            LoverButton.UiKitSelected = !Settings.FilterLoverChat;
+            MentorButton.UiKitSelected = !Settings.FilterMentorChat;
+            GroupButton.UiKitSelected = !Settings.FilterGroupChat;
+            GuildButton.UiKitSelected = !Settings.FilterGuildChat;
+            TransparencyOnButton.UiKitSelected = Settings.TransparentChat;
+            TransparencyOffButton.UiKitSelected = !Settings.TransparentChat;
         }
 
         private void SwitchTab(int tab = 0)
         {
-            if(tab == 0)
-            {
-                FilterTabButton.Index = 463;
-                FilterTabButton.PressedIndex = 462;
-                ChatTabButton.Index = 464;
-                ChatTabButton.PressedIndex = 465;
-                Index = 466;
+            bool showFilters = tab == 0;
+            FilterTabButton.UiKitSelected = showFilters;
+            ChatTabButton.UiKitSelected = !showFilters;
 
-                //Show all buttons on filter tab
-                AllButton.Visible = true;
-                GeneralButton.Visible = true;
-                WhisperButton.Visible = true;
-                ShoutButton.Visible = true;
-                SystemButton.Visible = true;
-                LoverButton.Visible = true;
-                MentorButton.Visible = true;
-                GroupButton.Visible = true;
-                GuildButton.Visible = true;
+            AllButton.Visible = showFilters;
+            GeneralButton.Visible = showFilters;
+            WhisperButton.Visible = showFilters;
+            ShoutButton.Visible = showFilters;
+            SystemButton.Visible = showFilters;
+            LoverButton.Visible = showFilters;
+            MentorButton.Visible = showFilters;
+            GroupButton.Visible = showFilters;
+            GuildButton.Visible = showFilters;
 
-                //hide all transparency buttons
-                TransparencyOffButton.Visible = false;
-                TransparencyOnButton.Visible = false;
-            }
-            else if(tab == 1)
-            {
-                FilterTabButton.Index = 462;
-                FilterTabButton.PressedIndex = 463;
-                ChatTabButton.Index = 465;
-                ChatTabButton.PressedIndex = 464;
-                Index = 467;
-
-                //Hide all buttons on filter tab
-                AllButton.Visible = false;
-                GeneralButton.Visible = false;
-                WhisperButton.Visible = false;
-                ShoutButton.Visible = false;
-                SystemButton.Visible = false;
-                LoverButton.Visible = false;
-                MentorButton.Visible = false;
-                GroupButton.Visible = false;
-                GuildButton.Visible = false;
-
-                //show all transparency buttons
-                TransparencyOffButton.Visible = true;
-                TransparencyOnButton.Visible = true;
-            }
+            TransparencyOffButton.Visible = !showFilters;
+            TransparencyOnButton.Visible = !showFilters;
         }
 
         private void CheckAllFilters()
         {
-            if (!Settings.FilterNormalChat && !Settings.FilterWhisperChat 
+            AllFiltersOff = !Settings.FilterNormalChat && !Settings.FilterWhisperChat
                 && !Settings.FilterShoutChat && !Settings.FilterSystemChat
-                && !Settings.FilterLoverChat && !Settings.FilterMentorChat 
-                && !Settings.FilterGroupChat && !Settings.FilterGuildChat)
-            {
-                AllFiltersOff = true;
-            }
-            else
-            {
-                AllFiltersOff = false;
-            }
-
+                && !Settings.FilterLoverChat && !Settings.FilterMentorChat
+                && !Settings.FilterGroupChat && !Settings.FilterGuildChat;
             GameScene.Scene.ChatDialog.Update();
         }
+
         private void ToggleAllFilters()
         {
-            if(AllFiltersOff)
-            {
-                //turn all filters on
-                Settings.FilterNormalChat = true;
-                Settings.FilterWhisperChat = true;
-                Settings.FilterShoutChat = true;
-                Settings.FilterSystemChat = true;
-                Settings.FilterLoverChat = true;
-                Settings.FilterMentorChat = true;
-                Settings.FilterGroupChat = true;
-                Settings.FilterGuildChat = true;
-
-                AllButton.Index = 2086;
-            }
-            else
-            {
-                //turn all filters off
-                Settings.FilterNormalChat = false;
-                Settings.FilterWhisperChat = false;
-                Settings.FilterShoutChat = false;
-                Settings.FilterSystemChat = false;
-                Settings.FilterLoverChat = false;
-                Settings.FilterMentorChat = false;
-                Settings.FilterGroupChat = false;
-                Settings.FilterGuildChat = false;
-
-                AllButton.Index = 2087;
-            }
-
+            bool setFilter = AllFiltersOff;
+            Settings.FilterNormalChat = setFilter;
+            Settings.FilterWhisperChat = setFilter;
+            Settings.FilterShoutChat = setFilter;
+            Settings.FilterSystemChat = setFilter;
+            Settings.FilterLoverChat = setFilter;
+            Settings.FilterMentorChat = setFilter;
+            Settings.FilterGroupChat = setFilter;
+            Settings.FilterGuildChat = setFilter;
             AllFiltersOff = !AllFiltersOff;
-
             GameScene.Scene.ChatDialog.Update();
         }
 
         private void UpdateTransparency()
         {
-            if (Settings.TransparentChat)
-            {
-                GameScene.Scene.ChatDialog.ForeColour = Color.FromArgb(15, 0, 0);
-                GameScene.Scene.ChatDialog.BackColour = Color.FromArgb(15, 0, 0);
-                GameScene.Scene.ChatDialog.Opacity = 0.8f;
-
-                TransparencyOnButton.Index = 474;
-                TransparencyOnButton.HoverIndex = 475;
-
-                TransparencyOffButton.Index = 470;
-                TransparencyOffButton.HoverIndex = 470;
-            }
-            else
-            {
-                GameScene.Scene.ChatDialog.ForeColour = Color.White;
-                GameScene.Scene.ChatDialog.BackColour = Color.White;
-                GameScene.Scene.ChatDialog.Opacity = 1;
-
-                TransparencyOnButton.Index = 473;
-                TransparencyOnButton.HoverIndex = 473;
-
-                TransparencyOffButton.Index = 471;
-                TransparencyOffButton.HoverIndex = 472;
-            }
+            GameScene.Scene.ChatDialog.Transparent = Settings.TransparentChat;
+            GameScene.Scene.ChatDialog.UpdateBackground();
         }
 
         public void Toggle()
         {
-            if (!Visible)
-                Show();
-            else
-                Hide();
+            if (!Visible) Show();
+            else Hide();
         }
     }
 }

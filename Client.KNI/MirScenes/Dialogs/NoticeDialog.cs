@@ -1,6 +1,7 @@
 ﻿using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Diagnostics;
@@ -19,134 +20,84 @@ namespace Client.MirScenes.Dialogs
 
         public Notice Notice = new Notice();
 
-        Font font = new Font(Settings.FontName, 10F);
+        Font font = new Font(Settings.FontName, 9.5F);
 
         public List<string> CurrentLines = new List<string>();
         private int _index = 0;
-        public int MaximumLines = 19;
+        public int MaximumLines = 18;
+        private int _sbX, _sbMinY, _sbMaxY, _textX, _textY, _textW;
 
         public NoticeDialog()
         {
-            Index = 961;
-            Library = Libraries.Prguse;
-            Location = new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 3);
+            const int w = 420, h = 474;
+            Movable = true;
+            Sort = true;
+
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("系统公告", "Notice"), out NameLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 3);
+            var c = layout.Content;
+            var f = layout.Footer;
             RichLines = new List<MirRichTextLine>();
 
             MouseWheel += LoginNoticeDialog_MouseWheel;
 
-            Sort = true;
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            NameLabel = new MirLabel
+            _ = new MirInsetBox
             {
-                Text = "",
                 Parent = this,
-                Font = new Font(Settings.FontName, 10F, FontStyle.Bold),
-                ForeColour = Color.BurlyWood,
-                Location = new Point(30, 6),
-                AutoSize = true
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 26, c.Height - 8),
+                NotControl = true
             };
 
-            CloseButton = new MirButton
-            {
-                Index = 360,
-                HoverIndex = 361,
-                PressedIndex = 362,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Location = new Point(289, 3),
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+            _textX = c.X + 12;
+            _textY = c.Y + 12;
+            _textW = c.Width - 42;
+            _sbX = c.Right - 18;
+            _sbMinY = c.Y + 22;
+            _sbMaxY = c.Bottom - 38;
 
-            OkButton = new MirButton
-            {
-                Enabled = true,
-                HoverIndex = 194,
-                Index = 193,
-                Library = Libraries.Title,
-                Location = new Point(120, 436),
-                Parent = this,
-                PressedIndex = 195,
-            };
-            OkButton.Click += (o, e) => Hide();
+            OkButton = UiKitSkin.CreateButton(this, new Point((w - 110) / 2, f.Y + 1), new Size(110, 22), UiKitSkin.L("我知道了", "OK"), MirButtonVariant.Accent, Hide);
 
-            UpButton = new MirButton
-            {
-                Index = 470,
-                HoverIndex = 471,
-                PressedIndex = 472,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(293, 33),
-                Sound = SoundList.ButtonA,
-                Visible = false
-            };
-            UpButton.Click += (o, e) =>
+            UpButton = UiKitSkin.CreateButton(this, new Point(_sbX, c.Y + 4), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (_index <= 0) return;
-
                 _index--;
-
                 NewText(CurrentLines, false);
                 UpdatePositionBar();
-            };
+            });
+            UpButton.Visible = false;
 
-            DownButton = new MirButton
-            {
-                Index = 473,
-                HoverIndex = 474,
-                Library = Libraries.Prguse2,
-                PressedIndex = 475,
-                Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(293, 418),
-                Sound = SoundList.ButtonA,
-                Visible = true
-            };
-            DownButton.Click += (o, e) =>
+            DownButton = UiKitSkin.CreateButton(this, new Point(_sbX, c.Bottom - 20), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (_index + MaximumLines >= CurrentLines.Count) return;
-
                 _index++;
-
                 NewText(CurrentLines, false);
                 UpdatePositionBar();
-            };
+            });
+            DownButton.Visible = false;
 
-            PositionBar = new MirButton
-            {
-                Index = 205,
-                HoverIndex = 206,
-                PressedIndex = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(293, 46),
-                Parent = this,
-                Movable = true,
-                Sound = SoundList.None,
-                Visible = true
-            };
+            PositionBar = UiKitSkin.CreateButton(this, new Point(_sbX, _sbMinY), new Size(16, 18), "", MirButtonVariant.Slim);
+            PositionBar.Movable = true;
+            PositionBar.Sound = SoundList.None;
+            PositionBar.Visible = false;
             PositionBar.OnMoving += PositionBar_OnMoving;
         }
 
         private void PositionBar_OnMoving(object sender, MouseEventArgs e)
         {
-            int x = 293;
-            int y = PositionBar.Location.Y;
-
-            if (y >= 399) y = 399;
-            if (y <= 46) y = 46;
-
-            int location = y - 46;
-            int interval = 400 / (CurrentLines.Count - MaximumLines);
-
-            double yPoint = location / interval;
-
-            _index = Convert.ToInt16(Math.Floor(yPoint));
-
-            NewText(CurrentLines, false);
-
-            PositionBar.Location = new Point(x, y);
+            int y = Math.Clamp(PositionBar.Location.Y, _sbMinY, _sbMaxY);
+            if (CurrentLines.Count > MaximumLines)
+            {
+                int span = Math.Max(1, _sbMaxY - _sbMinY);
+                int location = y - _sbMinY;
+                int interval = Math.Max(1, span / (CurrentLines.Count - MaximumLines));
+                _index = Math.Clamp((int)Math.Floor((double)location / interval), 0, CurrentLines.Count - MaximumLines);
+                NewText(CurrentLines, false);
+            }
+            PositionBar.Location = new Point(_sbX, y);
         }
 
         private void LoginNoticeDialog_MouseWheel(object sender, MouseEventArgs e)
@@ -163,23 +114,21 @@ namespace Client.MirScenes.Dialogs
             if (_index + MaximumLines > CurrentLines.Count - 1) _index = CurrentLines.Count - MaximumLines;
 
             NewText(CurrentLines, false);
-
             UpdatePositionBar();
         }
 
         private void UpdatePositionBar()
         {
-            if (CurrentLines.Count <= MaximumLines) return;
+            if (CurrentLines.Count <= MaximumLines)
+            {
+                PositionBar.Location = new Point(_sbX, _sbMinY);
+                return;
+            }
 
-            int interval = 400 / (CurrentLines.Count - MaximumLines);
-
-            int x = 293;
-            int y = 46 + (_index * interval);
-
-            if (y >= 399) y = 399;
-            if (y <= 46) y = 46;
-
-            PositionBar.Location = new Point(x, y);
+            int span = Math.Max(1, _sbMaxY - _sbMinY);
+            int interval = Math.Max(1, span / (CurrentLines.Count - MaximumLines));
+            int y = Math.Clamp(_sbMinY + (_index * interval), _sbMinY, _sbMaxY);
+            PositionBar.Location = new Point(_sbX, y);
         }
 
         public void Update(Notice notice)
@@ -215,29 +164,11 @@ namespace Client.MirScenes.Dialogs
 
             if (resetIndex)
             {
-                if (Index != -1)
-                {
-                    MaximumLines = 19;
-                    if (lines.Count > MaximumLines)
-                    {
-                        UpButton.Visible = true;
-                        DownButton.Visible = true;
-                        PositionBar.Visible = true;
-                    }
-                    else
-                    {
-                        UpButton.Visible = false;
-                        DownButton.Visible = false;
-                        PositionBar.Visible = false;
-                    }
-                }
-                else
-                {
-                    MaximumLines = 19;
-                    UpButton.Visible = false;
-                    DownButton.Visible = false;
-                    PositionBar.Visible = false;
-                }
+                MaximumLines = 18;
+                bool needScroll = lines.Count > MaximumLines;
+                UpButton.Visible = needScroll;
+                DownButton.Visible = needScroll;
+                PositionBar.Visible = needScroll;
             }
 
             for (int i = 0; i < RichLines.Count; i++)
@@ -314,8 +245,8 @@ namespace Client.MirScenes.Dialogs
                     OutLine = true,
                     Visible = true,
                     Parent = this,
-                    Size = new Size(420, 20),
-                    Location = new Point(25, 50 + (i - _index) * 20),
+                    Size = new Size(_textW, 20),
+                    Location = new Point(_textX, _textY + (i - _index) * 20),
                 };
                 lineControl.MouseWheel += LoginNoticeDialog_MouseWheel;
                 lineControl.SetSpans(spans);

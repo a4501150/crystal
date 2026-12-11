@@ -1,9 +1,102 @@
 ﻿using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirControls
 {
     public class MirButton : MirImageControl
     {
+        private bool _useUiKit;
+        private MirButtonVariant _uiKitVariant = MirButtonVariant.Standard;
+        private bool _uiKitSelected;
+        private bool _uiKitActive;
+        private bool _uiKitCloseButton;
+        private MirHudIconKind? _uiKitHudIcon;
+
+        public UiThemeKind UiKitTheme { get; set; } = UiKit.DefaultTheme;
+
+        public MirHudIconKind? UiKitHudIcon
+        {
+            get => _uiKitHudIcon;
+            set
+            {
+                _uiKitHudIcon = value;
+                if (value.HasValue)
+                {
+                    _useUiKit = true;
+                    DrawImage = false;
+                    DrawControlTexture = false;
+                    BackColour = Color.Transparent;
+                }
+                Redraw();
+            }
+        }
+
+        public bool UseUiKit
+        {
+            get => _useUiKit;
+            set
+            {
+                _useUiKit = value;
+                if (value)
+                {
+                    DrawImage = false;
+                    DrawControlTexture = false;
+                    BackColour = Color.Transparent;
+                    ConfigureUiKitLabel();
+                }
+                Redraw();
+            }
+        }
+
+        public MirButtonVariant UiKitVariant
+        {
+            get => _uiKitVariant;
+            set
+            {
+                _uiKitVariant = value;
+                if (_useUiKit) ConfigureUiKitLabel();
+                Redraw();
+            }
+        }
+
+        public bool UiKitSelected
+        {
+            get => _uiKitSelected;
+            set { _uiKitSelected = value; if (_useUiKit) ConfigureUiKitLabel(); Redraw(); }
+        }
+
+        public bool UiKitActive
+        {
+            get => _uiKitActive;
+            set { _uiKitActive = value; if (_useUiKit) ConfigureUiKitLabel(); Redraw(); }
+        }
+
+        public bool UiKitCloseButton
+        {
+            get => _uiKitCloseButton;
+            set
+            {
+                _uiKitCloseButton = value;
+                if (value) _useUiKit = true;
+                if (_useUiKit) ConfigureUiKitLabel();
+                Redraw();
+            }
+        }
+
+        private void ConfigureUiKitLabel()
+        {
+            if (_label == null || _label.IsDisposed) return;
+            _label.AutoSize = false;
+            _label.Size = Size;
+            _label.Location = Point.Empty;
+            _label.BackColour = Color.Transparent;
+            _label.DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
+            _label.OutLine = true;
+            _label.OutLineColour = Color.FromArgb(220, 8, 6, 4);
+            float fontSize = _uiKitVariant == MirButtonVariant.Slim ? 7.5F : (_uiKitVariant == MirButtonVariant.Hero ? 9.5F : 8.5F);
+            _label.Font = new Font(Settings.FontName, fontSize, FontStyle.Bold);
+            _label.Visible = !_uiKitCloseButton && !string.IsNullOrEmpty(_label.Text);
+        }
         #region Font Colour
         public virtual Color FontColour
         {
@@ -178,6 +271,75 @@ namespace Client.MirControls
         {
             if (OnlyDrawWhenActive && ActiveControl != this && MouseControl != this)
                 return;
+
+            if (_useUiKit)
+            {
+                if (!Visible) return;
+                bool hover = MouseControl == this;
+                bool pressed = ActiveControl == this && MouseControl == this;
+                int x = DisplayLocation.X;
+                int y = DisplayLocation.Y;
+
+                if (_uiKitCloseButton)
+                {
+                    string part = !Enabled ? "close_normal" : (pressed ? "close_pressed" : (hover ? "close_hover" : "close_normal"));
+                    UiKit.DrawPart(UiKitTheme, part, x, y, Size.Width, Size.Height, useLinear: true);
+                    return;
+                }
+
+                if (_uiKitHudIcon.HasValue)
+                {
+                    string prefix = _uiKitHudIcon.Value switch
+                    {
+                        MirHudIconKind.Inventory => "hud_btn_bag",
+                        MirHudIconKind.Skills => "hud_btn_skill",
+                        MirHudIconKind.Quests => "hud_btn_quest",
+                        MirHudIconKind.Options => "hud_btn_opt",
+                        MirHudIconKind.ShopMedallion => "hud_med_shop",
+                        MirHudIconKind.MenuMedallion => "hud_med_menu",
+                        _ => "hud_btn_char",
+                    };
+                    string state = !Enabled ? "normal" : (pressed ? "pressed" : (hover ? "hover" : "normal"));
+                    UiKit.DrawPart(UiKitTheme, $"{prefix}_{state}", x, y, Size.Width, Size.Height, useLinear: true);
+                    return;
+                }
+
+                string btnPart;
+                if (!Enabled)
+                {
+                    btnPart = _uiKitVariant == MirButtonVariant.Hero ? "btn_hero_normal" : "btn_disabled";
+                }
+                else if (_uiKitVariant == MirButtonVariant.Hero)
+                {
+                    btnPart = pressed ? "btn_hero_pressed" : ((hover || _uiKitSelected) ? "btn_hero_hover" : "btn_hero_normal");
+                }
+                else if (_uiKitVariant == MirButtonVariant.Slim)
+                {
+                    btnPart = pressed ? "btn_slim_pressed" : ((hover || _uiKitSelected) ? "btn_slim_hover" : "btn_slim_normal");
+                }
+                else if (_uiKitVariant == MirButtonVariant.Accent || _uiKitActive)
+                {
+                    btnPart = pressed ? "btn_accent_pressed" : (hover ? "btn_accent_hover" : "btn_accent_normal");
+                }
+                else
+                {
+                    btnPart = pressed ? "btn_pressed" : ((hover || _uiKitSelected) ? "btn_hover" : "btn_normal");
+                }
+
+                UiKit.DrawThreeSliceH(UiKitTheme, btnPart, x, y, Size.Width, Size.Height,
+                    opacity: !Enabled && _uiKitVariant == MirButtonVariant.Hero ? 0.55f : 1f);
+
+                if (_label != null && !_label.IsDisposed)
+                {
+                    _label.Location = pressed ? new Point(0, 1) : Point.Empty;
+                    _label.ForeColour = !Enabled
+                        ? Color.FromArgb(132, 128, 118)
+                        : (_uiKitActive || _uiKitVariant == MirButtonVariant.Accent
+                            ? Color.FromArgb(255, 240, 210)
+                            : (hover || _uiKitSelected ? Color.FromArgb(255, 246, 212) : Color.FromArgb(242, 224, 178)));
+                }
+                return;
+            }
 
             base.DrawControl();
         }

@@ -380,6 +380,7 @@ GameData/Assets/Sound/
 
 # compiled WebP atlases + Opus audio output from AssetCompiler
 GameData/AssetsCompiled/
+GameData/Assets/UiKit/bronze/
 
 
 # runtime state (accounts/characters, guilds, logs) — never commit

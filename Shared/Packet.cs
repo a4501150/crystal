@@ -461,6 +461,22 @@ public abstract class Packet
                 return new C.RequestWorldNavGraph();
             case (short)ClientPacketIds.QueryMonsterPositions:
                 return new C.QueryMonsterPositions();
+            case (short)ClientPacketIds.SortInventory:
+                return new C.SortInventory();
+            case (short)ClientPacketIds.SortStorage:
+                return new C.SortStorage();
+            case (short)ClientPacketIds.StorageGoldChange:
+                return new C.StorageGoldChange();
+            case (short)ClientPacketIds.ToggleHideHelmet:
+                return new C.ToggleHideHelmet();
+            case (short)ClientPacketIds.RepairAllItems:
+                return new C.RepairAllItems();
+            case (short)ClientPacketIds.CollectAllMail:
+                return new C.CollectAllMail();
+            case (short)ClientPacketIds.DeleteReadMail:
+                return new C.DeleteReadMail();
+            case (short)ClientPacketIds.SetActiveTitle:
+                return new C.SetActiveTitle();
             default:
                 return null;
         }
@@ -1034,6 +1050,16 @@ public abstract class Packet
                 return new S.LocalizedCatalogRefresh();
             case (short)ServerPacketIds.MonsterPositions:
                 return new S.MonsterPositions();
+            case (short)ServerPacketIds.InventorySorted:
+                return new S.InventorySorted();
+            case (short)ServerPacketIds.StorageSorted:
+                return new S.StorageSorted();
+            case (short)ServerPacketIds.StorageGoldChanged:
+                return new S.StorageGoldChanged();
+            case (short)ServerPacketIds.HideHelmetChanged:
+                return new S.HideHelmetChanged();
+            case (short)ServerPacketIds.ReputationInfo:
+                return new S.ReputationInfo();
             default:
                 return null;
         }

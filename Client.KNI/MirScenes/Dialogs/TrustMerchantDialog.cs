@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -76,6 +77,11 @@ namespace Client.MirScenes.Dialogs
 
         private int PossibleTotal = 0;
         private int PosX, PosMinY, PosMaxY;
+        private int _filterStartX, _filterStartY;
+        private MirLabel _windowTitle;
+        private MirInsetBox _searchInputBox, _priceInputBox;
+        private MirStatBadge _goldBadge, _creditBadge;
+        private string _priceHeaderBase = "";
 
         NumberFormatInfo nfi = new NumberFormatInfo
         {
@@ -85,23 +91,21 @@ namespace Client.MirScenes.Dialogs
         };
         public TrustMerchantDialog()
         {
-            Index = 786;
-            Library = Libraries.Title;
+            const int w = 548, h = 528;
             Sort = true;
             Movable = true;
-            Size = new Size(492, 478);
 
-            #region TrustMerchant Buttons
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("寄售拍卖行", "Trust Merchant"), out _windowTitle, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            MarketButton = new MirButton
-            {
-                Index = 789,
-                PressedIndex = 788,
-                Library = Libraries.Title,
-                Location = new Point(9, 35),
-                Parent = this,
-            };
-            MarketButton.Click += (o, e) =>
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            #region TrustMerchant Tabs
+
+            MarketButton = UiKitSkin.CreateButton(this, new Point(c.X + 4, c.Y + 4), new Size(88, 24), UiKitSkin.L("交易市场", "Market"), MirButtonVariant.Slim, () =>
             {
                 TMerchantDialog(MarketPanelType.Market);
                 if (tempCell != null)
@@ -110,104 +114,85 @@ namespace Client.MirScenes.Dialogs
                     SellItemSlot = null;
                     tempCell = null;
                 }
-            };
+            });
 
-            ConsignmentButton = new MirButton
-            {
-                Index = 791,
-                PressedIndex = 790,
-                Library = Libraries.Title,
-                Location = new Point(104, 35),
-                Parent = this,
-                Visible = true,
-            };
-            ConsignmentButton.Click += (o, e) =>
+            ConsignmentButton = UiKitSkin.CreateButton(this, new Point(c.X + 96, c.Y + 4), new Size(88, 24), UiKitSkin.L("物品寄售", "Consign"), MirButtonVariant.Slim, () =>
             {
                 TMerchantDialog(MarketPanelType.Consign);
-            };
+            });
 
-            AuctionButton = new MirButton
-            {
-                Index = 817,
-                PressedIndex = 816,
-                Library = Libraries.Title,
-                Location = new Point(199, 35),
-                Parent = this,
-                Visible = true,
-            };
-            AuctionButton.Click += (o, e) =>
+            AuctionButton = UiKitSkin.CreateButton(this, new Point(c.X + 188, c.Y + 4), new Size(88, 24), UiKitSkin.L("竞拍行", "Auction"), MirButtonVariant.Slim, () =>
             {
                 TMerchantDialog(MarketPanelType.Auction);
-            };
+            });
 
-            GameShopButton = new MirButton
-            {
-                Index = 819,
-                PressedIndex = 818,
-                Library = Libraries.Title,
-                Location = new Point(389, 35),
-                Parent = this,
-                Visible = true,
-            };
-            GameShopButton.Click += (o, e) =>
+            GameShopButton = UiKitSkin.CreateButton(this, new Point(c.X + 4, c.Y + 4), new Size(96, 24), UiKitSkin.L("元宝商城", "Game Shop"), MirButtonVariant.Slim, () =>
             {
                 TMerchantDialog(MarketPanelType.GameShop);
-            };
+            });
 
-            CloseButton = new MirButton
+            #endregion
+
+            // Left sidebar inset (filters or sell panel)
+            int bodyY = c.Y + 32;
+            int bodyH = c.Height - 66;
+            _ = new MirInsetBox
             {
-                Index = 360,
-                HoverIndex = 361,
-                PressedIndex = 362,
-                Location = new Point(465, 3),
-                Library = Libraries.Prguse2,
-                Sound = SoundList.ButtonA,
                 Parent = this,
+                Location = new Point(c.X + 4, bodyY),
+                Size = new Size(128, bodyH),
+                NotControl = true
             };
-            CloseButton.Click += (o, e) => Hide();
+            _filterStartX = c.X + 8;
+            _filterStartY = bodyY + 4;
 
-            #region Page Buttons & Label
+            // Right list inset
+            int listX = c.X + 136;
+            int listW = c.Width - 140;
+            _ = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(listX, bodyY + 22),
+                Size = new Size(listW, bodyH - 22),
+                NotControl = true
+            };
+
+            #region Page Buttons & Scrollbar
 
             HelpLabel = new MirLabel
             {
                 Text = consignmentText,
                 Parent = this,
-                Size = new Size(115, 205),
-                Location = new Point(8, 237),
+                Size = new Size(116, 178),
+                Location = new Point(c.X + 10, bodyY + 184),
                 Font = new Font(Settings.FontName, Settings.FontSize - 1),
-                ForeColour = Color.White,
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+                NotControl = true,
                 Visible = false
             };
 
-            BackButton = new MirButton
-            {
-                Index = 240,
-                HoverIndex = 241,
-                PressedIndex = 242,
-                Library = Libraries.Prguse2,
-                Location = new Point(251, 419),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            BackButton.Click += (o, e) =>
+            int actionRowY = bodyY + bodyH + 6;
+            BackButton = UiKitSkin.CreateButton(this, new Point(c.Right - 120, actionRowY), new Size(28, 22), "◀", MirButtonVariant.Slim, () =>
             {
                 if (Page <= 0) return;
-
                 Page--;
                 UpdateInterface();
-            };
+            });
 
-            NextButton = new MirButton
+            PageLabel = new MirLabel
             {
-                Index = 243,
-                HoverIndex = 244,
-                PressedIndex = 245,
-                Library = Libraries.Prguse2,
-                Location = new Point(320, 419),
-                Sound = SoundList.ButtonA,
+                Size = new Size(58, 22),
+                Location = new Point(c.Right - 90, actionRowY),
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                Text = "0/0",
+                NotControl = true,
                 Parent = this,
             };
-            NextButton.Click += (o, e) =>
+
+            NextButton = UiKitSkin.CreateButton(this, new Point(c.Right - 30, actionRowY), new Size(28, 22), "▶", MirButtonVariant.Slim, () =>
             {
                 if (Page >= PageCount - 1) return;
                 if (Page < (Listings.Count - 1) / 10)
@@ -216,148 +201,67 @@ namespace Client.MirScenes.Dialogs
                     UpdateInterface();
                     return;
                 }
-
                 Network.Enqueue(new C.MarketPage { Page = Page + 1 });
+            });
 
-            };
+            PosX = c.X + 114;
+            PosMinY = bodyY + 20;
+            PosMaxY = bodyY + bodyH - 36;
 
-            PageLabel = new MirLabel
-            {
-                Size = new Size(70, 18),
-                Location = new Point(260, 419),
-                DrawFormat = TextFormatFlags.HorizontalCenter,
-                Text = "0/0",
-                NotControl = true,
-                Parent = this,
-            };
-
-            UpButton = new MirButton
-            {
-                Index = 197,
-                HoverIndex = 198,
-                PressedIndex = 199,
-                Library = Libraries.Prguse2,
-                Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(108, 60),
-                Sound = SoundList.ButtonA,
-                Visible = true
-            };
-            UpButton.Click += (o, e) =>
+            UpButton = UiKitSkin.CreateButton(this, new Point(PosX, bodyY + 2), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (Skip <= 0) return;
-
                 Skip--;
-
-
                 UpdatePositionBar();
                 DrawFilters(SelectedIndex, SelectedSubIndex);
-            };
+            });
 
-
-            DownButton = new MirButton
-            {
-                Index = 207,
-                HoverIndex = 208,
-                Library = Libraries.Prguse2,
-                PressedIndex = 209,
-                Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(108, 429),
-                Sound = SoundList.ButtonA,
-                Visible = true
-            };
-
-            DownButton.Click += (o, e) =>
+            DownButton = UiKitSkin.CreateButton(this, new Point(PosX, bodyY + bodyH - 18), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (Skip + MaxLines >= PossibleTotal) return;
-
                 Skip++;
-
                 UpdatePositionBar();
                 DrawFilters(SelectedIndex, SelectedSubIndex);
-            };
+            });
 
-            PositionBar = new MirButton
-            {
-                Index = 205,
-                HoverIndex = 206,
-                PressedIndex = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(108, 73),
-                Parent = this,
-                Movable = true,
-                Sound = SoundList.None,
-                Visible = false
-            };
-
-            PosX = PositionBar.Location.X;
-            PosMinY = UpButton.Location.Y + 13;
-            PosMaxY = DownButton.Location.Y - 19;
-
+            PositionBar = UiKitSkin.CreateButton(this, new Point(PosX, PosMinY), new Size(16, 18), "", MirButtonVariant.Slim);
+            PositionBar.Movable = true;
+            PositionBar.Sound = SoundList.None;
+            PositionBar.Visible = false;
             PositionBar.OnMoving += PositionBar_OnMoving;
 
             #endregion
 
-            #endregion
-
-
             SetupFilters();
 
-            #region Market Buttons
+            #region Market Action Buttons (Footer Left)
 
-            MailButton = new MirButton
-            {
-                Index = 437,
-                HoverIndex = 438,
-                PressedIndex = 439,
-                Library = Libraries.Prguse,
-                Location = new Point(350, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            MailButton.Click += (o, e) =>
+            MailButton = UiKitSkin.CreateButton(this, new Point(f.X + 6, f.Y + 1), new Size(76, 22), UiKitSkin.L("私信卖家", "Mail"), MirButtonVariant.Slim, () =>
             {
                 if (Selected == null || CMain.Time < MarketTime) return;
-
                 string message = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.InterestedInPurchase), Selected.Listing.Item.FriendlyName, Selected.Listing.Price);
-
                 GameScene.Scene.MailComposeLetterDialog.ComposeMail(Selected.Listing.Seller, message);
-            };
+            });
 
-            RefreshButton = new MirButton
+            CollectSoldButton = UiKitSkin.CreateButton(this, new Point(f.X + 6, f.Y + 1), new Size(88, 22), UiKitSkin.L("收取货款", "Collect"), MirButtonVariant.Standard, () =>
             {
-                Index = 663,
-                HoverIndex = 664,
-                PressedIndex = 665,
-                Library = Libraries.Prguse,
-                Location = new Point(320, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            RefreshButton.Click += (o, e) =>
-            {
-                if (CMain.Time < SearchTime)
+                if (CMain.Time < MarketTime) return;
+                if (UserMode)
                 {
-                    GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.YouCanSearchAgain), Math.Ceiling((SearchTime - CMain.Time) / 1000D)), ChatType.System);
-                    return;
+                    MarketTime = CMain.Time + 3000;
+                    Network.Enqueue(new C.MarketGetBack { Mode = MarketCollectionMode.Sold, AuctionID = 0 });
+                    Network.Enqueue(new C.MarketRefresh());
                 }
-                SearchTime = CMain.Time + Globals.SearchDelay;
-                SearchTextBox.Text = string.Empty;
-                Network.Enqueue(new C.MarketRefresh());
-            };
+            });
 
-            BuyButton = new MirButton
+            SellNowButton = UiKitSkin.CreateButton(this, new Point(f.X + 6, f.Y + 1), new Size(88, 22), UiKitSkin.L("立刻成交", "Sell Now"), MirButtonVariant.Standard, () =>
             {
-                Index = 703,
-                HoverIndex = 704,
-                PressedIndex = 705,
-                Library = Libraries.Title,
-                Location = new Point(380, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            BuyButton.Click += (o, e) =>
+                if (Selected == null || CMain.Time < MarketTime) return;
+                MarketTime = CMain.Time + 3000;
+                Network.Enqueue(new C.MarketSellNow { AuctionID = Selected.Listing.AuctionID });
+            });
+
+            BuyButton = UiKitSkin.CreateButton(this, new Point(f.X + 100, f.Y + 1), new Size(88, 22), UiKitSkin.L("立即购买", "Buy"), MirButtonVariant.Accent, () =>
             {
                 if (Selected == null || CMain.Time < MarketTime) return;
 
@@ -437,59 +341,26 @@ namespace Client.MirScenes.Dialogs
                             break;
                     }
                 }
-            };
-
-            SellNowButton = new MirButton
-            {
-                Index = 700,
-                HoverIndex = 701,
-                PressedIndex = 702,
-                Library = Libraries.Title,
-                Location = new Point(324, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            SellNowButton.Click += (o, e) =>
-            {
-                if (Selected == null || CMain.Time < MarketTime) return;
-
-                MarketTime = CMain.Time + 3000;
-                Network.Enqueue(new C.MarketSellNow { AuctionID = Selected.Listing.AuctionID });
-            };
-
-            CollectSoldButton = new MirButton
-            {
-                Index = 680,
-                HoverIndex = 681,
-                PressedIndex = 682,
-                Library = Libraries.Title,
-                Location = new Point(300, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            CollectSoldButton.Click += (o, e) =>
-            {
-                if (CMain.Time < MarketTime) return;
-
-                if (UserMode)
-                {
-                    MarketTime = CMain.Time + 3000;
-                    Network.Enqueue(new C.MarketGetBack { Mode = MarketCollectionMode.Sold, AuctionID = 0 });
-                    Network.Enqueue(new C.MarketRefresh());
-                }
-            };
+            });
 
             #endregion
 
-            #region Search
+            #region Search & Refresh (Bottom Action Row Left)
 
+            _searchInputBox = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, actionRowY),
+                Size = new Size(164, 22),
+                NotControl = true
+            };
             SearchTextBox = new MirTextBox
             {
-                //Location = new Point(174, 452),
-                //Location = new Point(240, 451),
-                Location = new Point(11, 452),
-                Size = new Size(110, 18),
+                Location = new Point(c.X + 9, actionRowY + 2),
+                Size = new Size(154, 18),
                 MaxLength = 20,
+                BackColour = Color.Transparent,
+                ForeColour = UiKitSkin.WarmBodyColour,
                 Parent = this,
                 CanLoseFocus = true,
             };
@@ -497,17 +368,7 @@ namespace Client.MirScenes.Dialogs
             SearchTextBox.TextBox.KeyUp += SearchTextBox_KeyUp;
             SearchTextBox.TextBox.KeyDown += SearchTextBox_KeyDown;
 
-            FindButton = new MirButton
-            {
-                Index = 480,
-                HoverIndex = 481,
-                PressedIndex = 482,
-                Library = Libraries.Title,
-                Location = new Point(124, 448),
-                Sound = SoundList.ButtonA,
-                Parent = this,
-            };
-            FindButton.Click += (o, e) =>
+            FindButton = UiKitSkin.CreateButton(this, new Point(c.X + 174, actionRowY), new Size(58, 22), UiKitSkin.L("搜索", "Find"), MirButtonVariant.Standard, () =>
             {
                 if (String.IsNullOrEmpty(SearchTextBox.Text)) return;
                 if (CMain.Time < SearchTime)
@@ -522,24 +383,53 @@ namespace Client.MirScenes.Dialogs
                     Match = SearchTextBox.Text,
                     MarketType = MarketType
                 });
-            };
+            });
+
+            RefreshButton = UiKitSkin.CreateButton(this, new Point(c.X + 236, actionRowY), new Size(58, 22), UiKitSkin.L("刷新", "Refresh"), MirButtonVariant.Slim, () =>
+            {
+                if (CMain.Time < SearchTime)
+                {
+                    GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.YouCanSearchAgain), Math.Ceiling((SearchTime - CMain.Time) / 1000D)), ChatType.System);
+                    return;
+                }
+                SearchTime = CMain.Time + Globals.SearchDelay;
+                SearchTextBox.Text = string.Empty;
+                Network.Enqueue(new C.MarketRefresh());
+            });
 
             #endregion
 
-            #region Gold Label
+            #region Currency Badges (Footer Right: 元宝 in GameShop mode, 金币 otherwise)
+            _goldBadge = new MirStatBadge
+            {
+                Parent = this,
+                Kind = MirStatBadgeKind.Gold,
+                Location = new Point(f.Right - 160, f.Y + 2),
+                Size = new Size(154, 20),
+                Text = UiKitSkin.L("金币  0", "Gold  0"),
+                Visible = true
+            };
+            _creditBadge = new MirStatBadge
+            {
+                Parent = this,
+                Kind = MirStatBadgeKind.Credit,
+                Location = new Point(f.Right - 160, f.Y + 2),
+                Size = new Size(154, 20),
+                Text = UiKitSkin.L("元宝  0", "Credits  0"),
+                Visible = false
+            };
+
             TotalGold = new MirLabel
             {
                 Size = new Size(120, 16),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Location = new Point(6, 451),
+                Location = new Point(f.Right - 160, f.Y + 2),
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, Settings.FontSize),
                 Visible = false
             };
             #endregion
 
-            #region ItemCell
+            #region Consign / Auction Sell Panel (Left Sidebar)
 
             ItemCell = new MirItemCell
             {
@@ -547,17 +437,28 @@ namespace Client.MirScenes.Dialogs
                 GridType = MirGridType.TrustMerchant,
                 Library = Libraries.Items,
                 Parent = this,
-                Location = new Point(47, 104),
+                Location = new Point(c.X + 48, bodyY + 34),
+                Size = new Size(38, 34),
                 ItemSlot = 0,
                 Visible = false
             };
             ItemCell.Click += (o, e) => ItemCell_Click();
 
+            _priceInputBox = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 12, bodyY + 104),
+                Size = new Size(112, 22),
+                NotControl = true,
+                Visible = false
+            };
             PriceTextBox = new MirTextBox
             {
-                Location = new Point(15, 165),
-                Size = new Size(100, 18),
+                Location = new Point(c.X + 17, bodyY + 106),
+                Size = new Size(102, 18),
                 MaxLength = 20,
+                BackColour = Color.Transparent,
+                ForeColour = UiKitSkin.WarmBodyColour,
                 Parent = this,
                 CanLoseFocus = true,
                 Visible = false,
@@ -565,27 +466,16 @@ namespace Client.MirScenes.Dialogs
             PriceTextBox.TextBox.TextChanged += TextBox_TextChanged;
             PriceTextBox.TextBox.KeyPress += MirInputBox_KeyPress;
 
-            SellItemButton = new MirButton
-            {
-                Index = 700,
-                PressedIndex = 702,
-                HoverIndex = 701,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA,
-                Location = new Point(39, 188),
-                Parent = this,
-                Visible = false,
-                Enabled = false
-            };
-            SellItemButton.Click += (o, e) =>
+            SellItemButton = UiKitSkin.CreateButton(this, new Point(c.X + 20, bodyY + 136), new Size(96, 24), UiKitSkin.L("确认上架", "List Item"), MirButtonVariant.Accent, () =>
             {
                 Network.Enqueue(new C.ConsignItem { UniqueID = SellItemSlot.UniqueID, Price = Amount, Type = MarketType });
                 SellItemSlot = null;
                 PriceTextBox.Text = null;
                 SellItemButton.Enabled = false;
                 TMerchantDialog(MarketType);
-            };
-
+            });
+            SellItemButton.Visible = false;
+            SellItemButton.Enabled = false;
 
             #endregion
 
@@ -594,7 +484,8 @@ namespace Client.MirScenes.Dialogs
             {
                 Rows[i] = new AuctionRow
                 {
-                    Location = new Point(127, 82 + i * 33),
+                    Location = new Point(listX + 4, bodyY + 26 + i * 33),
+                    Size = new Size(listW - 8, 32),
                     Parent = this,
                     Visible = false,
                 };
@@ -612,61 +503,74 @@ namespace Client.MirScenes.Dialogs
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SalePrice),
                 Parent = this,
-                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Italic),
+                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(100, 21),
-                Location = new Point(15, 142)
+                Size = new Size(112, 20),
+                Location = new Point(c.X + 12, bodyY + 80),
+                NotControl = true,
             };
 
             TitleSellLabel = new MirLabel
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellItem),
                 Parent = this,
-                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Italic),
+                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(110, 21),
-                Location = new Point(10, 60)
+                Size = new Size(112, 20),
+                Location = new Point(c.X + 12, bodyY + 8),
+                NotControl = true,
             };
 
             TitleItemLabel = new MirLabel
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Item),
                 Parent = this,
-                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Italic),
+                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(166, 21),
-                Location = new Point(127, 60)
+                Size = new Size(168, 20),
+                Location = new Point(listX + 4, bodyY + 1),
+                NotControl = true,
             };
 
             TitlePriceLabel = new MirLabel
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Price),
                 Parent = this,
-                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Italic),
+                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(88, 21),
-                Location = new Point(295, 60)
+                Size = new Size(96, 20),
+                Location = new Point(listX + 174, bodyY + 1),
             };
             TitlePriceLabel.Click += (o, e) => CyclePriceFilter();
+            _priceHeaderBase = TitlePriceLabel.Text;
 
             PriceFilterIcon = new MirImageControl
             {
-                Library = Libraries.Prguse2,
-                Index = 926,
-                Location = new Point(TitlePriceLabel.Location.X + TitlePriceLabel.Size.Width - 12, TitlePriceLabel.Location.Y + (TitlePriceLabel.Size.Height - 14) / 2 + 2),
                 Parent = this,
-                Visible = false
+                DrawImage = false,
+                Visible = false,
+                NotControl = true
             };
-            PriceFilterIcon.Click += (o, e) => CyclePriceFilter();
 
             TitleExpiryLabel = new MirLabel
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Expiry),
                 Parent = this,
-                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Italic),
+                Font = new Font(Settings.FontName, Settings.FontSize - 1, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(98, 21),
-                Location = new Point(384, 60)
+                Size = new Size(110, 20),
+                Location = new Point(listX + 272, bodyY + 1),
+                NotControl = true,
             };
 
             #endregion
@@ -728,8 +632,8 @@ namespace Client.MirScenes.Dialogs
             SelectedIndex = index;
             SelectedSubIndex = subIndex;
 
-            int btnx = 7;
-            int btny = 60;
+            int btnx = _filterStartX;
+            int btny = _filterStartY;
 
             int current = 0;
             int skipped = Skip;
@@ -761,16 +665,8 @@ namespace Client.MirScenes.Dialogs
 
                 current++;
 
-                var btn = new MirButton
-                {
-                    Index = 920,
-                    PressedIndex = 921,
-                    HoverIndex = 921,
-                    Library = Libraries.Prguse2,
-                    Sound = SoundList.ButtonA,
-                    Location = new Point(btnx, btny),
-                    Parent = this,
-                };
+                var btn = UiKitSkin.CreateButton(this, new Point(btnx, btny), new Size(102, 18), item.Title, MirButtonVariant.Slim);
+                btn.UiKitSelected = item.Index == index && subIndex == -1;
                 btn.Click += (o, e) =>
                 {
                     if (item.SubFilters.Any())
@@ -788,33 +684,14 @@ namespace Client.MirScenes.Dialogs
                     }
                 };
 
-                var lbl = new MirLabel
-                {
-                    Size = new Size(99, 18),
-                    Location = new Point(2, 1),
-                    Parent = btn,
-                    Text = item.Title,
-                    NotControl = true,
-                };
-
-                btny += 20;
+                btny += 19;
 
                 FilterButtons.Add(btn);
-                FilterLabels.Add(lbl);
-
 
                 if (item.Index == index)
                 {
                     PossibleTotal += item.SubFilters.Count;
-
-                    btn.Index = 921;
-
-                    //btny += 2;
-
-                    if (item.SubFilters.Any())
-                    {
-                        btny += 2;
-                    }
+                    btn.UiKitSelected = true;
 
                     foreach (var subItem in item.SubFilters)
                     {
@@ -831,16 +708,8 @@ namespace Client.MirScenes.Dialogs
 
                         current++;
 
-                        var subBtn = new MirButton
-                        {
-                            Index = 922,
-                            PressedIndex = 923,
-                            HoverIndex = 923,
-                            Library = Libraries.Prguse2,
-                            Sound = SoundList.ButtonA,
-                            Location = new Point(btnx, btny),
-                            Parent = this,
-                        };
+                        var subBtn = UiKitSkin.CreateButton(this, new Point(btnx + 8, btny), new Size(94, 17), subItem.Title, MirButtonVariant.Slim);
+                        subBtn.UiKitSelected = subItem.Index == subIndex;
                         subBtn.Click += (o, e) =>
                         {
                             DrawFilters(item.Index, subItem.Index);
@@ -851,25 +720,9 @@ namespace Client.MirScenes.Dialogs
                             }
                         };
 
-
-                        var sublbl = new MirLabel
-                        {
-                            Size = new Size(99, 18),
-                            Location = new Point(10, 1),
-                            Parent = subBtn,
-                            Text = subItem.Title,
-                            NotControl = true,
-                        };
-
-                        if (subItem.Index == subIndex)
-                        {
-                            subBtn.Index = 923;
-                        }
-
                         FilterButtons.Add(subBtn);
-                        FilterLabels.Add(sublbl);
 
-                        btny += 21;
+                        btny += 18;
                     }
                 }
 
@@ -922,22 +775,14 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdatePriceFilterIcon()
         {
-            if (PriceFilterIcon == null) return;
-
-            switch (PriceFilter)
+            if (TitlePriceLabel == null) return;
+            string suffix = PriceFilter switch
             {
-                case MarketPriceFilter.High:
-                    PriceFilterIcon.Index = 926;
-                    PriceFilterIcon.Visible = true;
-                    break;
-                case MarketPriceFilter.Low:
-                    PriceFilterIcon.Index = 925;
-                    PriceFilterIcon.Visible = true;
-                    break;
-                default:
-                    PriceFilterIcon.Visible = false;
-                    break;
-            }
+                MarketPriceFilter.High => " ▼",
+                MarketPriceFilter.Low => " ▲",
+                _ => ""
+            };
+            TitlePriceLabel.Text = _priceHeaderBase + suffix;
         }
 
         private void CyclePriceFilter()
@@ -977,7 +822,19 @@ namespace Client.MirScenes.Dialogs
             var orderedListings = GetOrderedListings();
 
             PageLabel.Text = string.Format("{0}/{1}", Page + 1, PageCount);
-            TotalGold.Text = MarketType == MarketPanelType.GameShop ? GameScene.Credit.ToString("###,###,##0") : GameScene.Gold.ToString("###,###,##0");
+            bool isGameShop = MarketType == MarketPanelType.GameShop;
+            string amountText = isGameShop ? GameScene.Credit.ToString("###,###,##0") : GameScene.Gold.ToString("###,###,##0");
+            TotalGold.Text = amountText;
+            if (_creditBadge != null)
+            {
+                _creditBadge.Visible = isGameShop;
+                _creditBadge.Text = UiKitSkin.L($"元宝  {amountText}", $"Credits  {amountText}");
+            }
+            if (_goldBadge != null)
+            {
+                _goldBadge.Visible = !isGameShop;
+                _goldBadge.Text = UiKitSkin.L($"金币  {amountText}", $"Gold  {amountText}");
+            }
 
             for (int i = 0; i < 10; i++)
             {
@@ -1117,19 +974,16 @@ namespace Client.MirScenes.Dialogs
 
         public void TMerchantDialog(MarketPanelType type)
         {
-            MarketButton.Index = 789;
-            ConsignmentButton.Index = 791;
-            AuctionButton.Index = 817;
-            GameShopButton.Index = 819;
+            MarketButton.UiKitSelected = type == MarketPanelType.Market;
+            ConsignmentButton.UiKitSelected = type == MarketPanelType.Consign;
+            AuctionButton.UiKitSelected = type == MarketPanelType.Auction;
+            GameShopButton.UiKitSelected = type == MarketPanelType.GameShop;
 
             switch (type)
             {
                 case MarketPanelType.Market:
-                    Index = 786;
-                    MarketButton.Index = 788;
-                    BuyButton.Index = 703;
-                    BuyButton.HoverIndex = 704;
-                    BuyButton.PressedIndex = 705;
+                    if (_windowTitle != null) _windowTitle.Text = UiKitSkin.L("寄售拍卖行 - 交易市场", "Trust Merchant - Market");
+                    BuyButton.Text = UiKitSkin.L("立即购买", "Buy");
                     SellNowButton.Visible = false;
                     CollectSoldButton.Visible = false;
                     UpButton.Visible = true;
@@ -1145,10 +999,12 @@ namespace Client.MirScenes.Dialogs
                     TitleSalePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SalePrice);
                     TitleSellLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellItem);
                     TitleItemLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Item);
-                    TitlePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PriceBid);
+                    _priceHeaderBase = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PriceBid);
+                    UpdatePriceFilterIcon();
                     TitleExpiryLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellerExpiry);
 
-                    //TotalGold.Visible = true;
+                    if (_priceInputBox != null) _priceInputBox.Visible = false;
+                    if (_searchInputBox != null) _searchInputBox.Visible = true;
                     PriceTextBox.Visible = false;
                     ItemCell.Visible = false;
                     MailButton.Visible = true;
@@ -1167,19 +1023,16 @@ namespace Client.MirScenes.Dialogs
                     });
                     break;
                 case MarketPanelType.Consign:
-                    Index = 787;
-                    ConsignmentButton.Index = 790;
-
+                    if (_windowTitle != null) _windowTitle.Text = UiKitSkin.L("寄售拍卖行 - 物品寄售", "Trust Merchant - Consign");
                     MailButton.Visible = false;
-                    BuyButton.Index = 706;
-                    BuyButton.HoverIndex = 707;
-                    BuyButton.PressedIndex = 708;
+                    BuyButton.Text = UiKitSkin.L("取回物品", "Retrieve");
                     SellNowButton.Visible = false;
                     CollectSoldButton.Visible = true;
                     UpButton.Visible = false;
                     DownButton.Visible = false;
                     PositionBar.Visible = false;
-                    //TotalGold.Visible = false;
+                    if (_priceInputBox != null) _priceInputBox.Visible = true;
+                    if (_searchInputBox != null) _searchInputBox.Visible = false;
                     PriceTextBox.Visible = true;
                     PriceTextBox.Text = null;
                     ItemCell.Visible = true;
@@ -1199,7 +1052,8 @@ namespace Client.MirScenes.Dialogs
                     TitleSalePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SalePrice);
                     TitleSellLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellItem);
                     TitleItemLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Item);
-                    TitlePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Price);
+                    _priceHeaderBase = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Price);
+                    UpdatePriceFilterIcon();
                     TitleExpiryLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Expiry);
 
                     foreach (var item in FilterButtons)
@@ -1217,19 +1071,16 @@ namespace Client.MirScenes.Dialogs
                     });
                     break;
                 case MarketPanelType.Auction:
-                    Index = 787;
-                    AuctionButton.Index = 816;
-
+                    if (_windowTitle != null) _windowTitle.Text = UiKitSkin.L("寄售拍卖行 - 竞拍行", "Trust Merchant - Auction");
                     MailButton.Visible = false;
-                    BuyButton.Index = 706;
-                    BuyButton.HoverIndex = 707;
-                    BuyButton.PressedIndex = 708;
+                    BuyButton.Text = UiKitSkin.L("取回物品", "Retrieve");
                     SellNowButton.Visible = true;
                     CollectSoldButton.Visible = false;
                     UpButton.Visible = false;
                     DownButton.Visible = false;
                     PositionBar.Visible = false;
-                    //TotalGold.Visible = false;
+                    if (_priceInputBox != null) _priceInputBox.Visible = true;
+                    if (_searchInputBox != null) _searchInputBox.Visible = false;
                     PriceTextBox.Visible = true;
                     PriceTextBox.Text = null;
                     ItemCell.Visible = true;
@@ -1249,7 +1100,8 @@ namespace Client.MirScenes.Dialogs
                     TitleSalePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.StartingBid);
                     TitleSellLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellItem);
                     TitleItemLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Item);
-                    TitlePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HighestBid);
+                    _priceHeaderBase = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HighestBid);
+                    UpdatePriceFilterIcon();
                     TitleExpiryLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EndDate);
 
                     foreach (var item in FilterButtons)
@@ -1267,19 +1119,16 @@ namespace Client.MirScenes.Dialogs
                     });
                     break;
                 case MarketPanelType.GameShop:
-                    Index = 786;
-                    GameShopButton.Index = 818;
-
-                    BuyButton.Index = 703;
-                    BuyButton.HoverIndex = 704;
-                    BuyButton.PressedIndex = 705;
+                    if (_windowTitle != null) _windowTitle.Text = UiKitSkin.L("元宝商城", "Game Shop");
+                    BuyButton.Text = UiKitSkin.L("元宝购买", "Buy");
                     SellNowButton.Visible = false;
                     CollectSoldButton.Visible = false;
                     UpButton.Visible = true;
                     DownButton.Visible = true;
                     PositionBar.Visible = true;
                     DrawFilters(0, -1);
-                    //TotalGold.Visible = true;
+                    if (_priceInputBox != null) _priceInputBox.Visible = false;
+                    if (_searchInputBox != null) _searchInputBox.Visible = true;
                     PriceTextBox.Visible = false;
                     ItemCell.Visible = false;
                     MailButton.Visible = false;
@@ -1297,7 +1146,8 @@ namespace Client.MirScenes.Dialogs
                     TitleSalePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SalePrice);
                     TitleSellLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SellItem);
                     TitleItemLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Item);
-                    TitlePriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Price);
+                    _priceHeaderBase = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Price);
+                    UpdatePriceFilterIcon();
                     TitleExpiryLabel.Text = "";
 
                     MarketType = MarketPanelType.GameShop;
@@ -1446,41 +1296,44 @@ namespace Client.MirScenes.Dialogs
             public MirImageControl IconImage, SelectedImage;
             public bool Selected = false;
 
-            Size IconArea = new Size(34, 32);
+            Size IconArea = new Size(34, 30);
 
             public AuctionRow()
             {
-                Size = new Size(354, 32);
+                Size = new Size(376, 32);
                 Sound = SoundList.ButtonA;
-                BorderColour = Color.FromArgb(255, 200, 100, 0);
+                BorderColour = Color.FromArgb(255, 224, 184, 96);
                 BeforeDraw += AuctionRow_BeforeDraw;
 
                 NameLabel = new MirLabel
                 {
-                    AutoSize = true,
-                    Size = new Size(140, 20),
-                    Location = new Point(38, 8),
-                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    AutoSize = false,
+                    Size = new Size(134, 20),
+                    Location = new Point(38, 6),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    OutLine = true,
                     NotControl = true,
                     Parent = this,
                 };
 
                 PriceLabel = new MirLabel
                 {
-                    AutoSize = true,
-                    Size = new Size(178, 20),
-                    Location = new Point(170, 8),
-                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    AutoSize = false,
+                    Size = new Size(92, 20),
+                    Location = new Point(174, 6),
+                    DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                    OutLine = true,
                     NotControl = true,
                     Parent = this,
                 };
 
                 SellerLabel = new MirLabel
                 {
-                    AutoSize = true,
-                    Size = new Size(148, 20),
-                    Location = new Point(256, 0),
-                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    AutoSize = false,
+                    Size = new Size(102, 16),
+                    Location = new Point(270, 1),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                    OutLine = true,
                     NotControl = true,
                     Parent = this,
                 };
@@ -1489,33 +1342,44 @@ namespace Client.MirScenes.Dialogs
                 {
                     Index = 0,
                     Library = Libraries.Prguse,
-                    Location = new Point(0, 0),
+                    Location = new Point(1, 1),
                     Parent = this,
                     Visible = false,
                 };
 
-
                 SelectedImage = new MirImageControl
                 {
-                    Index = 545,
-                    Library = Libraries.Prguse,
-                    Location = new Point(-5, -3),
                     Parent = this,
+                    DrawImage = false,
                     Visible = false,
                     NotControl = true
                 };
 
                 ExpireLabel = new MirLabel
                 {
-                    AutoSize = true,
-                    Location = new Point(256, 14),
-                    Size = new Size(110, 22),
+                    AutoSize = false,
+                    Location = new Point(270, 16),
+                    Size = new Size(104, 15),
+                    Font = new Font(Settings.FontName, 7F),
+                    ForeColour = UiKitSkin.MutedLabelColour,
+                    OutLine = true,
                     DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                     Parent = this,
                     NotControl = true,
                 };
 
                 UpdateInterface();
+            }
+
+            protected internal override void DrawControl()
+            {
+                var r = DisplayRectangle;
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, Border ? "input_focus" : "inset", r.X, r.Y, r.Width, r.Height);
+                if (Border)
+                    DXManager.FillRect(new Rectangle(r.X + 3, r.Y + 3, Math.Max(1, r.Width - 6), Math.Max(1, r.Height - 6)), Color.FromArgb(62, 168, 124, 46));
+                else if (MouseControl == this)
+                    DXManager.FillRect(new Rectangle(r.X + 3, r.Y + 3, Math.Max(1, r.Width - 6), Math.Max(1, r.Height - 6)), Color.FromArgb(34, 152, 118, 56));
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, Border ? "slot_selected" : "slot_bg", r.X + 2, r.Y + 1, IconArea.Width, IconArea.Height);
             }
 
             private void AuctionRow_BeforeDraw(object sender, EventArgs e)

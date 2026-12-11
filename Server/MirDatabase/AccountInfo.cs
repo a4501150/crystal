@@ -71,6 +71,7 @@ namespace Server.MirDatabase
         public DateTime ExpandedStorageExpiryDate;
         public uint Gold;
         public uint Credit;
+        public uint StorageGold;
 
         public MirConnection Connection;
         
@@ -186,6 +187,7 @@ namespace Server.MirDatabase
             }
 
             if (Envir.LoadVersion >= 10) AdminAccount = reader.ReadBoolean();
+            if (Envir.LoadVersion >= 118) StorageGold = reader.ReadUInt32();
             if (!AdminAccount)
             {
                 for (int i = 0; i < Characters.Count; i++)
@@ -247,6 +249,7 @@ namespace Server.MirDatabase
                 Storage[i].Save(writer);
             }
             writer.Write(AdminAccount);
+            writer.Write(StorageGold);
         }
 
         public List<SelectInfo> GetSelectInfo()

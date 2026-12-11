@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -15,31 +16,34 @@ namespace Client.MirScenes.Dialogs
         public MirLabel AutoHPPercentLabel, AutoMPPercentLabel;
         public MirItemCell HPItem, MPItem;
 
-        private bool AutoPot => GameScene.Hero.AutoPot;
-        private uint AutoHPPercent => GameScene.Hero.AutoHPPercent;
-        private uint AutoMPPercent => GameScene.Hero.AutoMPPercent;
+        private bool AutoPot => GameScene.Hero != null && GameScene.Hero.AutoPot;
+        private uint AutoHPPercent => GameScene.Hero?.AutoHPPercent ?? 0;
+        private uint AutoMPPercent => GameScene.Hero?.AutoMPPercent ?? 0;
 
         public MirButton CloseButton;
 
         public HeroInventoryDialog()
         {
-            Index = 1422;
-            Library = Libraries.Prguse;
+            const int w = 356, h = 304;
             Movable = true;
             Sort = true;
             Visible = false;
 
-            CloseButton = new MirButton
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("英雄包裹", "Hero Inventory"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
+
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            // 8x5 grid container
+            _ = new MirInsetBox
             {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(299, 2),
-                Library = Libraries.Prguse2,
                 Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
+                Location = new Point(c.X + 4, c.Y + 4),
+                Size = new Size(c.Width - 8, 186),
+                NotControl = true
             };
-            CloseButton.Click += (o, e) => Hide();
 
             Grid = new MirItemCell[8 * 5];
 
@@ -54,7 +58,8 @@ namespace Client.MirScenes.Dialogs
                         GridType = MirGridType.HeroInventory,
                         Library = Libraries.Items,
                         Parent = this,
-                        Location = new Point(x * 36 + 14 + x, y % 5 * 32 + 23 + y % 5),
+                        Size = new Size(38, 34),
+                        Location = new Point(c.X + 10 + x * 40, c.Y + 10 + y * 35),
                     };
 
                     if (idx >= 40)
@@ -64,95 +69,82 @@ namespace Client.MirScenes.Dialogs
 
             for (int i = 0; i < LockBar.Length; i++)
             {
+                int rowIndex = i;
                 LockBar[i] = new MirImageControl
                 {
-                    Index = 1423,
-                    Library = Libraries.Prguse,
-                    Location = new Point(14, 56 + i * 33),
+                    DrawImage = false,
+                    Location = new Point(c.X + 10, c.Y + 45 + i * 35),
+                    Size = new Size(318, 34),
                     Parent = this,
-                    DrawImage = true,
                     NotControl = true,
                     Visible = false,
                 };
+                LockBar[i].BeforeDraw += (o, e) =>
+                {
+                    if (!LockBar[rowIndex].Visible) return;
+                    var r = LockBar[rowIndex].DisplayRectangle;
+                    DXManager.FillRect(r, Color.FromArgb(165, 14, 11, 8));
+                    DXManager.StrokeRect(r, Color.FromArgb(140, 128, 98, 56), 1);
+                };
             }
+
+            // Auto-potion panel below grid
+            int autoY = c.Y + 194;
+            _ = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(c.X + 4, autoY),
+                Size = new Size(c.Width - 8, 44),
+                NotControl = true
+            };
 
             HPLockBar = new MirImageControl
             {
-                Index = 1428,
-                Library = Libraries.Prguse,
-                Location = new Point(57, 196),
+                DrawImage = false,
+                Location = new Point(c.X + 8, autoY + 4),
+                Size = new Size(156, 36),
                 Parent = this,
-                DrawImage = true,
                 NotControl = true,
                 Visible = false,
+            };
+            HPLockBar.BeforeDraw += (o, e) =>
+            {
+                if (!HPLockBar.Visible) return;
+                DXManager.FillRect(HPLockBar.DisplayRectangle, Color.FromArgb(150, 14, 11, 8));
             };
 
             MPLockBar = new MirImageControl
             {
-                Index = 1429,
-                Library = Libraries.Prguse,
-                Location = new Point(162, 196),
+                DrawImage = false,
+                Location = new Point(c.X + 168, autoY + 4),
+                Size = new Size(156, 36),
                 Parent = this,
-                DrawImage = true,
                 NotControl = true,
                 Visible = false,
             };
-
-            HPButton = new MirButton
+            MPLockBar.BeforeDraw += (o, e) =>
             {
-                Index = 560,
-                HoverIndex = 561,
-                PressedIndex = 562,
-                Library = Libraries.Title,
-                Location = new Point(58, Size.Height - 60),
-                Parent = this,
-                Size = new Size(60, 25),
-                Sound = SoundList.ButtonA,
-                Visible = false,
+                if (!MPLockBar.Visible) return;
+                DXManager.FillRect(MPLockBar.DisplayRectangle, Color.FromArgb(150, 14, 11, 8));
             };
-            HPButton.Click += (o1, e) =>
+
+            HPButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, autoY + 6), new Size(64, 22), UiKitSkin.L("红药线", "HP %"), MirButtonVariant.Slim, () =>
             {
                 MirAmountBox amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterValue), 116, 99);
                 amountBox.OKButton.Click += (o, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.HP, Value = amountBox.Amount });
                 amountBox.Show();
-            };
-
-            MPButton = new MirButton
-            {
-                Index = 563,
-                HoverIndex = 564,
-                PressedIndex = 565,
-                Library = Libraries.Title,
-                Location = new Point(206, Size.Height - 60),
-                Parent = this,
-                Size = new Size(60, 25),
-                Sound = SoundList.ButtonA,
-                Visible = false,
-            };
-            MPButton.Click += (o1, e) =>
-            {
-                MirAmountBox amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterValue), 116, 99);
-                amountBox.OKButton.Click += (o, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.MP, Value = amountBox.Amount });
-                amountBox.Show();
-            };
+            });
+            HPButton.Visible = false;
 
             AutoHPPercentLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(HPButton.Location.X, HPButton.Location.Y + 27),
+                Location = new Point(c.X + 76, autoY + 6),
                 AutoSize = false,
-                Size = new Size(60, 25),
-                DrawFormat = TextFormatFlags.HorizontalCenter,
-                Visible = false
-            };
-
-            AutoMPPercentLabel = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(MPButton.Location.X, MPButton.Location.Y + 27),
-                AutoSize = false,
-                Size = new Size(60, 25),
-                DrawFormat = TextFormatFlags.HorizontalCenter,
+                Size = new Size(40, 22),
+                ForeColour = UiKitSkin.DangerColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Visible = false
             };
 
@@ -162,7 +154,28 @@ namespace Client.MirScenes.Dialogs
                 GridType = MirGridType.HeroHPItem,
                 Library = Libraries.Items,
                 Parent = this,
-                Location = new Point(HPButton.Location.X + 64, HPButton.Location.Y + 5),
+                Size = new Size(36, 34),
+                Location = new Point(c.X + 118, autoY + 5),
+                Visible = false
+            };
+
+            MPButton = UiKitSkin.CreateButton(this, new Point(c.X + 174, autoY + 6), new Size(64, 22), UiKitSkin.L("蓝药线", "MP %"), MirButtonVariant.Slim, () =>
+            {
+                MirAmountBox amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterValue), 116, 99);
+                amountBox.OKButton.Click += (o, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.MP, Value = amountBox.Amount });
+                amountBox.Show();
+            });
+            MPButton.Visible = false;
+
+            AutoMPPercentLabel = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(c.X + 240, autoY + 6),
+                AutoSize = false,
+                Size = new Size(40, 22),
+                ForeColour = UiKitSkin.CreditValueColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Visible = false
             };
 
@@ -172,15 +185,30 @@ namespace Client.MirScenes.Dialogs
                 GridType = MirGridType.HeroMPItem,
                 Library = Libraries.Items,
                 Parent = this,
-                Location = new Point(MPButton.Location.X - 40, MPButton.Location.Y + 5),
+                Size = new Size(36, 34),
+                Location = new Point(c.X + 282, autoY + 5),
                 Visible = false
             };
 
-            RefreshInterface();
+            _ = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(f.X + 8, f.Y + 2),
+                Size = new Size(f.Width - 16, 20),
+                Text = UiKitSkin.L("提示: 拖入药水设置英雄自动补给", "Drag potions into auto-pot slots"),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+                NotControl = true,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter
+            };
+
+            if (GameScene.Hero != null)
+                RefreshInterface();
         }
 
         public void RefreshInterface()
         {
+            if (GameScene.Hero == null) return;
             foreach (MirItemCell grid in Grid)
             {
                 grid.Enabled = grid.ItemSlot < GameScene.Hero.Inventory.Length;
@@ -250,127 +278,90 @@ namespace Client.MirScenes.Dialogs
         public MirLabel[] Key = new MirLabel[2];
         public MirButton CloseButton, RotateButton;
         public MirItemCell[] Grid;
+        private bool _vertical = false;
 
         public HeroBeltDialog()
         {
-            Index = 1921;
-            Library = Libraries.Prguse;
+            DrawImage = false;
+            DrawControlTexture = false;
+            Size = new Size(124, 46);
             Movable = true;
             Sort = true;
             Visible = true;
-            Location = new Point(GameScene.Scene.MainDialog.Location.X + 475, Settings.ScreenHeight - 150);
+            Location = new Point(GameScene.Scene.MainDialog.Location.X + 624, Settings.ScreenHeight - 156);
 
             BeforeDraw += BeltPanel_BeforeDraw;
+
+            Grid = new MirItemCell[2];
+            for (int x = 0; x < 2; x++)
+            {
+                Grid[x] = new MirItemCell
+                {
+                    ItemSlot = x,
+                    Size = new Size(38, 36),
+                    GridType = MirGridType.HeroInventory,
+                    Library = Libraries.Items,
+                    Parent = this,
+                    Location = new Point(8 + x * 42, 5),
+                };
+            }
 
             for (int i = 0; i < Key.Length; i++)
             {
                 Key[i] = new MirLabel
                 {
                     Parent = this,
-                    Size = new Size(26, 14),
-                    Location = new Point(8 + i * 35, 2),
+                    Size = new Size(18, 14),
+                    Location = new Point(10 + i * 42, 6),
+                    ForeColour = UiKitSkin.GoldTitleColour,
+                    Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                    OutLine = true,
+                    NotControl = true,
                     Text = (i + 7).ToString()
                 };
             }
 
-            RotateButton = new MirButton
-            {
-                HoverIndex = 1927,
-                Index = 1926,
-                Location = new Point(82, 3),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 1928,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate)
-            };
-            RotateButton.Click += (o, e) => Flip();
+            RotateButton = UiKitSkin.CreateButton(this, new Point(94, 5), new Size(24, 17), "↻", MirButtonVariant.Slim, Flip);
+            RotateButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate);
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 1924,
-                Index = 1923,
-                Location = new Point(82, 19),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 1925,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CloseKey), CMain.InputKeys.GetKey(KeybindOptions.Belt))
-            };
-            CloseButton.Click += (o, e) => Hide();
-
-            Grid = new MirItemCell[2];
-
-            for (int x = 0; x < 2; x++)
-            {
-                Grid[x] = new MirItemCell
-                {
-                    ItemSlot = x,
-                    Size = new Size(32, 32),
-                    GridType = MirGridType.HeroInventory,
-                    Library = Libraries.Items,
-                    Parent = this,
-                    Location = new Point(x * 35 + 12, 3),
-                };
-            }
-
+            CloseButton = UiKitSkin.CreateButton(this, new Point(94, 24), new Size(24, 17), "×", MirButtonVariant.Slim, Hide);
+            CloseButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CloseKey), CMain.InputKeys.GetKey(KeybindOptions.Belt));
         }
 
         private void BeltPanel_BeforeDraw(object sender, EventArgs e)
         {
-            //if Transparent return
-
-            if (Libraries.Prguse != null)
-                Libraries.Prguse.Draw(Index == 1921 ? 1934 : 1946, DisplayLocation, Color.White, false, 0.5F);
+            if (!Visible) return;
+            UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
         }
 
         public void Flip()
         {
-            //0,70 LOCATION
-            if (Index == 1921)
+            _vertical = !_vertical;
+            if (_vertical)
             {
-                Index = 1943;
+                Size = new Size(46, 112);
                 Location = new Point(0, 446);
-
                 for (int x = 0; x < 2; x++)
-                    Grid[x].Location = new Point(3, x * 35 + 12);
-
-                CloseButton.Index = 1935;
-                CloseButton.HoverIndex = 1936;
-                CloseButton.Location = new Point(3, 82);
-                CloseButton.PressedIndex = 1937;
-
-                RotateButton.Index = 1938;
-                RotateButton.HoverIndex = 1939;
-                RotateButton.Location = new Point(19, 82);
-                RotateButton.PressedIndex = 1940;
-
+                {
+                    Grid[x].Location = new Point(6, 8 + x * 38);
+                    Key[x].Location = new Point(8, 8 + x * 38);
+                }
+                RotateButton.Location = new Point(5, 86);
+                CloseButton.Location = new Point(24, 86);
             }
             else
             {
-                Index = 1921;
+                Size = new Size(112, 46);
                 Location = new Point(GameScene.Scene.MainDialog.Location.X + 475, Settings.ScreenHeight - 150);
-
                 for (int x = 0; x < 2; x++)
-                    Grid[x].Location = new Point(x * 35 + 12, 3);
-
-                CloseButton.Index = 1923;
-                CloseButton.HoverIndex = 1924;
-                CloseButton.Location = new Point(82, 19);
-                CloseButton.PressedIndex = 1925;
-
-                RotateButton.Index = 1926;
-                RotateButton.HoverIndex = 1927;
-                RotateButton.Location = new Point(82, 3);
-                RotateButton.PressedIndex = 1928;
-            }
-
-            for (int i = 0; i < Key.Length; i++)
-            {
-                Key[i].Location = (Index != 1921) ? new Point(-1, 11 + i * 35) : new Point(8 + i * 35, 2);
+                {
+                    Grid[x].Location = new Point(8 + x * 38, 6);
+                    Key[x].Location = new Point(10 + x * 38, 6);
+                }
+                RotateButton.Location = new Point(86, 5);
+                CloseButton.Location = new Point(86, 24);
             }
         }
-
 
         public MirItemCell GetCell(ulong id)
         {
@@ -388,25 +379,20 @@ namespace Client.MirScenes.Dialogs
 
         public HeroMenuPanel(MirControl parent)
         {
-            Index = 2179;
-            Library = Libraries.Prguse;
-            Size = new Size(24, 61);
+            DrawImage = false;
+            DrawControlTexture = false;
+            Size = new Size(34, 76);
             Parent = parent;
 
             Location = new Point(((Settings.ScreenWidth / 2) - (Size.Width / 2)) + 362, Settings.ScreenHeight - Size.Height - 77);
 
-            HeroMagicsButton = new MirButton
+            BeforeDraw += (o, e) =>
             {
-                Index = 2173,
-                HoverIndex = 2174,
-                PressedIndex = 2175,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(3, 3),
-                Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroSkills), CMain.InputKeys.GetKey(KeybindOptions.HeroSkills))
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
             };
-            HeroMagicsButton.Click += (o, e) =>
+
+            HeroMagicsButton = UiKitSkin.CreateButton(this, new Point(5, 5), new Size(24, 20), UiKitSkin.L("技", "S"), MirButtonVariant.Slim, () =>
             {
                 if (GameScene.Scene.HeroDialog.Visible && GameScene.Scene.HeroDialog.SkillPage.Visible)
                     GameScene.Scene.HeroDialog.Hide();
@@ -415,36 +401,16 @@ namespace Client.MirScenes.Dialogs
                     GameScene.Scene.HeroDialog.Show();
                     GameScene.Scene.HeroDialog.ShowSkillPage();
                 }
-            };
+            });
+            HeroMagicsButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroSkills), CMain.InputKeys.GetKey(KeybindOptions.HeroSkills));
 
-            HeroInventoryButton = new MirButton
-            {
-                Index = 2170,
-                HoverIndex = 2171,
-                PressedIndex = 2172,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(3, 20),
-                Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroInventory), CMain.InputKeys.GetKey(KeybindOptions.HeroInventory))
-            };
-            HeroInventoryButton.Click += (o, e) =>
+            HeroInventoryButton = UiKitSkin.CreateButton(this, new Point(5, 28), new Size(24, 20), UiKitSkin.L("包", "B"), MirButtonVariant.Slim, () =>
             {
                 GameScene.Scene.HeroInventoryDialog.Visible = !GameScene.Scene.HeroInventoryDialog.Visible;
-            };
+            });
+            HeroInventoryButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroInventory), CMain.InputKeys.GetKey(KeybindOptions.HeroInventory));
 
-            HeroEquipmentButton = new MirButton
-            {
-                Index = 2176,
-                HoverIndex = 2177,
-                PressedIndex = 2178,
-                Library = Libraries.Prguse,
-                Parent = this,
-                Size = new Size(16, 16),
-                Location = new Point(3, 37),
-                Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroCharacter), CMain.InputKeys.GetKey(KeybindOptions.HeroEquipment))
-            };
-            HeroEquipmentButton.Click += (o, e) =>
+            HeroEquipmentButton = UiKitSkin.CreateButton(this, new Point(5, 51), new Size(24, 20), UiKitSkin.L("装", "E"), MirButtonVariant.Slim, () =>
             {
                 if (GameScene.Scene.HeroDialog.Visible && GameScene.Scene.HeroDialog.CharacterPage.Visible)
                     GameScene.Scene.HeroDialog.Hide();
@@ -453,7 +419,8 @@ namespace Client.MirScenes.Dialogs
                     GameScene.Scene.HeroDialog.Show();
                     GameScene.Scene.HeroDialog.ShowCharacterPage();
                 }
-            };
+            });
+            HeroEquipmentButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroCharacter), CMain.InputKeys.GetKey(KeybindOptions.HeroEquipment));
         }
 
         public void Toggle()
@@ -467,28 +434,38 @@ namespace Client.MirScenes.Dialogs
         private MirLabel NameLabel, LevelLabel, Hplabel, Mplabel, ExLabel;
         private DateTime NextAvatarChange;
         private HeroAutoPotPreview HPItem, MPItem;
+        private MirSkinProgressBar _hpBar, _mpBar, _xpBar;
 
-        private string Name => GameScene.Hero.Name;
-        private int Level => GameScene.Hero.Level;
-        private MirClass Class => GameScene.Hero.Class;
-        private MirGender Gender => GameScene.Hero.Gender;
-        private long Experience => GameScene.Hero.Experience;
-        private long MaxExperience => GameScene.Hero.MaxExperience;
-        private byte PercentHealth => GameScene.Hero.PercentHealth;
-        private byte PercentMana => GameScene.Hero.PercentMana;
+        private string Name => GameScene.Hero?.Name ?? "";
+        private int Level => GameScene.Hero?.Level ?? 0;
+        private MirClass Class => GameScene.Hero?.Class ?? MirClass.Warrior;
+        private MirGender Gender => GameScene.Hero?.Gender ?? MirGender.Male;
+        private long Experience => GameScene.Hero?.Experience ?? 0;
+        private long MaxExperience => Math.Max(1, GameScene.Hero?.MaxExperience ?? 1);
+        private byte PercentHealth => GameScene.Hero?.PercentHealth ?? 0;
+        private byte PercentMana => GameScene.Hero?.PercentMana ?? 0;
         private bool Dead => GameScene.Scene.HeroSpawnState == HeroSpawnState.Dead;
 
         public HeroInfoPanel()
         {
-            Index = 14;
-            Library = Libraries.Prguse;
+            DrawImage = false;
+            DrawControlTexture = false;
+            Size = new Size(194, 84);
             Location = new Point(95, 48);
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "slot_bg", DisplayLocation.X + 8, DisplayLocation.Y + 8, 46, 46);
+                RefreshBars();
+            };
 
             Avatar = new MirImageControl
             {
                 Index = 1400,
                 Library = Libraries.Prguse,
-                Location = new Point(14, 19),
+                Location = new Point(12, 12),
                 Parent = this,
                 Visible = true
             };
@@ -498,7 +475,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Index = 1750,
                 Library = Libraries.Prguse,
-                Location = new Point(14, 19),
+                Location = new Point(12, 12),
                 Parent = this,
                 Visible = false
             };
@@ -507,116 +484,84 @@ namespace Client.MirScenes.Dialogs
             {
                 Index = 1379,
                 Library = Libraries.Prguse,
-                Location = new Point(14, 19),
+                Location = new Point(12, 12),
                 Parent = this,
                 Visible = false
             };
 
-            NameContainer = new MirImageControl
-            {
-                Index = 10,
-                Library = Libraries.Prguse,
-                Location = new Point(26, 60),
-                Parent = this,
-                Visible = true
-            };
+            NameContainer = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            HealthContainer = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            HealthBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            ManaBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            ExperienceBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            Hplabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            Mplabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            ExLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
             LevelLabel = new MirLabel
             {
                 AutoSize = false,
-                Size = new Size(17, 14),
-                Location = new Point(3, -1),
-                DrawFormat = TextFormatFlags.HorizontalCenter,
-                Parent = NameContainer,
+                Size = new Size(28, 16),
+                Location = new Point(8, 58),
+                ForeColour = UiKitSkin.GoldValueColour,
+                Font = new Font(Settings.FontName, 7.5F, FontStyle.Bold),
+                OutLine = true,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
             };
 
             NameLabel = new MirLabel
             {
                 AutoSize = false,
-                Size = new Size(97, 14),
-                Location = new Point(2, 14),
-                DrawFormat = TextFormatFlags.HorizontalCenter,
-                Parent = NameContainer,
+                Size = new Size(146, 16),
+                Location = new Point(38, 58),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                OutLine = true,
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
             };
 
-            HealthContainer = new MirImageControl
+            _hpBar = new MirSkinProgressBar
             {
-                Index = 11,
-                Library = Libraries.Prguse,
-                Location = new Point(57, 26),
                 Parent = this,
-                Visible = true
+                Location = new Point(60, 10),
+                Size = new Size(124, 13),
+                Tone = MirProgressTone.Hp,
+                Style = MirProgressStyle.Slim,
             };
 
-            HealthBar = new MirImageControl
+            _mpBar = new MirSkinProgressBar
             {
-                Index = 1951,
-                Library = Libraries.Prguse,
-                Location = new Point(18, 6),
-                Parent = HealthContainer,
-                Visible = true,
-                DrawImage = false,
-                NotControl = true
-            };
-            HealthBar.BeforeDraw += HealthBar_BeforeDraw;
-            Hplabel = new MirLabel
-            {
-                AutoSize = false,
-                Size = new Size(55, 18),
-                Location = new Point(71, 28),
-                DrawFormat = TextFormatFlags.Default,
                 Parent = this,
+                Location = new Point(60, 26),
+                Size = new Size(124, 13),
+                Tone = MirProgressTone.Mp,
+                Style = MirProgressStyle.Slim,
+            };
 
-            };
-            ManaBar = new MirImageControl
+            _xpBar = new MirSkinProgressBar
             {
-                Index = 1952,
-                Library = Libraries.Prguse,
-                Location = new Point(18, 19),
-                Parent = HealthContainer,
-                Visible = true,
-                DrawImage = false,
-                NotControl = true
-            };
-            ManaBar.BeforeDraw += ManaBar_BeforeDraw;
-            Mplabel = new MirLabel
-            {
-                AutoSize = false,
-                Size = new Size(55, 18),
-                Location = new Point(71, 41),
-                DrawFormat = TextFormatFlags.Default,
                 Parent = this,
+                Location = new Point(60, 42),
+                Size = new Size(80, 11),
+                Tone = MirProgressTone.Xp,
+                Style = MirProgressStyle.Slim,
             };
-            ExperienceBar = new MirImageControl
-            {
-                Index = 1953,
-                Library = Libraries.Prguse,
-                Location = new Point(18, 32),
-                Parent = HealthContainer,
-                Visible = true,
-                DrawImage = false,
-                NotControl = true
-            };
-            ExperienceBar.BeforeDraw += ExperienceBar_BeforeDraw;
-            ExLabel = new MirLabel
-            {
-                AutoSize = false,
-                Size = new Size(65, 18),
-                Location = new Point(71, 54),
-                DrawFormat = TextFormatFlags.Default,
-                Parent = this,
-            };
+
             HPItem = new HeroAutoPotPreview()
             {
                 Parent = this,
-                Location = new Point(86, 5),
+                Location = new Point(144, 40),
                 GetInfo = () => { return GameScene.Hero?.HPItem[0]?.Info; }
             };
 
             MPItem = new HeroAutoPotPreview()
             {
                 Parent = this,
-                Location = new Point(106, 5),
+                Location = new Point(166, 40),
                 GetInfo = () => { return GameScene.Hero?.MPItem[0]?.Info; }
             };
         }
@@ -626,7 +571,21 @@ namespace Client.MirScenes.Dialogs
             Avatar.Index = GameScene.Scene.HeroAvatar(Class, Gender);
             DangerAvatar.Index = Avatar.Index + 350;
             NameLabel.Text = Name;
-            LevelLabel.Text = Level.ToString();
+            LevelLabel.Text = "Lv" + Level.ToString();
+        }
+
+        private void RefreshBars()
+        {
+            if (GameScene.Hero == null) return;
+            _hpBar.Ratio = Math.Clamp(PercentHealth / 100f, 0f, 1f);
+            _hpBar.LabelText = $"{GameScene.Hero.HP}/{GameScene.Hero.Stats[Stat.HP]}";
+
+            _mpBar.Ratio = Math.Clamp(PercentMana / 100f, 0f, 1f);
+            _mpBar.LabelText = $"{GameScene.Hero.MP}/{GameScene.Hero.Stats[Stat.MP]}";
+
+            double xpPct = Experience / (double)MaxExperience;
+            _xpBar.Ratio = (float)Math.Clamp(xpPct, 0.0, 1.0);
+            _xpBar.LabelText = $"{xpPct * 100:F1}%";
         }
 
         private void Avatar_BeforeDraw(object sender, EventArgs e)
@@ -642,58 +601,6 @@ namespace Client.MirScenes.Dialogs
             NextAvatarChange = CMain.Now.AddMilliseconds(400);
             DangerAvatar.Visible = !DangerAvatar.Visible;
         }
-
-        private void ExperienceBar_BeforeDraw(object sender, EventArgs e)
-        {
-            if (ExperienceBar.Library == null) return;
-
-            //cast MaxExperience to double to force division to 2 decimal place
-            double percent = Experience / (double)MaxExperience * 100;
-
-            int sectionWidth = (int)(ExperienceBar.Size.Width * (percent / 100));
-
-            Rectangle section = new Rectangle
-            {
-                Size = new Size(sectionWidth, ExperienceBar.Size.Height)
-            };
-
-            ExperienceBar.Library.Draw(ExperienceBar.Index, section, ExperienceBar.DisplayLocation, Color.White, false);
-            ExLabel.Text = string.Format("{0:F2}%", percent);
-        }
-
-        private void HealthBar_BeforeDraw(object sender, EventArgs e)
-        {
-            if (HealthBar.Library == null) return;
-
-            double percent = PercentHealth / 100F;
-            if (percent > 1) percent = 1;
-            if (percent <= 0) return;
-
-            Rectangle section = new Rectangle
-            {
-                Size = new Size((int)(HealthBar.Size.Width * percent), HealthBar.Size.Height)
-            };
-
-            HealthBar.Library.Draw(HealthBar.Index, section, HealthBar.DisplayLocation, Color.White, false);
-            Hplabel.Text = GameScene.Hero?.HP.ToString() + "/" + GameScene.Hero?.Stats[Stat.HP].ToString();
-        }
-
-        private void ManaBar_BeforeDraw(object sender, EventArgs e)
-        {
-            if (ManaBar.Library == null) return;
-
-            double percent = PercentMana / 100F;
-            if (percent > 1) percent = 1;
-            if (percent <= 0) return;
-
-            Rectangle section = new Rectangle
-            {
-                Size = new Size((int)(ManaBar.Size.Width * percent), ManaBar.Size.Height)
-            };
-
-            ManaBar.Library.Draw(ManaBar.Index, section, ManaBar.DisplayLocation, Color.White, false);
-            Mplabel.Text = GameScene.Hero?.MP.ToString() + "/" + GameScene.Hero?.Stats[Stat.MP].ToString();
-        }
     }
     public sealed class HeroAutoPotPreview : MirImageControl
     {
@@ -703,20 +610,21 @@ namespace Client.MirScenes.Dialogs
 
         public HeroAutoPotPreview()
         {
-            Index = 1392;
-            Library = Libraries.Prguse;
+            DrawImage = false;
             NotControl = true;
             AutoSize = false;
-            Size = new Size(19, 15);
+            Size = new Size(20, 18);
 
             AmountLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(0, 6),
+                Location = new Point(0, 4),
                 AutoSize = false,
-                Size = new Size(22, 17),
+                Size = new Size(20, 14),
                 DrawFormat = TextFormatFlags.Right,
                 ForeColour = Color.Yellow,
+                OutLine = true,
+                Font = new Font(Settings.FontName, 6.5F, FontStyle.Bold),
                 Visible = false
             };
 
@@ -725,10 +633,11 @@ namespace Client.MirScenes.Dialogs
 
         void AutoPotPreview_AfterDraw(object sender, EventArgs e)
         {
+            UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "slot_bg", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
             AmountLabel.Visible = Info != null;
             if (Info == null) return;
             AmountLabel.Text = CountItem(Info).ToString();
-            Libraries.Items.Draw(Info.Image, DisplayLocation.Add(2, 3), Size, Color.White);
+            Libraries.Items.Draw(Info.Image, DisplayLocation.Add(2, 2), new Size(Size.Width - 4, Size.Height - 4), Color.White);
             AmountLabel.Draw();
         }
 
@@ -754,30 +663,29 @@ namespace Client.MirScenes.Dialogs
         public HeroBehaviourPanel()
         {
             AutoSize = false;
-            Size = new Size(64, 17);
+            Size = new Size(124, 24);
             DrawImage = false;
+            DrawControlTexture = false;
             Location = new Point(GameScene.Scene.MainDialog.Location.X + 165, GameScene.Scene.MainDialog.Location.Y + 37);
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
+            };
+
+            string[] shortLabels = UiKitSkin.IsChinese()
+                ? new[] { "攻", "守", "随", "定" }
+                : new[] { "A", "D", "F", "S" };
 
             BehaviourButtons = new MirButton[4];
 
             for (int i = 0; i < BehaviourButtons.Length; i++)
             {
                 HeroBehaviour hb = (HeroBehaviour)i;
-                BehaviourButtons[i] = new MirButton
-                {
-                    Index = 1840 + i,
-                    DisabledIndex = 1844 + i,
-                    Location = new Point(16 * i, 0),
-                    Library = Libraries.Prguse,
-                    Parent = this,
-                    Sound = SoundList.ButtonA,
-                    Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroBehaviourFormat), Enum.Parse<HeroBehaviour>(i.ToString()).ToLocalizedString()),
-                    AllowDisabledMouseOver = true
-                };
-                BehaviourButtons[i].Click += (o, e) =>
-                {
-                    SetBehaviour(hb);
-                };
+                BehaviourButtons[i] = UiKitSkin.CreateButton(this, new Point(4 + 29 * i, 3), new Size(27, 18), shortLabels[i], MirButtonVariant.Slim, () => SetBehaviour(hb));
+                BehaviourButtons[i].Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroBehaviourFormat), Enum.Parse<HeroBehaviour>(i.ToString()).ToLocalizedString());
+                BehaviourButtons[i].AllowDisabledMouseOver = true;
             }
         }
 
@@ -788,7 +696,11 @@ namespace Client.MirScenes.Dialogs
         public void UpdateBehaviour(HeroBehaviour behaviour)
         {
             for (int i = 0; i < BehaviourButtons.Length; i++)
-                BehaviourButtons[i].Enabled = (byte)behaviour != i;
+            {
+                bool active = (byte)behaviour == i;
+                BehaviourButtons[i].Enabled = !active;
+                BehaviourButtons[i].UiKitSelected = active;
+            }
         }
     }
     public sealed class HeroManageDialog : MirImageControl
@@ -796,28 +708,28 @@ namespace Client.MirScenes.Dialogs
         public HeroManageAvatar CurrentAvatar;
         public HeroManageAvatar[] Avatars = new HeroManageAvatar[8];
         public MirButton CloseButton;
+        private Rectangle _contentRect;
 
         public HeroManageDialog()
         {
-            Index = 1688;
-            Library = Libraries.Prguse;
+            const int w = 368, h = 204;
             Movable = true;
             Sort = true;
-            Location = new Point(350, 350);
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(Size.Width - 24, 4),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("英雄切换管理", "Hero Management"), out _, WindowFooterStyle.Slim, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            _contentRect = layout.Content;
+            var c = layout.Content;
 
-            CurrentAvatar = new HeroManageAvatar() { Parent = this };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(76, 18), Text = UiKitSkin.L("当前英雄", "Active"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 26), Size = new Size(76, 114), NotControl = true };
+
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 94, c.Y + 6), Size = new Size(240, 18), Text = UiKitSkin.L("寄放英雄 (点击切换)", "Stored Heroes (Click to Switch)"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 92, c.Y + 26), Size = new Size(c.Width - 100, 114), NotControl = true };
+
+            CurrentAvatar = new HeroManageAvatar() { Parent = this, Location = new Point(c.X + 20, c.Y + 56) };
 
             for (int i = 0; i < Avatars.Length; i++)
             {
@@ -825,8 +737,9 @@ namespace Client.MirScenes.Dialogs
                 Avatars[i] = new HeroManageAvatar() { Parent = this };
                 Avatars[i].Click += (o, e) =>
                 {
+                    if (Avatars[index].Info == null) return;
                     MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.MakeActiveHero), Avatars[index].Info.Name), MirMessageBoxButtons.YesNo);
-                    messageBox.YesButton.Click += (o, e) => Network.Enqueue(new C.ChangeHero { ListIndex = index + 1 });
+                    messageBox.YesButton.Click += (o1, e1) => Network.Enqueue(new C.ChangeHero { ListIndex = index + 1 });
                     messageBox.Show();
                 };
             }
@@ -834,13 +747,14 @@ namespace Client.MirScenes.Dialogs
 
         public void RefreshInterface()
         {
+            var c = _contentRect;
             for (int i = 0; i < Avatars.Length; i++)
             {
-                Avatars[i].Location = new Point(98 + 60 * (i % 4), 61 + 40 * (int)(i / 4));
+                Avatars[i].Location = new Point(c.X + 104 + 58 * (i % 4), c.Y + 34 + 50 * (i / 4));
                 if (i > GameScene.MaximumHeroCount - 2)
                 {
                     Avatars[i].Info = null;
-                    Avatars[i].Visible = i > GameScene.MaximumHeroCount - 2;
+                    Avatars[i].Visible = false;
                     Avatars[i].NotControl = true;
                     continue;
                 }
@@ -853,7 +767,7 @@ namespace Client.MirScenes.Dialogs
 
         public void SetCurrentHero(ClientHeroInformation hero)
         {
-            CurrentAvatar.Location = new Point(15, 61);
+            CurrentAvatar.Location = new Point(_contentRect.X + 22, _contentRect.Y + 56);
             CurrentAvatar.Info = hero;
         }
 
@@ -879,7 +793,6 @@ namespace Client.MirScenes.Dialogs
                 }
                 else
                 {
-                    Location = new Point(Location.X + 5, Location.Y + 5);
                     Index = GameScene.Scene.HeroAvatar(info.Class, info.Gender) + 370;
                     Hint = info.ToString();
                     Visible = true;
@@ -890,6 +803,11 @@ namespace Client.MirScenes.Dialogs
         {
             Index = DefaultIndex;
             Library = Libraries.Prguse;
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "slot_bg", DisplayLocation.X - 4, DisplayLocation.Y - 4, Math.Max(42, Size.Width + 8), Math.Max(42, Size.Height + 8));
+            };
         }
     }
 }

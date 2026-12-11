@@ -105,6 +105,9 @@ namespace Server.MirDatabase
         public int CurrentHeroIndex;
         public bool HeroSpawned;
         public HeroBehaviour HeroBehaviour;
+        public bool HideHelmet;
+        public int Reputation;
+        public string ActiveTitle = string.Empty;
 
         public CharacterInfo() { }
 
@@ -386,6 +389,13 @@ namespace Server.MirDatabase
 
             if (version > 100)
                 HeroBehaviour = (HeroBehaviour)reader.ReadByte();
+
+            if (version >= 118)
+            {
+                HideHelmet = reader.ReadBoolean();
+                Reputation = reader.ReadInt32();
+                ActiveTitle = reader.ReadString();
+            }
         }
 
         public virtual void Save(BinaryWriter writer)
@@ -567,6 +577,9 @@ namespace Server.MirDatabase
             writer.Write(CurrentHeroIndex);
             writer.Write(HeroSpawned);
             writer.Write((byte)HeroBehaviour);
+            writer.Write(HideHelmet);
+            writer.Write(Reputation);
+            writer.Write(ActiveTitle ?? string.Empty);
         }
 
         public SelectInfo ToSelectInfo()

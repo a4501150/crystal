@@ -1,6 +1,7 @@
 ﻿using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -23,177 +24,86 @@ namespace Client.MirScenes.Dialogs
         public int PosX = 491, PosMinY = 101, PosMaxY = 344;
 
         public KeyBind WaitingForBind = null;
+        private MirInsetBox _listBox;
+        private MirSkinScrollBar _scrollBar;
 
         public KeyboardLayoutDialog()
         {
-            Index = 119;
-            Library = Libraries.Title;
+            const int w = 528, h = 486;
             Movable = true;
             Sort = true;
-            Location = Center;
 
-            TitleLabel = new MirImageControl
-            {
-                //Index = 7,
-                Library = Libraries.Title,
-                Location = new Point(18, 4),
-                Parent = this
-            };
+            var layout = UiKitSkin.ApplyWindow(this, w, h, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettings), out PageLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            PageLabel = new MirLabel
-            {
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettings),
-                Font = new Font(Settings.FontName, Settings.FontSize + 2, FontStyle.Bold),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Parent = this,
-                Size = new System.Drawing.Size(242, 30),
-                Location = new Point(135, 34)
-            };
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(489, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-
-            CloseButton.Click += (o, e) =>
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, () =>
             {
                 CMain.InputKeys.Save(CMain.InputKeys.Keylist);
                 Hide();
-            };
+            });
 
-            ScrollUpButton = new MirButton
+            _listBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 22, c.Height - 8), NotControl = true };
+            _scrollBar = new MirSkinScrollBar
             {
-                Index = 197,
-                HoverIndex = 198,
-                PressedIndex = 199,
-                Library = Libraries.Prguse2,
                 Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(491, 88),
-                Sound = SoundList.ButtonA,
-                Visible = true
+                Location = new Point(c.Right - 16, c.Y + 4),
+                Size = new Size(12, c.Height - 8),
+                Maximum = Math.Max(0, CMain.InputKeys.Keylist.Count - 12),
+                Value = 0,
             };
-
-            ScrollUpButton.Click += (o, e) =>
+            _scrollBar.ValueChanged += (o, val) =>
             {
-                if (TopLine <= 0) return;
-
-                TopLine--;
-
+                TopLine = val;
                 UpdateText();
-                UpdatePositionBar();
+            };
+            MouseWheel += (o, e) =>
+            {
+                int delta = e.Delta < 0 ? 2 : -2;
+                _scrollBar.Value = Math.Clamp(_scrollBar.Value + delta, 0, _scrollBar.Maximum);
             };
 
-            ScrollDownButton = new MirButton
-            {
-                Index = 207,
-                HoverIndex = 208,
-                Library = Libraries.Prguse2,
-                PressedIndex = 209,
-                Parent = this,
-                Size = new Size(16, 14),
-                Location = new Point(491, 363),
-                Sound = SoundList.ButtonA,
-                Visible = true
-            };
+            // Hidden legacy scroll proxies
+            ScrollUpButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            ScrollDownButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            PositionBar = new MirButton { Parent = this, Visible = false, NotControl = true };
 
-            ScrollDownButton.Click += (o, e) =>
-            {
-                if (TopLine + LineCount >= CMain.InputKeys.Keylist.Count + CMain.InputKeys.Keylist.GroupBy(x => x.Group).Select(y => y.First()).Count()) return;
-
-                TopLine++;
-
-                UpdateText();
-                UpdatePositionBar();
-            };
-
-            PositionBar = new MirButton
-            {
-                Index = 205,
-                HoverIndex = 206,
-                PressedIndex = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(491, 101),
-                Parent = this,
-                Movable = true,
-                Sound = SoundList.None,
-                Visible = true
-            };
-            PositionBar.OnMoving += PositionBar_OnMoving;
-
-
-            ResetButton = new MirButton
-            {
-                Index = 120,
-                HoverIndex = 121,
-                PressedIndex = 122,
-                Library = Libraries.Title,
-                Size = new Size(72, 25),
-                Location = new Point(30, 400),
-                Parent = this,
-                Visible = true,
-            };
-            ResetButton.Click += (o, e) =>
-            {
-                for (int i = 0; i < CMain.InputKeys.Keylist.Count; i++)
+            ResetButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(92, 22),
+                UiKitSkin.L("恢复默认", "Reset"), MirButtonVariant.Standard, () =>
                 {
-                    KeyBind bind = CMain.InputKeys.Keylist[i];
-                    KeyBind defaultBind = CMain.InputKeys.DefaultKeylist[i];
-
-                    if (bind.Key != defaultBind.Key || bind.RequireAlt != defaultBind.RequireAlt || bind.RequireCtrl != defaultBind.RequireCtrl || bind.RequireShift != defaultBind.RequireShift || bind.RequireTilde != defaultBind.RequireTilde)
+                    for (int i = 0; i < CMain.InputKeys.Keylist.Count; i++)
                     {
-                        CMain.InputKeys.Keylist[i].Key = defaultBind.Key;
-                        CMain.InputKeys.Keylist[i].RequireAlt = defaultBind.RequireAlt;
-                        CMain.InputKeys.Keylist[i].RequireCtrl = defaultBind.RequireCtrl;
-                        CMain.InputKeys.Keylist[i].RequireShift = defaultBind.RequireShift;
-                        CMain.InputKeys.Keylist[i].RequireTilde = defaultBind.RequireTilde;
-
-                        //CMain.Profile.InputKeys.Save(CMain.Profile.InputKeys.Keylist[i]);
+                        KeyBind bind = CMain.InputKeys.Keylist[i];
+                        KeyBind defaultBind = CMain.InputKeys.DefaultKeylist[i];
+                        if (bind.Key != defaultBind.Key || bind.RequireAlt != defaultBind.RequireAlt || bind.RequireCtrl != defaultBind.RequireCtrl || bind.RequireShift != defaultBind.RequireShift || bind.RequireTilde != defaultBind.RequireTilde)
+                        {
+                            CMain.InputKeys.Keylist[i].Key = defaultBind.Key;
+                            CMain.InputKeys.Keylist[i].RequireAlt = defaultBind.RequireAlt;
+                            CMain.InputKeys.Keylist[i].RequireCtrl = defaultBind.RequireCtrl;
+                            CMain.InputKeys.Keylist[i].RequireShift = defaultBind.RequireShift;
+                            CMain.InputKeys.Keylist[i].RequireTilde = defaultBind.RequireTilde;
+                        }
                     }
-                }
+                    UpdateText();
+                    new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettingsResetDefault), MirMessageBoxButtons.OK).Show();
+                });
 
-                UpdateText();
-
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettingsResetDefault), MirMessageBoxButtons.OK);
-                messageBox.Show();
-            };
-
-            EnforceButton = new MirButton
-            {
-                Visible = true,
-                Index = 1346,
-                Library = Libraries.Prguse,
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Location = new Point(105, 406)
-            };
+            EnforceButton = UiKitSkin.CreateButton(this, new Point(f.X + 102, f.Y + 1), new Size(124, 22),
+                UiKitSkin.L("冲突检查: 严格", "Strict Mode"), MirButtonVariant.Slim);
+            EnforceButton.UiKitActive = Enforce;
             EnforceButton.Click += EnforceButton_Click;
 
-            EnforceButtonChecked = new MirImageControl()
-            {
-                Visible = Enforce,
-                Index = 1347,
-                Library = Libraries.Prguse,
-                Parent = this,
-                NotControl = true,
-                Location = new Point(105, 406)
-            };
+            EnforceButtonChecked = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            EnforceButtonLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
-            EnforceButtonLabel = new MirLabel
-            {
-                Visible = true,
-                NotControl = true,
-                Parent = this,
-                Location = new Point(120, 404),
-                AutoSize = true,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict)
-            };
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(92, 22),
+                UiKitSkin.L("保存并关闭", "Save & Close"), MirButtonVariant.Accent, () =>
+                {
+                    CMain.InputKeys.Save(CMain.InputKeys.Keylist);
+                    Hide();
+                });
 
             UpdateText();
         }
@@ -201,11 +111,12 @@ namespace Client.MirScenes.Dialogs
         private void EnforceButton_Click(object sender, EventArgs e)
         {
             Enforce = !Enforce;
-
             EnforceButtonChecked.Visible = Enforce;
-
-            if (Enforce) EnforceButtonLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict);
-            else EnforceButtonLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleRelaxed);
+            EnforceButton.UiKitActive = Enforce;
+            EnforceButton.Text = Enforce ? UiKitSkin.L("冲突检查: 严格", "Strict Mode") : UiKitSkin.L("冲突检查: 宽松", "Relaxed Mode");
+            EnforceButtonLabel.Text = Enforce
+                ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict)
+                : GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleRelaxed);
         }
 
         public void UpdateText()
@@ -216,87 +127,45 @@ namespace Client.MirScenes.Dialogs
             Rows.Clear();
 
             var orderedList = CMain.InputKeys.Keylist.OrderBy(x => x.Group).ThenBy(x => x.Description).ToList();
+            if (_scrollBar != null)
+                _scrollBar.Maximum = Math.Max(0, orderedList.Count - 10);
 
             string currentGroup = "";
-            int groupCount = 0;
+            int cursorY = _listBox.Location.Y + 8;
+            int maxBottom = _listBox.Location.Y + _listBox.Size.Height - 24;
+            int rowW = _listBox.Size.Width - 16;
 
-            for (int i = 0; i < orderedList.Count; i++)
+            for (int i = TopLine; i < orderedList.Count; i++)
             {
-                if (i < TopLine) continue;
-
-                int y = (18 * (i - TopLine)) + (groupCount * 30);
-
-                if (y > 260) break;
-
                 if (currentGroup != orderedList[i].Group)
                 {
+                    if (cursorY + 24 > maxBottom) break;
                     Rows.Add(new KeybindHeadingRow(orderedList[i].Group)
                     {
                         Parent = this,
-                        Location = new Point(15, 90 + y),
+                        Location = new Point(_listBox.Location.X + 8, cursorY),
                         Visible = true,
-                        Size = new Size(400, 40)
+                        Size = new Size(rowW, 22),
                     });
-
-                    groupCount++;
+                    cursorY += 26;
                     currentGroup = orderedList[i].Group;
                 }
 
-                y = (18 * (i - TopLine)) + (groupCount * 30);
-
-                if (y > 260) break;
+                if (cursorY + 22 > maxBottom) break;
 
                 Rows.Add(new KeybindRow(orderedList[i].function)
                 {
                     Parent = this,
-                    Location = new Point(20, 90 + y),
+                    Location = new Point(_listBox.Location.X + 8, cursorY),
                     Visible = true,
-                    Size = new Size(460, 15)
+                    Size = new Size(rowW, 22),
                 });
+                cursorY += 24;
             }
         }
 
-        private void UpdatePositionBar()
-        {
-            if (CMain.InputKeys.Keylist.Count <= LineCount)
-            {
-                PositionBar.Visible = false;
-                return;
-            }
-
-            PositionBar.Visible = true;
-
-            int interval = (PosMaxY - PosMinY) / (CMain.InputKeys.Keylist.Count - LineCount);
-
-            int x = PosX;
-            int y = PosMinY + (TopLine * interval);
-
-            if (y >= PosMaxY) y = PosMaxY;
-            if (y <= PosMinY) y = PosMinY;
-
-
-            PositionBar.Location = new Point(x, y);
-        }
-
-        private void PositionBar_OnMoving(object sender, MouseEventArgs e)
-        {
-            int x = PosX;
-            int y = PositionBar.Location.Y;
-
-            if (y >= PosMaxY) y = PosMaxY;
-            if (y <= PosMinY) y = PosMinY;
-
-            int location = y - PosMinY;
-            int interval = (PosMaxY - PosMinY) / (CMain.InputKeys.Keylist.Count - LineCount);
-
-            double yPoint = (double)location / interval;
-
-            TopLine = Convert.ToInt16(Math.Floor(yPoint));
-
-            PositionBar.Location = new Point(x, y);
-
-            UpdateText();
-        }
+        private void UpdatePositionBar() { }
+        private void PositionBar_OnMoving(object sender, MouseEventArgs e) { }
 
         public void CheckNewInput(KeyEventArgs e)
         {
@@ -343,14 +212,21 @@ namespace Client.MirScenes.Dialogs
         {
             KeyBind defaultBind = CMain.InputKeys.DefaultKeylist.Single(x => x.function == option);
             KeyBind currentBind = CMain.InputKeys.Keylist.Single(x => x.function == option);
-
             KeyBind = currentBind;
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
 
             BindName = new MirLabel
             {
                 Parent = this,
-                Size = new Size(200, 15),
-                Location = new Point(0, 0),
+                AutoSize = false,
+                Size = new Size(216, 20),
+                Location = new Point(6, 1),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8F),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                NotControl = true,
                 Text = defaultBind.Description,
                 Visible = true
             };
@@ -358,24 +234,20 @@ namespace Client.MirScenes.Dialogs
             DefaultBind = new MirLabel
             {
                 Parent = this,
-                Size = new Size(100, 15),
-                Location = new Point(200, 0),
+                AutoSize = false,
+                Size = new Size(106, 20),
+                Location = new Point(226, 1),
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 7.5F),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+                NotControl = true,
                 Text = CMain.InputKeys.GetKey(option, true),
                 Visible = true
             };
 
-            CurrentBindButton = new MirButton
-            {
-                Parent = this,
-                Text = string.Format("  {0}", CMain.InputKeys.GetKey(option, false)),
-                Location = new Point(340, 0),
-                Size = new Size(120, 16),
-                Visible = true,
-                Index = 190,
-                Library = Libraries.Prguse2,
-                HoverIndex = 191,
-                PressedIndex = 192
-            };
+            CurrentBindButton = UiKitSkin.CreateButton(this, new Point(338, 1), new Size(112, 20),
+                CMain.InputKeys.GetKey(option, false), MirButtonVariant.Slim);
             CurrentBindButton.Click += (o, e) =>
             {
                 if (GameScene.Scene.KeyboardLayoutDialog.WaitingForBind != null)
@@ -386,13 +258,10 @@ namespace Client.MirScenes.Dialogs
                 }
 
                 GameScene.Scene.KeyboardLayoutDialog.WaitingForBind = KeyBind;
-
-                ((MirButton)o).Text = string.Format("  {0}", "????");
-                ((MirButton)o).Index = 192;
-                ((MirButton)o).HoverIndex = 192;
-                ((MirButton)o).PressedIndex = 192;
+                ((MirButton)o).Text = UiKitSkin.L("请按任意键...", "Press key...");
+                ((MirButton)o).UiKitActive = true;
+                ((MirButton)o).UiKitSelected = true;
             };
-
         }
     }
 
@@ -400,38 +269,31 @@ namespace Client.MirScenes.Dialogs
     {
         public MirImageControl BulletImage, SpacerImage;
         public MirLabel BulletLabel;
+        private MirSectionHeader _header;
 
         public KeybindHeadingRow(string groupName)
         {
-            BulletImage = new MirImageControl
-            {
-                Parent = this,
-                Index = 201,
-                Library = Libraries.Prguse2,
-                Size = new Size(8, 6),
-                Location = new Point(10, 10),
-                Visible = true
-            };
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
+            NotControl = true;
 
-            BulletLabel = new MirLabel
+            BulletImage = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            SpacerImage = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            BulletLabel = new MirLabel { Parent = this, Visible = false, NotControl = true, Text = groupName };
+
+            _header = new MirSectionHeader
             {
                 Parent = this,
+                Location = Point.Empty,
+                Size = new Size(456, 22),
                 Text = groupName,
-                Size = new Size(100, 20),
-                Location = new Point(20, 5),
-                Font = new Font(Settings.FontName, Settings.FontSize + 1, FontStyle.Bold),
-                Visible = true
             };
+        }
 
-            SpacerImage = new MirImageControl
-            {
-                Parent = this,
-                Index = 202,
-                Library = Libraries.Prguse2,
-                Size = new Size(3, 464),
-                Location = new Point(0, 25),
-                Visible = true
-            };
+        protected override void OnSizeChanged()
+        {
+            base.OnSizeChanged();
+            if (_header != null) _header.Size = Size;
         }
     }
 

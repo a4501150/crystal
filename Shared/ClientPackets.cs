@@ -2754,4 +2754,77 @@ namespace ClientPackets
             writer.Write(Y);
         }
     }
+
+    public sealed class SortInventory : Packet
+    {
+        public override short Index => (short)ClientPacketIds.SortInventory;
+        protected override void ReadPacket(BinaryReader reader) { }
+        protected override void WritePacket(BinaryWriter writer) { }
+    }
+
+    public sealed class SortStorage : Packet
+    {
+        public override short Index => (short)ClientPacketIds.SortStorage;
+        protected override void ReadPacket(BinaryReader reader) { }
+        protected override void WritePacket(BinaryWriter writer) { }
+    }
+
+    public sealed class StorageGoldChange : Packet
+    {
+        public override short Index => (short)ClientPacketIds.StorageGoldChange;
+        public bool Deposit;
+        public uint Amount;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Deposit = reader.ReadBoolean();
+            Amount = reader.ReadUInt32();
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Deposit);
+            writer.Write(Amount);
+        }
+    }
+
+    public sealed class ToggleHideHelmet : Packet
+    {
+        public override short Index => (short)ClientPacketIds.ToggleHideHelmet;
+        public bool Hide;
+
+        protected override void ReadPacket(BinaryReader reader) => Hide = reader.ReadBoolean();
+        protected override void WritePacket(BinaryWriter writer) => writer.Write(Hide);
+    }
+
+    public sealed class RepairAllItems : Packet
+    {
+        public override short Index => (short)ClientPacketIds.RepairAllItems;
+        public bool Special;
+
+        protected override void ReadPacket(BinaryReader reader) => Special = reader.ReadBoolean();
+        protected override void WritePacket(BinaryWriter writer) => writer.Write(Special);
+    }
+
+    public sealed class CollectAllMail : Packet
+    {
+        public override short Index => (short)ClientPacketIds.CollectAllMail;
+        protected override void ReadPacket(BinaryReader reader) { }
+        protected override void WritePacket(BinaryWriter writer) { }
+    }
+
+    public sealed class DeleteReadMail : Packet
+    {
+        public override short Index => (short)ClientPacketIds.DeleteReadMail;
+        protected override void ReadPacket(BinaryReader reader) { }
+        protected override void WritePacket(BinaryWriter writer) { }
+    }
+
+    public sealed class SetActiveTitle : Packet
+    {
+        public override short Index => (short)ClientPacketIds.SetActiveTitle;
+        public string TitleId = string.Empty;
+
+        protected override void ReadPacket(BinaryReader reader) => TitleId = reader.ReadString();
+        protected override void WritePacket(BinaryWriter writer) => writer.Write(TitleId ?? string.Empty);
+    }
 }

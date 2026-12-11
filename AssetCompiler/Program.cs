@@ -21,6 +21,7 @@ public static class Program
                 "compile-all" => CompileAll(opts),
                 "compile-libs" => CompileLibs(opts),
                 "compile-audio" => CompileAudio(opts),
+                "compile-uikit" => CompileUiKit(opts),
                 "extract-entities" => ExtractEntities(opts),
                 "build-catalog" => BuildCatalog(opts),
                 _ => UnknownCommand(command),
@@ -199,6 +200,17 @@ public static class Program
         return 0;
     }
 
+    private static int CompileUiKit(Dictionary<string, string> opts)
+    {
+        if (!RequireOption(opts, "assets") || !RequireOption(opts, "out"))
+            return 1;
+        var sw = Stopwatch.StartNew();
+        var compiler = new UiKitCompiler();
+        var (parts, pages, bytes) = compiler.Compile(opts["assets"], opts["out"]);
+        Console.WriteLine($"[uikit] {parts} parts across {pages} lossless 2x page(s), {bytes:N0} bytes in {FormatElapsed(sw.Elapsed)}");
+        return 0;
+    }
+
     private static int BuildCatalog(Dictionary<string, string> opts)
     {
         if (!RequireOption(opts, "root") || !RequireOption(opts, "out"))
@@ -288,6 +300,7 @@ public static class Program
               compile-all      Run every stage: libs, audio, entities, catalog
               compile-libs     Compile all *.Lib sprite libraries into WebP atlases
               compile-audio    Transcode all *.wav sound files to Opus
+              compile-uikit    Extract & pack modular 2x UiKit themes (bronze + blue)
               extract-entities Extract the monster/entity catalog from client sources
               build-catalog    Build the asset bundle catalog over a compiled root
 

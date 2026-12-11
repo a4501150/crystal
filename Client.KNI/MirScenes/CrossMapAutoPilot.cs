@@ -4,6 +4,7 @@ using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
+using Client.MirUi;
 using Shared.Data;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -2072,13 +2073,8 @@ namespace Client.MirScenes
         {
             if (!Visible) return;
 
-            var rect = new Rectangle(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
-            DXManager.FillRect(rect, Color.FromArgb(215, 16, 18, 24));
-            DXManager.StrokeRect(rect, Color.FromArgb(230, 184, 146, 74), 1);
-
-            var cancelRect = new Rectangle(DisplayLocation.X + 288, DisplayLocation.Y + 3, 46, 20);
-            DXManager.FillRect(cancelRect, Color.FromArgb(190, 118, 34, 28));
-            DXManager.StrokeRect(cancelRect, Color.FromArgb(220, 212, 114, 92), 1);
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, opacity: 0.94f);
+            UiKit.DrawThreeSliceH(UiKit.DefaultTheme, "btn_accent_normal", DisplayLocation.X + 288, DisplayLocation.Y + 3, 46, 20);
 
             base.DrawControl();
         }

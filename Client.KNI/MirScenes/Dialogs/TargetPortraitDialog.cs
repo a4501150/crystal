@@ -4,6 +4,7 @@ using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirObjects;
 using Client.MirScenes.Dialogs;
+using Client.MirUi;
 using Font = System.Drawing.Font;
 
 namespace Client.MirScenes.Dialogs
@@ -90,9 +91,9 @@ namespace Client.MirScenes.Dialogs
 
             bool isPlayer = ob.Race == ObjectType.Player || ob.Race == ObjectType.Hero;
             _nameLabel.Text = isPlayer ? ob.Name : TruncateName(ob.Name, 14);
-            _nameLabel.ForeColour = isPlayer
-                ? Color.FromArgb(150, 200, 255)
-                : Color.FromArgb(255, 216, 132);
+            _nameLabel.ForeColour = ob.NameColour != Color.Empty && ob.NameColour.A > 0
+                ? ob.NameColour
+                : (isPlayer ? Color.FromArgb(150, 200, 255) : Color.FromArgb(255, 216, 132));
 
             // Sub line: last known victim (目标的目标) + ownership (归属).
             string victim = "-";
@@ -126,9 +127,8 @@ namespace Client.MirScenes.Dialogs
             int x = DisplayLocation.X;
             int y = DisplayLocation.Y;
 
-            // Obsidian backdrop + Smoked-Gold border (matches the other panels).
-            DXManager.FillRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(204, 13, 15, 21));
-            DXManager.StrokeRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(220, 166, 132, 68), 1);
+            // Crisp 2x Retina UiKit tooltip frame
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x, y, Size.Width, Size.Height, opacity: 0.94f);
 
             MapObject ob = MapObject.TargetObject;
             if (ob == null && _selector?.SelectedTargetId != 0 &&

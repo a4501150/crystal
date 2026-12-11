@@ -987,6 +987,14 @@ namespace Server.MirObjects
                 {
                     PlayerObject playerObj = (PlayerObject)EXPOwner;
                     playerObj.CheckGroupQuestKill(Info);
+                    int repGain = Info.IsBoss ? 60 : MonsterType switch
+                    {
+                        MonsterType.Elite => 40,
+                        MonsterType.Rare => 15,
+                        MonsterType.Uncommon => 5,
+                        _ => 1,
+                    };
+                    playerObj.GainReputation(repGain);
                 }
 
             }

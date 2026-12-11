@@ -521,6 +521,34 @@ namespace Server.MirNetwork
                 case (short)ClientPacketIds.QueryMonsterPositions:
                     QueryMonsterPositions((C.QueryMonsterPositions)p);
                     break;
+                case (short)ClientPacketIds.SortInventory:
+                    if (Stage == GameStage.Game) Player.SortInventory();
+                    break;
+                case (short)ClientPacketIds.SortStorage:
+                    if (Stage == GameStage.Game) Player.SortStorage();
+                    break;
+                case (short)ClientPacketIds.StorageGoldChange:
+                    if (Stage == GameStage.Game)
+                    {
+                        var sgc = (C.StorageGoldChange)p;
+                        Player.StorageGoldChange(sgc.Deposit, sgc.Amount);
+                    }
+                    break;
+                case (short)ClientPacketIds.ToggleHideHelmet:
+                    if (Stage == GameStage.Game) Player.ToggleHideHelmet(((C.ToggleHideHelmet)p).Hide);
+                    break;
+                case (short)ClientPacketIds.RepairAllItems:
+                    if (Stage == GameStage.Game) Player.RepairAllItems(((C.RepairAllItems)p).Special);
+                    break;
+                case (short)ClientPacketIds.CollectAllMail:
+                    if (Stage == GameStage.Game) Player.CollectAllMail();
+                    break;
+                case (short)ClientPacketIds.DeleteReadMail:
+                    if (Stage == GameStage.Game) Player.DeleteReadMail();
+                    break;
+                case (short)ClientPacketIds.SetActiveTitle:
+                    if (Stage == GameStage.Game) Player.SetActiveTitle(((C.SetActiveTitle)p).TitleId);
+                    break;
                 case (short)ClientPacketIds.SearchMap:
                     SearchMap((C.SearchMap)p);
                     break;

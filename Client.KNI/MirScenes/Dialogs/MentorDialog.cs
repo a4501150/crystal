@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -16,80 +17,37 @@ namespace Client.MirScenes.Dialogs
         public ushort MentorLevel;
         public bool MentorOnline;
         public long MenteeEXP;
+        private bool _allowMentorRequests = true;
 
         public MentorDialog()
         {
-            Index = 170;
-            Library = Libraries.Prguse;
+            const int w = 308, h = 264;
             Movable = true;
             Sort = true;
-            Location = Center;
 
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("师徒关系", "Mentorship"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
-            TitleLabel = new MirImageControl
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+
+            // Mentor card
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 8), Size = new Size(c.Width - 16, 62), NotControl = true };
+            // Mentee card
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 78), Size = new Size(c.Width - 16, 62), NotControl = true };
+
+            AllowButton = UiKitSkin.CreateButton(this, new Point(f.X + 6, f.Y + 1), new Size(88, 22), UiKitSkin.L("允许拜师", "Allow"), MirButtonVariant.Slim, () =>
             {
-                Index = 51,
-                Library = Libraries.Title,
-                Location = new Point(18, 8),
-                Parent = this
-            };
-
-
-
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(219, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
-
-            AllowButton = new MirButton
-            {
-                HoverIndex = 115,
-                Index = 114,
-                Location = new Point(30, 178),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 116,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorRequests)
-            };
-            AllowButton.Click += (o, e) =>
-            {
-                if (AllowButton.Index == 116)
-                {
-                    AllowButton.Index = 117;
-                    AllowButton.HoverIndex = 118;
-                    AllowButton.PressedIndex = 119;
-                }
-                else
-                {
-                    AllowButton.Index = 114;
-                    AllowButton.HoverIndex = 115;
-                    AllowButton.PressedIndex = 116;
-                }
-
+                _allowMentorRequests = !_allowMentorRequests;
+                AllowButton.UiKitActive = _allowMentorRequests;
                 Network.Enqueue(new C.AllowMentor());
-            };
+            });
+            AllowButton.UiKitActive = _allowMentorRequests;
+            AllowButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorRequests);
 
-
-            AddButton = new MirButton
-            {
-                HoverIndex = 214,
-                Index = 213,
-                Location = new Point(60, 178),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 215,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddMentor)
-            };
-            AddButton.Click += (o, e) =>
+            AddButton = UiKitSkin.CreateButton(this, new Point(f.X + 98, f.Y + 1), new Size(88, 22), UiKitSkin.L("拜师收徒", "Add"), MirButtonVariant.Accent, () =>
             {
                 if (MentorLevel != 0)
                 {
@@ -98,164 +56,144 @@ namespace Client.MirScenes.Dialogs
                 }
 
                 string message = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorEnterName);
-
                 MirInputBox inputBox = new MirInputBox(message);
-
                 inputBox.OKButton.Click += (o1, e1) =>
                 {
                     Network.Enqueue(new C.AddMentor { Name = inputBox.InputTextBox.Text });
                     inputBox.Dispose();
                 };
-
                 inputBox.Show();
+            });
+            AddButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddMentor);
 
-            };
-
-            RemoveButton = new MirButton
+            RemoveButton = UiKitSkin.CreateButton(this, new Point(f.Right - 94, f.Y + 1), new Size(88, 22), UiKitSkin.L("解除关系", "Remove"), MirButtonVariant.Slim, () =>
             {
-                HoverIndex = 217,
-                Index = 216,
-                Location = new Point(135, 178),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 218,
-                Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveMentorMentee)
-            };
-            RemoveButton.Click += (o, e) =>
-            {
-                if (MentorName == "")
+                if (string.IsNullOrEmpty(MentorName))
                 {
                     GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NoMentorship), ChatType.System);
                     return;
                 }
 
                 MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CancellingMentorshipCausesCooldown), MirMessageBoxButtons.YesNo);
-
                 messageBox.YesButton.Click += (oo, ee) => Network.Enqueue(new C.CancelMentor { });
                 messageBox.NoButton.Click += (oo, ee) => { messageBox.Dispose(); };
-
                 messageBox.Show();
+            });
+            RemoveButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveMentorMentee);
 
+            MentorLabel = new MirLabel
+            {
+                Location = new Point(c.X + 16, c.Y + 12),
+                Size = new Size(160, 18),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MENTOR),
             };
 
             MentorNameLabel = new MirLabel
             {
-                Location = new Point(20, 58),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.LightGray,
+                Location = new Point(c.X + 16, c.Y + 34),
+                Size = new Size(130, 24),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, 10F),
-            };
-
-            MentorLevelLabel = new MirLabel
-            {
-                Location = new Point(170, 58),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.LightGray,
-                DrawFormat = TextFormatFlags.VerticalCenter,
-                Parent = this,
-                NotControl = true,
-                Font = new Font(Settings.FontName, 10F),
+                Font = new Font(Settings.FontName, 9.5F),
             };
 
             MentorOnlineLabel = new MirLabel
             {
-                Location = new Point(125, 58),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.Green,
+                Location = new Point(c.X + 148, c.Y + 36),
+                Size = new Size(56, 20),
+                ForeColour = UiKitSkin.PositiveColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, 7F),
+                Font = new Font(Settings.FontName, 8F),
                 Visible = false,
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ONLINE),
             };
 
-            StudentNameLabel = new MirLabel
+            MentorLevelLabel = new MirLabel
             {
-                Location = new Point(20, 112),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.LightGray,
-                DrawFormat = TextFormatFlags.VerticalCenter,
+                Location = new Point(c.Right - 72, c.Y + 34),
+                Size = new Size(56, 24),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, 10F),
-            };
-
-            StudentLevelLabel = new MirLabel
-            {
-                Location = new Point(170, 111),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.LightGray,
-                DrawFormat = TextFormatFlags.VerticalCenter,
-                Parent = this,
-                NotControl = true,
-                Font = new Font(Settings.FontName, 10F),
-            };
-
-            StudentOnlineLabel = new MirLabel
-            {
-                Location = new Point(125, 112),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.Green,
-                DrawFormat = TextFormatFlags.VerticalCenter,
-                Parent = this,
-                NotControl = true,
-                Font = new Font(Settings.FontName, 7F),
-                Visible = false,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ONLINE),
-            };
-
-            MentorLabel = new MirLabel
-            {
-                Location = new Point(15, 41),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.DimGray,
-                DrawFormat = TextFormatFlags.VerticalCenter,
-                Parent = this,
-                NotControl = true,
-                Font = new Font(Settings.FontName, 7F),
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MENTOR),
+                Font = new Font(Settings.FontName, 9F),
             };
 
             StudentLabel = new MirLabel
             {
-                Location = new Point(15, 94),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.DimGray,
+                Location = new Point(c.X + 16, c.Y + 82),
+                Size = new Size(160, 18),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, 7F),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MENTEE),
+            };
+
+            StudentNameLabel = new MirLabel
+            {
+                Location = new Point(c.X + 16, c.Y + 104),
+                Size = new Size(130, 24),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
+                Font = new Font(Settings.FontName, 9.5F),
+            };
+
+            StudentOnlineLabel = new MirLabel
+            {
+                Location = new Point(c.X + 148, c.Y + 106),
+                Size = new Size(56, 20),
+                ForeColour = UiKitSkin.PositiveColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
+                Font = new Font(Settings.FontName, 8F),
+                Visible = false,
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ONLINE),
+            };
+
+            StudentLevelLabel = new MirLabel
+            {
+                Location = new Point(c.Right - 72, c.Y + 104),
+                Size = new Size(56, 24),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
+                DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                Parent = this,
+                NotControl = true,
+                Font = new Font(Settings.FontName, 9F),
             };
 
             MenteeEXPLabel = new MirLabel
             {
-                Location = new Point(15, 147),
-                Size = new Size(200, 30),
-                BackColour = Color.Empty,
-                ForeColour = Color.DimGray,
+                Location = new Point(c.X + 12, c.Y + 148),
+                Size = new Size(c.Width - 24, 22),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
                 NotControl = true,
-                Font = new Font(Settings.FontName, 7F),
+                Font = new Font(Settings.FontName, 8.5F),
             };
-
-
-
-
         }
 
         public void UpdateInterface()

@@ -3,6 +3,7 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+using Client.MirUi;
 using Font = System.Drawing.Font;
 using C = ClientPackets;
 
@@ -114,200 +115,98 @@ namespace Client.MirScenes.Dialogs
         #region BuffPagePub
         #endregion
 
+        private MirSkinProgressBar _statusExpProgress;
+        private MirStatBadge _storageGoldBadge;
+
         #region GuildUI
         public GuildDialog()
         {
-            Index = 180;
-            Library = Libraries.Prguse;
+            const int w = 604, h = 478;
             Movable = true;
             Sort = true;
-            Location = Center;
+
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("行会管理", "Guild Management"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
 
             BeforeDraw += (o, e) => RefreshInterface();
 
-            #region TabUI
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
 
-            TitleLabel = new MirImageControl
-            {
-                Index = 25,
-                Library = Libraries.Title,
-                Location = new Point(18, 9),
-                Parent = this
-            };
+            NoticeButton = UiKitSkin.CreateButton(this, new Point(c.X + 6, c.Y + 4), new Size(82, 23), UiKitSkin.L("行会公告", "Notice"), MirButtonVariant.Slim, () => LeftDialog(0));
+            MembersButton = UiKitSkin.CreateButton(this, new Point(c.X + 92, c.Y + 4), new Size(82, 23), UiKitSkin.L("成员名单", "Members"), MirButtonVariant.Slim, () => LeftDialog(1));
+            StorageButton = UiKitSkin.CreateButton(this, new Point(c.X + 178, c.Y + 4), new Size(82, 23), UiKitSkin.L("行会仓库", "Storage"), MirButtonVariant.Slim, () => LeftDialog(2));
+            StorageButton.Visible = false;
+            RankButton = UiKitSkin.CreateButton(this, new Point(c.X + 264, c.Y + 4), new Size(82, 23), UiKitSkin.L("职级权限", "Ranks"), MirButtonVariant.Slim, () => LeftDialog(3));
+            RankButton.Visible = false;
 
-            NoticeButton = new MirButton
-            {
-                Library = Libraries.Title,
-                Index = 93,
-                PressedIndex = 94,
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Location = new Point(20, 38)
-            };
-            NoticeButton.Click += (o, e) => LeftDialog(0);
-            MembersButton = new MirButton
-            {
-                Library = Libraries.Title,
-                Index = 99,
-                PressedIndex = 100,
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Location = new Point(91, 38),
-            };
-            MembersButton.Click += (o, e) => LeftDialog(1);
-            StorageButton = new MirButton
-            {
-                Library = Libraries.Title,
-                Index = 105,
-                PressedIndex = 106,
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Location = new Point(162, 38),
-                Visible = false
-            };
-            StorageButton.Click += (o, e) => LeftDialog(2);
-            RankButton = new MirButton // Ranks
-            {
-                Library = Libraries.Title,
-                Index = 101,
-                Sound = SoundList.ButtonA,
-                Parent = this,
-                Location = new Point(233, 38),
-                Visible = false,
-            };
-            RankButton.Click += (o, e) => LeftDialog(3);
+            BuffButton = UiKitSkin.CreateButton(this, new Point(c.Right - 178, c.Y + 4), new Size(84, 23), UiKitSkin.L("行会增益", "Buffs"), MirButtonVariant.Slim, () => RightDialog(1));
+            BuffButton.Visible = false;
+            StatusButton = UiKitSkin.CreateButton(this, new Point(c.Right - 90, c.Y + 4), new Size(84, 23), UiKitSkin.L("行会总览", "Status"), MirButtonVariant.Slim, () => RightDialog(0));
 
-            StatusButton = new MirButton
-            {
-                Library = Libraries.Title,
-                Parent = this,
-                Index = 103,
-                Location = new Point(501, 38),
-                Sound = SoundList.ButtonA,
-            };
-            StatusButton.Click += (o, e) => RightDialog(0);
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            BuffButton = new MirButton
-            {
-                Library = Libraries.Title,
-                Parent = this,
-                Index = 95,
-                Location = new Point(430, 38),
-                Sound = SoundList.ButtonA,
-                Visible = false,
-            };
-            BuffButton.Click += (o, e) => RightDialog(1);
+            // Left and right inset backdrops
+            int panelY = c.Y + 32;
+            int panelH = c.Height - 36;
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, panelY), Size = new Size(346, panelH), NotControl = true };
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 358, panelY), Size = new Size(c.Width - 364, panelH), NotControl = true };
 
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(565, 4),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA
-            };
-            CloseButton.Click += (o, e) => Hide();
-            #endregion
+            NoticeButton.UiKitSelected = true;
+            StatusButton.UiKitSelected = true;
 
             #region NoticePageUI
             NoticePage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(352, 372),
-                Location = new Point(0, 60),
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(342, panelH - 4),
+                Location = new Point(c.X + 8, panelY + 2),
                 Visible = true
             };
             Notice = new MirTextBox()
             {
-                ForeColour = Color.White,
-                Font = new Font(Settings.FontName, 8F),
+                BackColour = Color.Transparent,
+                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8.5F),
                 Enabled = false,
                 Visible = true,
                 Parent = NoticePage,
-                Size = new Size(322, 330),
-                Location = new Point(13, 1)
+                Size = new Size(312, panelH - 44),
+                Location = new Point(6, 6)
             };
             Notice.MultiLine();
 
-            NoticeEditButton = new MirButton
-            {
-                Visible = false,
-                Index = 560,
-                HoverIndex = 561,
-                PressedIndex = 562,
-                Library = Libraries.Prguse,
-                Sound = SoundList.ButtonA,
-                Parent = NoticePage,
-                Location = new Point(20, 342)
-            };
-            NoticeEditButton.Click += (o, e) => EditNotice();
+            NoticeEditButton = UiKitSkin.CreateButton(NoticePage, new Point(8, panelH - 34), new Size(92, 22), UiKitSkin.L("编辑公告", "Edit Notice"), MirButtonVariant.Standard, () => EditNotice());
+            NoticeEditButton.Visible = false;
 
-            NoticeSaveButton = new MirButton
-            {
-                Visible = false,
-                Index = 554,
-                HoverIndex = 555,
-                PressedIndex = 556,
-                Library = Libraries.Prguse,
-                Sound = SoundList.ButtonA,
-                Parent = NoticePage,
-                Location = new Point(20, 342)
-            };
-            NoticeSaveButton.Click += (o, e) => EditNotice();
+            NoticeSaveButton = UiKitSkin.CreateButton(NoticePage, new Point(8, panelH - 34), new Size(92, 22), UiKitSkin.L("保存公告", "Save Notice"), MirButtonVariant.Accent, () => EditNotice());
+            NoticeSaveButton.Visible = false;
 
-            NoticeUpButton = new MirButton
-            {
-                HoverIndex = 198,
-                Index = 197,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 1),
-                Size = new Size(16, 14),
-                Parent = NoticePage,
-                PressedIndex = 199,
-                Sound = SoundList.ButtonA
-            };
-            NoticeUpButton.Click += (o, e) =>
+            NoticeUpButton = UiKitSkin.CreateButton(NoticePage, new Point(322, 4), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (NoticeScrollIndex == 0) return;
                 NoticeScrollIndex--;
                 UpdateNotice();
                 UpdateNoticeScrollPosition();
-            };
+            });
 
-            NoticeDownButton = new MirButton
-            {
-                HoverIndex = 208,
-                Index = 207,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 318),
-                Size = new Size(16, 14),
-                Parent = NoticePage,
-                PressedIndex = 209,
-                Sound = SoundList.ButtonA
-            };
-            NoticeDownButton.Click += (o, e) =>
+            NoticeDownButton = UiKitSkin.CreateButton(NoticePage, new Point(322, panelH - 54), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (NoticeScrollIndex == Notice.MultiText.Length - 1) return;
                 if (NoticeScrollIndex >= Notice.MultiText.Length - 25) NoticeScrollIndex--;
                 NoticeScrollIndex++;
                 UpdateNotice(true);
                 UpdateNoticeScrollPosition();
-            };
+            });
 
-            NoticePositionBar = new MirButton
-            {
-                Index = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 16),
-                Parent = NoticePage,
-                Movable = true,
-                Visible = true,
-                Sound = SoundList.None
-            };
+            NoticePositionBar = UiKitSkin.CreateButton(NoticePage, new Point(322, 22), new Size(16, 18), "", MirButtonVariant.Slim);
+            NoticePositionBar.Movable = true;
+            NoticePositionBar.Visible = true;
+            NoticePositionBar.Sound = SoundList.None;
             NoticePositionBar.OnMoving += NoticePositionBar_OnMoving;
 
             NoticePage.KeyDown += NoticePanel_KeyDown;
@@ -318,20 +217,33 @@ namespace Client.MirScenes.Dialogs
             MembersPage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(352, 372),
-                Location = new Point(0, 60),
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(342, panelH - 4),
+                Location = new Point(c.X + 8, panelY + 2),
                 Visible = false
             };
             MembersPageBase = new MirImageControl()
             {
-                Library = Libraries.Prguse,
-                Index = 1852,
+                DrawImage = false,
+                DrawControlTexture = false,
                 Parent = MembersPage,
-                Location = new Point(13, 1),
+                Location = new Point(4, 2),
+                Size = new Size(316, panelH - 36),
                 Visible = true
             };
             MembersPageBase.MouseWheel += MembersPanel_MouseWheel;
             MembersPage.BeforeDraw += (o, e) => RequestUpdateMembers();
+
+            _ = new MirSectionHeader
+            {
+                Parent = MembersPage,
+                Location = new Point(4, 4),
+                Size = new Size(314, 20),
+                Text = UiKitSkin.L("职级           成员名称           状态", "Rank           Name               Status"),
+            };
+
             MembersRanks = new MirDropDownBox[MemberPageRows];
             MembersName = new MirLabel[MemberPageRows];
             MembersStatus = new MirLabel[MemberPageRows];
@@ -342,11 +254,11 @@ namespace Client.MirScenes.Dialogs
                 int index = i;
                 MembersRanks[i] = new MirDropDownBox()
                 {
-                    BackColour = i % 2 == 0 ? Color.FromArgb(255, 10, 10, 10) : Color.FromArgb(255, 15, 15, 15),
-                    ForeColour = Color.White,
+                    BackColour = i % 2 == 0 ? Color.FromArgb(200, 18, 16, 14) : Color.FromArgb(200, 24, 21, 18),
+                    ForeColour = UiKitSkin.GoldTitleColour,
                     Parent = MembersPage,
-                    Size = new Size(100, 14),
-                    Location = new Point(24, 30 + (i * 15)),
+                    Size = new Size(92, 16),
+                    Location = new Point(6, 28 + (i * 16)),
                     Visible = false,
                     Enabled = false
                 };
@@ -357,15 +269,15 @@ namespace Client.MirScenes.Dialogs
             {
                 MembersName[i] = new MirLabel()
                 {
-                    BackColour = i % 2 == 0 ? Color.FromArgb(255, 05, 05, 05) : Color.FromArgb(255, 07, 07, 07),
-                    ForeColour = Color.White,
+                    BackColour = i % 2 == 0 ? Color.FromArgb(140, 18, 16, 14) : Color.FromArgb(140, 26, 22, 18),
+                    ForeColour = UiKitSkin.WarmBodyColour,
+                    OutLine = true,
                     Parent = MembersPage,
-                    Size = new Size(100, 14),
-                    Location = new Point(125, 30 + (i * 15)),
+                    Size = new Size(106, 16),
+                    Location = new Point(100, 28 + (i * 16)),
                     Visible = false,
                     Enabled = false,
-                    Font = new Font(Settings.FontName, 7F)
-
+                    Font = new Font(Settings.FontName, 7.5F)
                 };
                 MembersName[i].MouseWheel += MembersPanel_MouseWheel;
             }
@@ -373,243 +285,234 @@ namespace Client.MirScenes.Dialogs
             {
                 MembersStatus[i] = new MirLabel()
                 {
-                    BackColour = i % 2 == 0 ? Color.FromArgb(255, 10, 10, 10) : Color.FromArgb(255, 15, 15, 15),
-                    ForeColour = Color.White,
+                    BackColour = i % 2 == 0 ? Color.FromArgb(140, 18, 16, 14) : Color.FromArgb(140, 26, 22, 18),
+                    ForeColour = UiKitSkin.PositiveColour,
+                    OutLine = true,
                     Parent = MembersPage,
-                    Size = new Size(100, 14),
-                    Location = new Point(225, 30 + (i * 15)),
+                    Size = new Size(90, 16),
+                    Location = new Point(226, 28 + (i * 16)),
                     Visible = false,
                     Enabled = false,
-                    Font = new Font(Settings.FontName, 7F)
+                    Font = new Font(Settings.FontName, 7.5F)
                 };
                 MembersStatus[i].MouseWheel += MembersPanel_MouseWheel;
             }
             for (int i = 0; i < MembersDelete.Length; i++)
             {
                 int index = i;
-                MembersDelete[i] = new MirButton()
-                {
-                    Enabled = true,
-                    Visible = true,
-                    Location = new Point(210, 30 + (i * 15)),
-                    Library = Libraries.Prguse,
-                    Index = 917,
-                    Parent = MembersPage
-                };
+                MembersDelete[i] = UiKitSkin.CreateButton(MembersPage, new Point(208, 28 + (i * 16)), new Size(16, 16), "×", MirButtonVariant.Slim, () => DeleteMember(index));
+                MembersDelete[index].Visible = false;
                 MembersDelete[index].MouseWheel += MembersPanel_MouseWheel;
-                MembersDelete[index].Click += (o, e) => DeleteMember(index);
             }
-            MembersUpButton = new MirButton
-            {
-                HoverIndex = 198,
-                Index = 197,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 1),
-                Size = new Size(16, 14),
-                Parent = MembersPage,
-                PressedIndex = 199,
-                Sound = SoundList.ButtonA
-            };
-            MembersUpButton.Click += (o, e) =>
+            MembersUpButton = UiKitSkin.CreateButton(MembersPage, new Point(322, 4), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (MemberScrollIndex == 0) return;
                 MemberScrollIndex--;
                 UpdateMembers();
                 UpdateMembersScrollPosition();
-            };
-            MembersDownButton = new MirButton
-            {
-                HoverIndex = 208,
-                Index = 207,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 318),
-                Size = new Size(16, 14),
-                Parent = MembersPage,
-                PressedIndex = 209,
-                Sound = SoundList.ButtonA
-            };
-            MembersDownButton.Click += (o, e) =>
+            });
+            MembersDownButton = UiKitSkin.CreateButton(MembersPage, new Point(322, panelH - 54), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (MemberScrollIndex == MembersShowCount - MemberPageRows) return;
                 MemberScrollIndex++;
                 UpdateMembers();
                 UpdateMembersScrollPosition();
-            };
+            });
 
-            MembersPositionBar = new MirButton
-            {
-                Index = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 16),
-                Parent = MembersPage,
-                Movable = true,
-                Sound = SoundList.None
-            };
+            MembersPositionBar = UiKitSkin.CreateButton(MembersPage, new Point(322, 22), new Size(16, 18), "", MirButtonVariant.Slim);
+            MembersPositionBar.Movable = true;
+            MembersPositionBar.Sound = SoundList.None;
             MembersPositionBar.OnMoving += MembersPositionBar_OnMoving;
 
-            MembersShowOfflineButton = new MirButton
-            {
-                Visible = true,
-                Index = 1346,
-                Library = Libraries.Prguse,
-                Sound = SoundList.ButtonA,
-                Parent = MembersPage,
-                Location = new Point(230, 310)
-            };
-            MembersShowOfflineButton.Click += (o, e) => MembersShowOfflineSwitch();
+            MembersShowOfflineButton = UiKitSkin.CreateButton(MembersPage, new Point(214, panelH - 32), new Size(106, 20),
+                GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowOffline), MirButtonVariant.Slim, MembersShowOfflineSwitch);
+            MembersShowOfflineButton.UiKitSelected = MembersShowOfflinesetting;
+            MembersShowOfflineStatus = new MirImageControl { Parent = MembersPage, DrawImage = false, Visible = false, NotControl = true };
+            MembersShowOffline = new MirLabel { Parent = MembersPage, Visible = false, NotControl = true };
 
-            MembersShowOfflineStatus = new MirImageControl
-            {
-                Visible = true,
-                Index = 1347,
-                Library = Libraries.Prguse,
-                Parent = MembersPage,
-                Location = new Point(230, 310)
-            };
-            MembersShowOfflineStatus.Click += (o, e) => MembersShowOfflineSwitch();
-
-            MembersShowOffline = new MirLabel
-            {
-                Visible = true,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowOffline),
-                Location = new Point(245, 309),
-                Parent = MembersPage,
-                Size = new Size(150, 12),
-                Font = new Font(Settings.FontName, 7F),
-                ForeColour = Color.White
-            };
             MembersPage.KeyDown += MembersPanel_KeyDown;
             MembersPage.MouseWheel += MembersPanel_MouseWheel;
 
             #endregion
 
             #region StatusDialogUI 
+            int rightW = c.Width - 368;
             StatusPage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(230, 372),
-                Location = new Point(355, 60),
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(rightW, panelH - 4),
+                Location = new Point(c.X + 360, panelY + 2),
                 Visible = true
             };
             StatusPageBase = new MirImageControl()
             {
                 Parent = StatusPage,
-                Library = Libraries.Prguse,
-                Index = 1850,
+                DrawImage = false,
+                DrawControlTexture = false,
                 Visible = true,
-                Location = new Point(10, 2)
+                Location = new Point(0, 0),
+                Size = StatusPage.Size,
             };
+            _ = new MirSectionHeader
+            {
+                Parent = StatusPage,
+                Location = new Point(4, 4),
+                Size = new Size(rightW - 8, 22),
+                Text = UiKitSkin.L("行会档案与招新", "Guild Overview"),
+            };
+
             StatusPage.BeforeDraw += (o, e) =>
             {
-                if (MapControl.User.GuildName == "")
+                if (MapControl.User == null || MapControl.User.GuildName == "")
                 {
-                    StatusGuildName.Text = "";
-                    StatusLevel.Text = "";
-                    StatusMembers.Text = "";
+                    StatusGuildName.Text = UiKitSkin.L("未加入行会", "No Guild");
+                    StatusLevel.Text = "-";
+                    StatusMembers.Text = "0";
                 }
                 else
                 {
-                    StatusGuildName.Text = string.Format("{0}", MapObject.User.GuildName);
-                    StatusLevel.Text = string.Format("{0}", Level);
-                    StatusMembers.Text = string.Format("{0}{1}", MemberCount, MaxMembers == 0 ? "" : ("/" + MaxMembers.ToString()));
+                    StatusGuildName.Text = MapObject.User.GuildName;
+                    StatusLevel.Text = $"Lv.{Level}";
+                    StatusMembers.Text = string.Format("{0}{1}", MemberCount, MaxMembers == 0 ? "" : (" / " + MaxMembers.ToString()));
                 }
+                if (_statusExpProgress != null)
+                {
+                    float pct = MaxExperience > 0 ? Math.Clamp((float)(Experience / (double)MaxExperience), 0f, 1f) : 0f;
+                    _statusExpProgress.Ratio = pct;
+                    _statusExpProgress.LabelText = MaxExperience > 0 ? $"EXP {pct * 100f:0.0}%" : UiKitSkin.L("行会经验", "Guild EXP");
+                }
+                if (_storageGoldBadge != null)
+                    _storageGoldBadge.Text = Gold.ToString("###,###,##0");
             };
             StatusHeaders = new MirLabel()
             {
-                Location = new Point(7, 47),
-                DrawFormat = TextFormatFlags.Right,
-                Size = new Size(75, 300),
+                Location = new Point(8, 36),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Size = new Size(68, 20),
+                Font = new Font(Settings.FontName, 8F),
                 NotControl = true,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildNameLevelMembers),
+                Text = UiKitSkin.L("行会名称：", "Name:"),
                 Visible = true,
                 Parent = StatusPage,
-                ForeColour = Color.Gray,
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+            };
+            _ = new MirLabel
+            {
+                Location = new Point(8, 64),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Size = new Size(68, 20),
+                Font = new Font(Settings.FontName, 8F),
+                NotControl = true,
+                Text = UiKitSkin.L("行会等级：", "Level:"),
+                Visible = true,
+                Parent = StatusPage,
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
+            };
+            _ = new MirLabel
+            {
+                Location = new Point(8, 92),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Size = new Size(68, 20),
+                Font = new Font(Settings.FontName, 8F),
+                NotControl = true,
+                Text = UiKitSkin.L("成员人数：", "Members:"),
+                Visible = true,
+                Parent = StatusPage,
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
             };
             StatusGuildName = new MirLabel()
             {
-                Location = new Point(82, 47),
-                Size = new Size(120, 200),
+                Location = new Point(78, 36),
+                Size = new Size(rightW - 86, 20),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 NotControl = true,
-                Text = "",
                 Visible = true,
                 Parent = StatusPage
             };
             StatusLevel = new MirLabel()
             {
-                Location = new Point(82, 73),
-                Size = new Size(120, 200),
+                Location = new Point(78, 64),
+                Size = new Size(rightW - 86, 20),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8.5F),
+                ForeColour = UiKitSkin.PositiveColour,
+                OutLine = true,
                 NotControl = true,
-                Text = "",
                 Visible = true,
                 Parent = StatusPage
             };
             StatusMembers = new MirLabel()
             {
-                Location = new Point(82, 99),
-                Size = new Size(120, 200),
+                Location = new Point(78, 92),
+                Size = new Size(rightW - 86, 20),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8.5F),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 NotControl = true,
-                Text = "",
                 Visible = true,
                 Parent = StatusPage
             };
-            StatusExpBar = new MirImageControl()
-            {
-                Visible = true,
-                Index = 423,
-                Library = Libraries.Prguse2,
-                Location = new Point(322, 403),
-                DrawImage = false,
-                NotControl = true,
-                Parent = this,
-                Size = new Size(260, 15)
-            };
-            StatusExpBar.BeforeDraw += StatusExpBar_BeforeDraw;
-            StatusExpLabel = new MirLabel()
-            {
-                Visible = true,
-                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Location = new Point(322, 405),
-                NotControl = true,
-                Parent = this,
-                Size = new Size(260, 15)
-            };
-            MembersRecruitName = new MirTextBox()
-            {
-                Location = new Point(40, 300),
-                Size = new Size(130, 21),
-                MaxLength = 20,
-                Parent = StatusPage,
-                Visible = true,
-                Text = "",
-                BackColour = Color.FromArgb(255, 25, 25, 25),
-                Border = true,
-                BorderColour = Color.FromArgb(255, 35, 35, 35),
-                CanLoseFocus = true
-            };
-            RecruitMemberButton = new MirButton()
+
+            _statusExpProgress = new MirSkinProgressBar
             {
                 Parent = StatusPage,
-                Enabled = true,
-                Visible = true,
-                Location = new Point(170, 298),
-                Library = Libraries.Title,
-                Index = 356,
-                HoverIndex = 357,
-                PressedIndex = 358
+                Style = MirProgressStyle.Standard,
+                Tone = MirProgressTone.Gold,
+                Location = new Point(8, 128),
+                Size = new Size(rightW - 16, 18),
+                Ratio = 0f,
+                LabelText = "EXP 0%",
             };
-            RecruitMemberButton.Click += (o, e) => AddMember();
+            StatusExpBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            StatusExpLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+
+            _storageGoldBadge = new MirStatBadge
+            {
+                Parent = StatusPage,
+                Kind = MirStatBadgeKind.Gold,
+                Location = new Point(8, 156),
+                Size = new Size(rightW - 16, 22),
+                PrimaryColour = UiKitSkin.GoldValueColour,
+                Bold = true,
+                Text = "0",
+            };
+
+            _ = new MirDivider { Parent = StatusPage, Location = new Point(8, 192), Size = new Size(rightW - 16, 6) };
 
             RecruitMemberLabel = new MirLabel()
             {
                 Visible = true,
-                Location = new Point(36, 283),
+                Location = new Point(8, 206),
                 NotControl = true,
                 Parent = StatusPage,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RecruitMember),
-                Size = new Size(150, 15)
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
+                Text = UiKitSkin.L("招收新成员：", "Recruit Member:"),
+                Size = new Size(rightW - 16, 18)
             };
+            var recruitInput = new MirSkinInput
+            {
+                Parent = StatusPage,
+                Location = new Point(8, 228),
+                Size = new Size(rightW - 16, 24),
+                Placeholder = UiKitSkin.L("输入玩家名...", "Player name..."),
+                MaxLength = 20,
+            };
+            MembersRecruitName = recruitInput.InnerTextBox;
+
+            RecruitMemberButton = UiKitSkin.CreateButton(StatusPage, new Point(8, 258), new Size(rightW - 16, 24),
+                UiKitSkin.L("发送行会邀请", "Invite to Guild"), MirButtonVariant.Accent, AddMember);
 
             #endregion
 
@@ -617,57 +520,41 @@ namespace Client.MirScenes.Dialogs
             StoragePage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(352, 372),
-                Location = new Point(0, 60),
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(342, panelH - 4),
+                Location = new Point(c.X + 8, panelY + 2),
                 Visible = false
             };
             StoragePageBase = new MirImageControl()
             {
                 Visible = true,
+                DrawImage = false,
+                DrawControlTexture = false,
                 Parent = StoragePage,
-                Library = Libraries.Prguse,
-                Index = 1851,
-                Location = new Point(30, 19)
+                Location = new Point(6, 6),
+                Size = new Size(310, panelH - 44),
             };
             StoragePage.BeforeDraw += (o, e) =>
             {
-                StorageGoldText.Text = Gold > 0 ? string.Format("{0:###,###,###}", Gold) : "0";
-                if (MyRankId == 0)
-                    StorageGoldRemove.Visible = true;
-                else
-                    StorageGoldRemove.Visible = false;
-
+                StorageGoldText.Text = UiKitSkin.L($"行会资金：{(Gold > 0 ? string.Format("{0:###,###,##0}", Gold) : "0")}", $"Guild Gold: {Gold:###,###,##0}");
+                StorageGoldRemove.Visible = MyRankId == 0;
             };
             StorageGoldText = new MirLabel()
             {
                 Parent = StoragePage,
-                Size = new Size(125, 12),
-                Location = new Point(194, 312),
+                Size = new Size(180, 18),
+                Location = new Point(8, panelH - 32),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
                 Visible = true,
                 Text = "0",
                 NotControl = true,
             };
-            StorageGoldAdd = new MirButton()
-            {
-                Parent = StoragePage,
-                Library = Libraries.Prguse,
-                Index = 918,
-                Visible = true,
-                Enabled = true,
-                Location = new Point(158, 313)
-            };
-            StorageGoldAdd.Click += (o, e) => StorageAddGold();
-
-            StorageGoldRemove = new MirButton()
-            {
-                Parent = StoragePage,
-                Library = Libraries.Prguse,
-                Index = 917,
-                Visible = true,
-                Enabled = true,
-                Location = new Point(142, 313)
-            };
-            StorageGoldRemove.Click += (o, e) => StorageRemoveGold();
+            StorageGoldAdd = UiKitSkin.CreateButton(StoragePage, new Point(196, panelH - 34), new Size(58, 22), UiKitSkin.L("捐献", "Add"), MirButtonVariant.Slim, StorageAddGold);
+            StorageGoldRemove = UiKitSkin.CreateButton(StoragePage, new Point(258, panelH - 34), new Size(58, 22), UiKitSkin.L("取出", "Take"), MirButtonVariant.Slim, StorageRemoveGold);
 
             StorageGrid = new MirItemCell[8 * 14];
             {
@@ -682,8 +569,8 @@ namespace Client.MirScenes.Dialogs
                             GridType = MirGridType.GuildStorage,
                             Library = Libraries.Items,
                             Parent = StoragePage,
-                            Size = new Size(35, 35),
-                            Location = new Point(x * 35 + 31 + x, y * 35 + 20 + y),
+                            Size = new Size(36, 34),
+                            Location = new Point(8 + x * 38, 8 + y * 36),
                         };
                         if (y > 7) StorageGrid[idx].Visible = false;
                         StorageGrid[idx].MouseWheel += StoragePanel_MouseWheel;
@@ -691,56 +578,24 @@ namespace Client.MirScenes.Dialogs
                 }
             }
 
-            StorageUpButton = new MirButton
-            {
-                HoverIndex = 198,
-                Index = 197,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 1),
-                Size = new Size(16, 14),
-                Parent = StoragePage,
-                PressedIndex = 199,
-                Sound = SoundList.ButtonA
-            };
-            StorageUpButton.Click += (o, e) =>
+            StorageUpButton = UiKitSkin.CreateButton(StoragePage, new Point(322, 4), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (StorageIndex == 0) return;
                 StorageIndex--;
                 UpdateStorage();
                 StorageUpdatePositionBar();
-            };
-
-            StorageDownButton = new MirButton
-            {
-                HoverIndex = 208,
-                Index = 207,
-                Visible = true,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 318),
-                Size = new Size(16, 14),
-                Parent = StoragePage,
-                PressedIndex = 209,
-                Sound = SoundList.ButtonA
-            };
-            StorageDownButton.Click += (o, e) =>
+            });
+            StorageDownButton = UiKitSkin.CreateButton(StoragePage, new Point(322, panelH - 54), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (StorageIndex >= 6) StorageIndex = 5;
                 StorageIndex++;
                 UpdateStorage();
                 StorageUpdatePositionBar();
-            };
-
-            StoragePositionBar = new MirButton
-            {
-                Index = 206,
-                Library = Libraries.Prguse2,
-                Location = new Point(337, 16),
-                Parent = StoragePage,
-                Movable = true,
-                Visible = true,
-                Sound = SoundList.None
-            };
+            });
+            StoragePositionBar = UiKitSkin.CreateButton(StoragePage, new Point(322, 22), new Size(16, 18), "", MirButtonVariant.Slim);
+            StoragePositionBar.Movable = true;
+            StoragePositionBar.Visible = true;
+            StoragePositionBar.Sound = SoundList.None;
             StoragePositionBar.OnMoving += StoragePositionBar_OnMoving;
 
             StoragePage.MouseWheel += StoragePanel_MouseWheel;
@@ -752,136 +607,82 @@ namespace Client.MirScenes.Dialogs
             RankPage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(352, 372),
-                Location = new Point(0, 60),
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(342, panelH - 4),
+                Location = new Point(c.X + 8, panelY + 2),
                 Visible = false
             };
             RankPage.BeforeDraw += (o, e) => RequestUpdateMembers();
             RanksSelectTextL = new MirLabel()
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EditRank),
-                Location = new Point(42, 18),
-                Size = new Size(150, 20),
-                ForeColour = Color.White,
+                Location = new Point(16, 14),
+                Size = new Size(140, 18),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 Parent = RankPage,
                 NotControl = true,
-
             };
             RanksSelectTextR = new MirLabel()
             {
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SelectRank),
-                Location = new Point(198, 18),
-                Size = new Size(150, 20),
-                ForeColour = Color.White,
+                Location = new Point(176, 14),
+                Size = new Size(140, 18),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 Parent = RankPage,
                 NotControl = true,
-
             };
             RanksSelectBox = new MirDropDownBox()
             {
                 Parent = RankPage,
-                Location = new Point(198, 36),
-                Size = new Size(130, 16),
-                ForeColour = Color.White,
+                Location = new Point(176, 36),
+                Size = new Size(146, 20),
+                ForeColour = UiKitSkin.WarmBodyColour,
                 Visible = true,
                 Enabled = true,
-                BackColour = Color.FromArgb(255, 25, 25, 25),
-                BorderColour = Color.FromArgb(255, 35, 35, 35),
             };
             RanksSelectBox.ValueChanged += (o, e) => OnRankSelect(RanksSelectBox._WantedIndex);
 
-            RanksName = new MirTextBox()
-            {
-                Location = new Point(42, 36),
-                Size = new Size(130, 16),
-                MaxLength = 20,
-                Parent = RankPage,
-                Visible = true,
-                Enabled = false,
-                Text = "",
-                Border = true,
-                BackColour = Color.FromArgb(255, 25, 25, 25),
-                BorderColour = Color.FromArgb(255, 35, 35, 35),
-            };
+            RanksName = UiKitSkin.CreateInputBox(RankPage, new Point(16, 36), new Size(146, 22), out _, maxLength: 20);
+            RanksName.Enabled = false;
             RanksName.BeforeDraw += (o, e) => RanksName_BeforeDraw();
             RanksName.TextBox.KeyPress += RanksName_KeyPress;
-            RanksSaveName = new MirButton()
-            {
-                Location = new Point(155, 290),
-                Enabled = false,
-                Visible = true,
-                Parent = RankPage,
-                Index = 90,
-                HoverIndex = 91,
-                PressedIndex = 92,
-                Library = Libraries.Title,
-                Sound = SoundList.ButtonA
-            };
-            RanksSaveName.Click += (o, e) =>
-            {
-                RanksChangeName();
-            };
-            String[] Options = { "Edit ranks", "Recruit member", "Kick member", "Store item", "Retrieve item", "Alter alliance", "Change notice", "Activate Buff" };
+
+            RanksSaveName = UiKitSkin.CreateButton(RankPage, new Point(108, panelH - 44), new Size(124, 24),
+                UiKitSkin.L("保存职级名称", "Save Rank Name"), MirButtonVariant.Accent, RanksChangeName);
+            RanksSaveName.Enabled = false;
+
+            string[] Options = { "Edit ranks", "Recruit member", "Kick member", "Store item", "Retrieve item", "Alter alliance", "Change notice", "Activate Buff" };
             RanksOptionsButtons = new MirButton[8];
             RanksOptionsStatus = new MirImageControl[8];
             RanksOptionsTexts = new MirLabel[8];
             for (int i = 0; i < RanksOptionsButtons.Length; i++)
             {
-                RanksOptionsButtons[i] = new MirButton()
-                {
-                    Visible = true,
-                    Enabled = false,
-                    Index = 1346,
-                    Library = Libraries.Prguse,
-                    Sound = SoundList.ButtonA,
-                    Parent = RankPage,
-                    Location = new Point(i % 2 == 0 ? 42 : 202, i % 2 == 0 ? 120 + (i * 20) : 120 + ((i - 1) * 20))
-                };
                 int index = i;
-                RanksOptionsButtons[i].Click += (o, e) => SwitchRankOption(index);
+                int rx = i % 2 == 0 ? 16 : 176;
+                int ry = 82 + (i / 2) * 38;
+                RanksOptionsButtons[i] = UiKitSkin.CreateButton(RankPage, new Point(rx, ry), new Size(146, 24), Options[i], MirButtonVariant.Slim, () => SwitchRankOption(index));
+                RanksOptionsButtons[i].Enabled = false;
+                RanksOptionsStatus[i] = new MirImageControl { Parent = RankPage, DrawImage = false, Visible = false, NotControl = true };
+                RanksOptionsTexts[i] = new MirLabel { Parent = RankPage, Visible = false, NotControl = true };
             }
-            for (int i = 0; i < RanksOptionsStatus.Length; i++)
-            {
-                RanksOptionsStatus[i] = new MirImageControl()
-                {
-                    Visible = false,
-                    Index = 1347,
-                    Library = Libraries.Prguse,
-                    Parent = RankPage,
-                    NotControl = true,
-                    Location = new Point(i % 2 == 0 ? 42 : 202, i % 2 == 0 ? 120 + (i * 20) : 120 + ((i - 1) * 20))
-                };
-                int index = i;
-                RanksOptionsStatus[i].Click += (o, e) => SwitchRankOption(index);
-            }
-            for (int i = 0; i < RanksOptionsTexts.Length; i++)
-            {
-                RanksOptionsTexts[i] = new MirLabel()
-                {
-                    Visible = true,
-                    NotControl = true,
-                    Parent = RankPage,
-                    Location = new Point(17 + (i % 2 == 0 ? 42 : 202), i % 2 == 0 ? 118 + (i * 20) : 118 + ((i - 1) * 20)),
-                    AutoSize = true,
-                    Text = Options[i]
-                };
-            }
-
             #endregion
 
             #region BuffDialogUI
-
             BuffPage = new MirImageControl()
             {
                 Parent = this,
-                Size = new Size(352, 372),
-                Location = new Point(360, 61),
-                Index = 1853,
-                Library = Libraries.Prguse,
+                DrawImage = false,
+                DrawControlTexture = false,
+                BackColour = Color.Transparent,
+                Size = new Size(rightW, panelH - 4),
+                Location = new Point(c.X + 360, panelY + 2),
                 Visible = false
             };
             BuffPage.MouseWheel += BuffsPanel_MouseWheel;
-
 
             Buffs = new GuildBuffButton[8];
             for (byte i = 0; i < Buffs.Length; i++)
@@ -896,62 +697,38 @@ namespace Client.MirScenes.Dialogs
             {
                 DrawFormat = TextFormatFlags.HorizontalCenter,
                 Parent = BuffPage,
-                Location = new Point(118, 3),
-                Size = new Size(100, 20),
+                Location = new Point(10, 4),
+                Size = new Size(rightW - 20, 18),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 NotControl = true
             };
 
-            UpButton = new MirButton
-            {
-                Index = 197,
-                HoverIndex = 198,
-                PressedIndex = 199,
-                Library = Libraries.Prguse2,
-                Location = new Point(203, 24),
-                Parent = BuffPage,
-                Sound = SoundList.ButtonA
-            };
-            UpButton.Click += (o, e) =>
+            UpButton = UiKitSkin.CreateButton(BuffPage, new Point(rightW - 20, 24), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
             {
                 if (StartIndex == 0) return;
                 StartIndex--;
                 UpdatePositionBar();
                 RefreshInterface();
-            };
-            DownButton = new MirButton
-            {
-                Index = 207,
-                HoverIndex = 208,
-                PressedIndex = 209,
-                Library = Libraries.Prguse2,
-                Location = new Point(203, 317),
-                Parent = BuffPage,
-                Sound = SoundList.ButtonA
-            };
-            DownButton.Click += (o, e) =>
+            });
+            DownButton = UiKitSkin.CreateButton(BuffPage, new Point(rightW - 20, panelH - 36), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
             {
                 if (GuildBuffInfos.Count < 8) return;
                 if (StartIndex == GuildBuffInfos.Count - 8) return;
                 StartIndex++;
                 UpdatePositionBar();
                 RefreshInterface();
-            };
-
-            PositionBar = new MirButton
-            {
-                Index = 205,
-                HoverIndex = 206,
-                PressedIndex = 206,
-                Library = Libraries.Prguse2,
-                Parent = BuffPage,
-                Movable = true,
-                Sound = SoundList.None,
-                Location = new Point(203, 39)
-            };
+            });
+            PositionBar = UiKitSkin.CreateButton(BuffPage, new Point(rightW - 20, 42), new Size(16, 18), "", MirButtonVariant.Slim);
+            PositionBar.Movable = true;
+            PositionBar.Sound = SoundList.None;
             PositionBar.OnMoving += PositionBar_OnMoving;
             PositionBar.MouseUp += (o, e) => RefreshInterface();
-
             #endregion
+
+            // Footer
+            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 86, f.Y + 1), new Size(82, 22),
+                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
         }
         #endregion
 
@@ -1168,15 +945,10 @@ namespace Client.MirScenes.Dialogs
 
         public void CreateHintLabel(byte Id)
         {
-            GameScene.Scene.GuildBuffLabel = new MirControl
+            GameScene.Scene.GuildBuffLabel = new Client.MirUi.MirUiKitTooltipBox
             {
-                BackColour = Color.FromArgb(255, 50, 50, 50),
-                Border = true,
-                BorderColour = Color.Gray,
-                NotControl = true,
                 Parent = GameScene.Scene,
-                Opacity = 0.7F,
-                DrawControlTexture = true
+                BoxOpacity = 0.96f,
             };
             if (Id + StartIndex > GuildBuffInfos.Count) return;
 
@@ -1649,16 +1421,10 @@ namespace Client.MirScenes.Dialogs
         }
         public void MembersShowOfflineSwitch()
         {
-            if (MembersShowOfflinesetting)
-            {
-                MembersShowOfflinesetting = false;
-                MembersShowOfflineStatus.Visible = false;
-            }
-            else
-            {
-                MembersShowOfflinesetting = true;
-                MembersShowOfflineStatus.Visible = true;
-            }
+            MembersShowOfflinesetting = !MembersShowOfflinesetting;
+            MembersShowOfflineStatus.Visible = MembersShowOfflinesetting;
+            if (MembersShowOfflineButton != null)
+                MembersShowOfflineButton.UiKitSelected = MembersShowOfflinesetting;
             UpdateMembers();
         }
         public void MembersPositionBar_OnMoving(object sender, MouseEventArgs e)
@@ -1860,14 +1626,11 @@ namespace Client.MirScenes.Dialogs
                 LastRankNameChange = long.MaxValue;
             for (int i = 0; i < RanksOptionsStatus.Length; i++)
             {
-                if (Ranks[RanksSelectBox.SelectedIndex].Options.HasFlag((GuildRankOptions)(1 << i)))
-                    RanksOptionsStatus[i].Visible = true;
-                else
-                    RanksOptionsStatus[i].Visible = false;
-                if (Ranks[RanksSelectBox.SelectedIndex].Index >= MyRankId)
-                    RanksOptionsButtons[i].Enabled = true;
-                else
-                    RanksOptionsButtons[i].Enabled = false;
+                bool active = Ranks[RanksSelectBox.SelectedIndex].Options.HasFlag((GuildRankOptions)(1 << i));
+                RanksOptionsStatus[i].Visible = active;
+                RanksOptionsButtons[i].UiKitSelected = active;
+                RanksOptionsButtons[i].UiKitActive = active;
+                RanksOptionsButtons[i].Enabled = Ranks[RanksSelectBox.SelectedIndex].Index >= MyRankId;
             }
         }
         public void OnRankSelect(int Index)
@@ -2073,18 +1836,18 @@ namespace Client.MirScenes.Dialogs
             StatusPage.Visible = false;
             BuffPage.Visible = false;
 
-            StatusButton.Index = 103;
-            BuffButton.Index = 95;
+            StatusButton.UiKitSelected = false;
+            BuffButton.UiKitSelected = false;
 
             switch (Rpageid)
             {
                 case 0:
                     StatusPage.Visible = true;
-                    StatusButton.Index = 104;
+                    StatusButton.UiKitSelected = true;
                     break;
                 case 1:
                     BuffPage.Visible = true;
-                    BuffButton.Index = 96;
+                    BuffButton.UiKitSelected = true;
                     break;
             }
         }
@@ -2095,31 +1858,31 @@ namespace Client.MirScenes.Dialogs
             StoragePage.Visible = false;
             RankPage.Visible = false;
 
-            NoticeButton.Index = 93;
-            MembersButton.Index = 99;
-            StorageButton.Index = 105;
-            RankButton.Index = 101;
+            NoticeButton.UiKitSelected = false;
+            MembersButton.UiKitSelected = false;
+            StorageButton.UiKitSelected = false;
+            RankButton.UiKitSelected = false;
 
             switch (Lpageid)
             {
                 case 0:
                     NoticePage.Visible = true;
-                    NoticeButton.Index = 94;
+                    NoticeButton.UiKitSelected = true;
                     RequestUpdateNotice();
                     break;
                 case 1:
                     MembersPage.Visible = true;
-                    MembersButton.Index = 100;
+                    MembersButton.UiKitSelected = true;
                     RequestUpdateMembers();
                     break;
                 case 2:
                     StoragePage.Visible = true;
-                    StorageButton.Index = 106;
+                    StorageButton.UiKitSelected = true;
                     Network.Enqueue(new C.GuildStorageItemChange() { Type = 3 });
                     break;
                 case 3:
                     RankPage.Visible = true;
-                    RankButton.Index = 102;
+                    RankButton.UiKitSelected = true;
                     RequestUpdateMembers();
                     break;
             }
@@ -2192,29 +1955,36 @@ namespace Client.MirScenes.Dialogs
         public GuildBuffButton()
         {
             BorderColour = Color.Orange;
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
 
-            Size = new Size(188, 33);
+            Size = new Size(192, 34);
             Icon = new MirImageControl
             {
                 Index = 0,
                 Library = Libraries.GuildSkill,
                 Parent = this,
-                //Location = new Point(1, 0),
-                Location = new Point(1, 0),
+                Location = new Point(4, 2),
                 NotControl = true
             };
             Name = new MirLabel
             {
                 AutoSize = true,
                 Parent = this,
-                Location = new Point(35, 1),
+                Location = new Point(38, 2),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 NotControl = true
             };
             Info = new MirLabel
             {
                 AutoSize = true,
                 Parent = this,
-                Location = new Point(35, 17),
+                Location = new Point(38, 17),
+                Font = new Font(Settings.FontName, 7.2F),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 NotControl = true
             };
             Obtained = new MirLabel
@@ -2222,10 +1992,23 @@ namespace Client.MirScenes.Dialogs
                 DrawFormat = TextFormatFlags.Right,
                 AutoSize = true,
                 Parent = this,
-                Location = new Point(140, 17),
+                Location = new Point(142, 17),
+                Font = new Font(Settings.FontName, 7.2F),
+                ForeColour = UiKitSkin.PositiveColour,
+                OutLine = true,
                 NotControl = true,
                 Text = ""
             };
+        }
+
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+            var r = new Rectangle(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, Border ? "input_focus" : "inset", r.X, r.Y, r.Width, r.Height);
+            if (Border)
+                DXManager.FillRect(new Rectangle(r.X + 3, r.Y + 3, Math.Max(1, r.Width - 6), Math.Max(1, r.Height - 6)), Color.FromArgb(44, 168, 124, 46));
+            base.DrawControl();
         }
 
         protected override void OnMouseEnter()

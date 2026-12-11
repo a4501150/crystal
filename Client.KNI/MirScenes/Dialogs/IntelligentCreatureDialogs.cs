@@ -2,6 +2,7 @@
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirSounds;
+using Client.MirUi;
 using System.Text.RegularExpressions;
 using C = ClientPackets;
 
@@ -28,140 +29,71 @@ namespace Client.MirScenes.Dialogs
         private const long blackstoneProduceTime = 10800;//3 hours in seconds
 
         private bool showing = false;
+        private MirSkinProgressBar _fullnessBar, _blackstoneBar;
 
         public IntelligentCreatureDialog()
         {
-            Index = 468;
-            Library = Libraries.Title;
+            const int w = 478, h = 414;
             Movable = true;
             Sort = true;
-            Location = Center;
+
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("灵兽伙伴", "Intelligent Creature"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            var c = layout.Content;
+            var f = layout.Footer;
             BeforeDraw += IntelligentCreatureDialog_BeforeDraw;
 
-            #region CreatureButtons
-            CloseButton = new MirButton
-            {
-                HoverIndex = 361,
-                Index = 360,
-                Location = new Point(Size.Width - 25, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 362,
-                Sound = SoundList.ButtonA,
-            };
-            CloseButton.Click += (o, e) => Hide();
+            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
 
-            HelpPetButton = new MirButton
-            {
-                HoverIndex = 258,
-                Index = 257,
-                Location = new Point(Size.Width - 48, 3),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 259,
-                Sound = SoundList.ButtonA,
-            };
+            HelpPetButton = UiKitSkin.CreateButton(this, new Point(w - 54, 7), new Size(22, 20), "?", MirButtonVariant.Slim);
 
-            CreatureRenameButton = new MirButton
-            {
-                HoverIndex = 571,
-                Index = 570,
-                Location = new Point(344, 50),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 572,
-                Sound = SoundList.ButtonA,
-                Visible = false,
-            };
+            // Top-left animated stage
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(124, 134), NotControl = true };
+            // Top-right details card
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 132, c.Y + 4), Size = new Size(c.Width - 136, 134), NotControl = true };
+            // Pet slots tray (5x2)
+            int gridY = c.Y + 210;
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, gridY), Size = new Size(c.Width - 8, 96), NotControl = true };
+
+            CreatureRenameButton = UiKitSkin.CreateButton(this, new Point(c.Right - 72, c.Y + 10), new Size(62, 20), UiKitSkin.L("改名", "Rename"), MirButtonVariant.Slim);
+            CreatureRenameButton.Visible = false;
             CreatureRenameButton.Click += ButtonClick;
 
-            SummonButton = new MirButton
-            {
-                Index = 576,
-                HoverIndex = 577,
-                PressedIndex = 578,
-                Location = new Point(113, 217),
-                Library = Libraries.Title,
-                Parent = this,
-                Sound = SoundList.ButtonA,
-            };
+            int actY = c.Y + 144;
+            SummonButton = UiKitSkin.CreateButton(this, new Point(c.X + 6, actY), new Size(88, 22), UiKitSkin.L("召唤出战", "Summon"), MirButtonVariant.Accent);
             SummonButton.Click += ButtonClick;
 
-            DismissButton = new MirButton//Dismiss the summoned pet
-            {
-                HoverIndex = 581,
-                Index = 580,
-                Location = new Point(113, 217),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 582,
-                Sound = SoundList.ButtonA,
-            };
+            DismissButton = UiKitSkin.CreateButton(this, new Point(c.X + 6, actY), new Size(88, 22), UiKitSkin.L("召回休息", "Dismiss"), MirButtonVariant.Standard);
+            DismissButton.Visible = false;
             DismissButton.Click += ButtonClick;
 
-            ReleaseButton = new MirButton//Removes the selected pet
-            {
-                HoverIndex = 584,
-                Index = 583,
-                Location = new Point(255, 217),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 585,
-                Sound = SoundList.ButtonA,
-            };
+            ReleaseButton = UiKitSkin.CreateButton(this, new Point(c.X + 98, actY), new Size(76, 22), UiKitSkin.L("放生", "Release"), MirButtonVariant.Slim);
             ReleaseButton.Click += ButtonClick;
 
-            OptionsMenuButton = new MirButton//Options
-            {
-                HoverIndex = 574,
-                Index = 573,
-                Location = new Point(375, 160),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 575,
-                Sound = SoundList.ButtonA,
-            };
+            OptionsMenuButton = UiKitSkin.CreateButton(this, new Point(c.Right - 188, actY), new Size(88, 22), UiKitSkin.L("拾取过滤", "Filter"), MirButtonVariant.Standard);
             OptionsMenuButton.Click += ButtonClick;
 
-            AutomaticModeButton = new MirButton//image is wrongly translated should be "Auto" instaid of "Enable"
-            {
-                HoverIndex = 611,
-                Index = 610,
-                Location = new Point(375, 187),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 612,
-                Sound = SoundList.ButtonA,
-            };
+            AutomaticModeButton = UiKitSkin.CreateButton(this, new Point(c.Right - 96, actY), new Size(90, 22), UiKitSkin.L("自动拾取", "Auto Pickup"), MirButtonVariant.Slim);
+            AutomaticModeButton.UiKitActive = true;
             AutomaticModeButton.Click += ButtonClick;
 
-            SemiAutoModeButton = new MirButton//image is wrongly translated should be "SemiAuto" instaid of "Disable"
-            {
-                HoverIndex = 614,
-                Index = 613,
-                Location = new Point(375, 187),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 615,
-                Sound = SoundList.ButtonA,
-            };
+            SemiAutoModeButton = UiKitSkin.CreateButton(this, new Point(c.Right - 96, actY), new Size(90, 22), UiKitSkin.L("半自动拾取", "Semi-Auto"), MirButtonVariant.Slim);
             SemiAutoModeButton.Click += ButtonClick;
 
             CreatureButtons = new CreatureButton[10];
             for (int i = 0; i < CreatureButtons.Length; i++)
             {
-                int offsetX = i * 81;
-                int offsetY = 259;
-                if (i >= 5)
+                int col = i % 5;
+                int row = i / 5;
+                CreatureButtons[i] = new CreatureButton
                 {
-                    offsetX = (i - 5) * 81;
-                    offsetY += 40;
-                }
-                CreatureButtons[i] = new CreatureButton { idx = i, Parent = this, Visible = false, Location = new Point((44 + offsetX), offsetY) };
+                    idx = i,
+                    Parent = this,
+                    Visible = false,
+                    Location = new Point(c.X + 26 + col * 84, gridY + 10 + row * 42)
+                };
             }
-            #endregion
 
-            #region CreatureImage
             CreatureImage = new MirAnimatedControl
             {
                 Animated = false,
@@ -173,176 +105,159 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 NotControl = true,
                 UseOffSet = true,
-                Location = new Point(50, 110),
+                Location = new Point(c.X + 42, c.Y + 62),
             };
 
-            FullnessBG = new MirImageControl
+            _fullnessBar = new MirSkinProgressBar
             {
-                Index = 530,
-                Library = Libraries.Prguse2,
-                Location = new Point(185, 129),
                 Parent = this,
-                NotControl = true,
+                Location = new Point(c.X + 142, c.Y + 60),
+                Size = new Size(c.Width - 156, 16),
+                Tone = MirProgressTone.Gold,
+                LabelText = "0 / 10000"
             };
-            FullnessBG.MouseEnter += Control_MouseEnter;
-            FullnessBG.MouseLeave += Control_MouseLeave;
 
-            FullnessFG = new MirImageControl
-            {
-                Index = 531,
-                Library = Libraries.Prguse2,
-                Location = new Point(185, 129),
-                Parent = this,
-                DrawImage = false,
-                //NotControl = true,
-            };
-            FullnessFG.AfterDraw += FullnessForeGround_AfterDraw;
-            FullnessFG.MouseEnter += Control_MouseEnter;
-            FullnessFG.MouseLeave += Control_MouseLeave;
-
-            FullnessMin = new MirImageControl
-            {
-                Index = 532,
-                Library = Libraries.Prguse2,
-                Location = new Point(179, 118),
-                Parent = this,
-                //Visible = false,
-                //NotControl = true,
-            };
-            FullnessMin.MouseEnter += Control_MouseEnter;
-            FullnessMin.MouseLeave += Control_MouseLeave;
-
-            FullnessNow = new MirImageControl
-            {
-                Index = 533,
-                Library = Libraries.Prguse2,
-                Location = new Point(179, 143),
-                Parent = this,
-                //Visible = false,
-                NotControl = true,
-            };
+            FullnessBG = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            FullnessFG = new MirImageControl { Library = Libraries.Prguse2, Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            FullnessMin = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            FullnessNow = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
 
             PearlImage = new MirImageControl
             {
                 Index = 427,
                 Library = Libraries.Prguse2,
-                Location = new Point(29, 348),
+                Location = new Point(f.X + 8, f.Y + 2),
                 Parent = this,
                 NotControl = true,
-            };
-
-            BlackStoneImageBG = new MirImageControl
-            {
-                Index = 428,
-                Library = Libraries.Prguse2,
-                Location = new Point(215, 348),
-                Parent = this,
-                Visible = true,
-                NotControl = true,
-            };
-            BlackStoneImageBG.MouseEnter += Control_MouseEnter;
-            BlackStoneImageBG.MouseLeave += Control_MouseLeave;
-
-            BlackStoneImageFG = new MirImageControl
-            {
-                Index = 420,
-                Library = Libraries.Prguse2,
-                Location = new Point(242, 353),
-                Parent = this,
-                Visible = true,
-                DrawImage = false,
-                //NotControl = true,
-            };
-            BlackStoneImageFG.AfterDraw += BlackStoneImageFG_AfterDraw;
-            BlackStoneImageFG.MouseEnter += Control_MouseEnter;
-            BlackStoneImageFG.MouseLeave += Control_MouseLeave;
-
-            #endregion
-
-            #region CreatureLabels
-            CreatureName = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(170, 50),
-                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(166, 21),
-                NotControl = true,
-            };
-
-            CreatureDeadline = new MirLabel
-            {
-                Parent = this,
-                Location = new Point(140, 85),
-                DrawFormat = TextFormatFlags.VerticalCenter,
-                Size = new Size(350, 21),
-                NotControl = true,
-
             };
 
             CreaturePearls = new MirLabel
             {
                 AutoSize = true,
                 Parent = this,
-                Location = new Point(53, 348),
+                Location = new Point(f.X + 34, f.Y + 3),
+                ForeColour = UiKitSkin.GoldValueColour,
+                OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
-                //Size = new Size(350, 21),
                 Text = "0",
+                NotControl = true,
+            };
+
+            _blackstoneBar = new MirSkinProgressBar
+            {
+                Parent = this,
+                Location = new Point(f.Right - 216, f.Y + 3),
+                Size = new Size(208, 18),
+                Tone = MirProgressTone.Xp,
+                LabelText = ""
+            };
+
+            BlackStoneImageBG = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            BlackStoneImageFG = new MirImageControl { Library = Libraries.Prguse2, Parent = this, DrawImage = false, Visible = false, NotControl = true };
+
+            CreatureName = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(c.X + 142, c.Y + 10),
+                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
+                Size = new Size(200, 20),
+                Font = new Font(Settings.FontName, 9.5F, FontStyle.Bold),
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
+                NotControl = true,
+            };
+
+            CreatureDeadline = new MirLabel
+            {
+                Parent = this,
+                Location = new Point(c.X + 142, c.Y + 34),
+                DrawFormat = TextFormatFlags.VerticalCenter,
+                Size = new Size(c.Width - 156, 18),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
                 NotControl = true,
             };
 
             CreatureInfo = new MirLabel
             {
                 Parent = this,
-                Location = new Point(19, 161),
+                Location = new Point(c.X + 142, c.Y + 82),
                 DrawFormat = TextFormatFlags.VerticalCenter,
-                Size = new Size(350, 15),
+                Size = new Size(c.Width - 156, 16),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 NotControl = true,
             };
 
             CreatureInfo1 = new MirLabel
             {
                 Parent = this,
-                Location = new Point(19, 176),
+                Location = new Point(c.X + 142, c.Y + 99),
                 DrawFormat = TextFormatFlags.VerticalCenter,
-                Size = new Size(350, 15),
+                Size = new Size(c.Width - 156, 16),
+                ForeColour = UiKitSkin.WarmBodyColour,
+                OutLine = true,
                 NotControl = true,
             };
 
             CreatureInfo2 = new MirLabel
             {
                 Parent = this,
-                Location = new Point(19, 191),
+                Location = new Point(c.X + 142, c.Y + 116),
                 DrawFormat = TextFormatFlags.VerticalCenter,
-                Size = new Size(350, 15),
+                Size = new Size(c.Width - 156, 16),
+                ForeColour = UiKitSkin.MutedLabelColour,
+                OutLine = true,
                 NotControl = true,
             };
 
             CreatureMaintainFoodBuff = new MirLabel
             {
                 Parent = this,
-                Location = new Point(25, 25),
-                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                Size = new Size(166, 21),
+                Location = new Point(c.X + 10, c.Y + 174),
+                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
+                Size = new Size(c.Width - 20, 18),
+                ForeColour = UiKitSkin.PositiveColour,
+                OutLine = true,
                 NotControl = true,
-                Visible = false //FAR made invisible as position was wierd - not sure where it's meant to be displayed
+                Visible = false
             };
 
             HoverLabel = new MirLabel
             {
                 Parent = this,
                 Location = new Point(0, 0),
-                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
                 Size = new Size(100, 15),
                 NotControl = true,
+                Visible = false
             };
-            #endregion
-
         }
 
         #region EventHandlers
         private void IntelligentCreatureDialog_BeforeDraw(object sender, EventArgs e)
         {
             RefreshDialog();
+            int selectedCreature = BeforeAfterDraw();
+            if (selectedCreature >= 0)
+            {
+                var pet = GameScene.User.IntelligentCreatures[selectedCreature];
+                float fullPct = Math.Clamp(pet.Fullness / 10000f, 0f, 1f);
+                _fullnessBar.Ratio = fullPct;
+                _fullnessBar.LabelText = UiKitSkin.L($"饱食度 {pet.Fullness} / 10000", $"Fullness {pet.Fullness} / 10000");
+
+                float bsPct = Math.Clamp((float)(pet.BlackstoneTime / (double)blackstoneProduceTime), 0f, 1f);
+                _blackstoneBar.Ratio = bsPct;
+                _blackstoneBar.LabelText = pet.CreatureRules.CanProduceBlackStone
+                    ? UiKitSkin.L("黑石: ", "Blackstone: ") + Functions.PrintTimeSpanFromSeconds(Math.Max(0, blackstoneProduceTime - pet.BlackstoneTime))
+                    : GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NoProduction);
+            }
+            else
+            {
+                _fullnessBar.Ratio = 0f;
+                _fullnessBar.LabelText = "";
+                _blackstoneBar.Ratio = 0f;
+                _blackstoneBar.LabelText = "";
+            }
         }
         private void FullnessForeGround_AfterDraw(object sender, EventArgs e)
         {
@@ -641,16 +556,14 @@ namespace Client.MirScenes.Dialogs
                 {
                     if (GameScene.User.IntelligentCreatures[selectedCreature].PetType == GameScene.User.SummonedCreatureType)
                     {
-
+                        SummonButton.Visible = false;
                         DismissButton.Enabled = true;
                         DismissButton.Visible = true;
                         ReleaseButton.Enabled = false;
                     }
                     else
                     {
-                        SummonButton.Index = 593;
-                        SummonButton.HoverIndex = 594;
-                        SummonButton.PressedIndex = 595;
+                        SummonButton.Visible = true;
                         SummonButton.Enabled = false;
                         DismissButton.Enabled = false;
                         DismissButton.Visible = false;
@@ -660,9 +573,7 @@ namespace Client.MirScenes.Dialogs
                 {
                     DismissButton.Enabled = false;
                     DismissButton.Visible = false;
-                    SummonButton.Index = 576;
-                    SummonButton.HoverIndex = 577;
-                    SummonButton.PressedIndex = 578;
+                    SummonButton.Visible = true;
                     SummonButton.Enabled = true;
                 }
             }
@@ -875,7 +786,13 @@ namespace Client.MirScenes.Dialogs
 
         public CreatureButton()
         {
-            Size = new Size(231, 33);
+            Size = new Size(44, 38);
+
+            BeforeDraw += (o, e) =>
+            {
+                if (!Visible) return;
+                UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, Selected ? "slot_selected" : "slot_bg", DisplayLocation.X, DisplayLocation.Y, 38, 36);
+            };
 
             PetButton = new MirButton
             {
@@ -883,7 +800,7 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 1,
                 Library = Libraries.Prguse2,
                 Parent = this,
-                Location = new Point(0, 0),
+                Location = new Point(2, 2),
                 Sound = SoundList.ButtonA,
             };
             PetButton.Click += PetButtonClick;
@@ -892,10 +809,8 @@ namespace Client.MirScenes.Dialogs
 
             SelectionImage = new MirImageControl
             {
-                Index = 535,
-                Library = Libraries.Prguse2,
-                Location = new Point(-2, -2),
                 Parent = this,
+                DrawImage = false,
                 NotControl = true,
                 Visible = false,
             };
@@ -903,8 +818,10 @@ namespace Client.MirScenes.Dialogs
             NameLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(-22, -12),
+                Location = new Point(-20, -14),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
+                ForeColour = UiKitSkin.GoldTitleColour,
+                OutLine = true,
                 Size = new Size(80, 15),
                 NotControl = true,
                 Visible = false,
@@ -1140,51 +1057,36 @@ namespace Client.MirScenes.Dialogs
             GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Others)
         };
         public IntelligentCreatureItemFilter Filter;
-        public Point locationOffset = new Point(450, 63);
+        public Point locationOffset = new Point(484, 46);
 
         public MirButton OptionsSaveButton, OptionsCancelButton;
         public MirCheckBox[] CreatureOptions;
 
         public IntelligentCreatureOptionsDialog()
         {
-            Index = 469;
-            Library = Libraries.Title;
+            const int w = 176, h = 328;
             Movable = false;
             Sort = true;
+
+            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("拾取过滤", "Pickup Filter"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
             Location = new Point(GameScene.Scene.IntelligentCreatureDialog.Location.X + locationOffset.X, GameScene.Scene.IntelligentCreatureDialog.Location.Y + locationOffset.Y);
+            var c = layout.Content;
+            var f = layout.Footer;
             BeforeDraw += IntelligentCreatureOptionsDialog_BeforeDraw;
+
+            _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 8, c.Height - 8), NotControl = true };
 
             CreatureOptions = new MirCheckBox[9];
             for (int i = 0; i < CreatureOptions.Length; i++)
             {
-                int offsetY = i * 30;
-                CreatureOptions[i] = new MirCheckBox { Index = 2086, UnTickedIndex = 2086, TickedIndex = 2087, Parent = this, Location = new Point(16, (16 + offsetY)), Library = Libraries.Prguse };
-                CreatureOptions[i].LabelText = OptionNames[i];
+                CreatureOptions[i] = UiKitSkin.CreateCheckBox(this, new Point(c.X + 12, c.Y + 10 + i * 26), new Size(c.Width - 24, 20), OptionNames[i], false);
                 CreatureOptions[i].Click += CheckBoxClick;
             }
 
-            OptionsSaveButton = new MirButton
-            {
-                HoverIndex = 587,
-                Index = 586,
-                Location = new Point(10, 280),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 588,
-                Sound = SoundList.ButtonA,
-            };
+            OptionsSaveButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(74, 22), UiKitSkin.L("保存", "Save"), MirButtonVariant.Accent);
             OptionsSaveButton.Click += ButtonClick;
 
-            OptionsCancelButton = new MirButton
-            {
-                HoverIndex = 591,
-                Index = 590,
-                Location = new Point(60, 280),
-                Library = Libraries.Title,
-                Parent = this,
-                PressedIndex = 592,
-                Sound = SoundList.ButtonA,
-            };
+            OptionsCancelButton = UiKitSkin.CreateButton(this, new Point(f.Right - 78, f.Y + 1), new Size(74, 22), UiKitSkin.L("取消", "Cancel"), MirButtonVariant.Slim);
             OptionsCancelButton.Click += ButtonClick;
         }
 
@@ -1290,47 +1192,32 @@ namespace Client.MirScenes.Dialogs
         public int SelectedGrade = 0;
         public ItemGrade GradeType;
 
-        public Point locationOffset = new Point(449, 39);
+        public Point locationOffset = new Point(484, 4);
 
         public IntelligentCreatureOptionsGradeDialog()
         {
-            Index = 237;
-            Library = Libraries.Prguse;
+            DrawImage = false;
+            DrawControlTexture = false;
+            Size = new Size(176, 38);
             Movable = false;
             Sort = true;
             Location = new Point(GameScene.Scene.IntelligentCreatureDialog.Location.X + locationOffset.X, GameScene.Scene.IntelligentCreatureDialog.Location.Y + locationOffset.Y);
             BeforeDraw += IntelligentCreatureOptionsGradeDialog_BeforeDraw;
 
-            NextButton = new MirButton()
-            {
-                HoverIndex = 396,
-                Index = 396,
-                Location = new Point(96, 5),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 397,
-                Sound = SoundList.ButtonA,
-            };
-            NextButton.Click += Button_Click;
-
-            PrevButton = new MirButton()
-            {
-                HoverIndex = 398,
-                Index = 398,
-                Location = new Point(76, 5),
-                Library = Libraries.Prguse,
-                Parent = this,
-                PressedIndex = 399,
-                Sound = SoundList.ButtonA,
-            };
+            PrevButton = UiKitSkin.CreateButton(this, new Point(116, 8), new Size(24, 22), "◀", MirButtonVariant.Slim);
             PrevButton.Click += Button_Click;
+
+            NextButton = UiKitSkin.CreateButton(this, new Point(144, 8), new Size(24, 22), "▶", MirButtonVariant.Slim);
+            NextButton.Click += Button_Click;
 
             GradeLabel = new MirLabel()
             {
                 Parent = this,
-                Location = new Point(8, 0),
+                Location = new Point(10, 8),
                 DrawFormat = TextFormatFlags.VerticalCenter,
-                Size = new Size(70, 21),
+                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
+                OutLine = true,
+                Size = new Size(102, 22),
                 NotControl = true,
             };
         }
@@ -1387,6 +1274,7 @@ namespace Client.MirScenes.Dialogs
                 return;
             }
             Location = new Point(GameScene.Scene.IntelligentCreatureDialog.Location.X + locationOffset.X, GameScene.Scene.IntelligentCreatureDialog.Location.Y + locationOffset.Y);
+            UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
         }
 
         public void RefreshGradeFilter()

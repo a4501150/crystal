@@ -1,6 +1,7 @@
 ﻿using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
+using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
@@ -27,27 +28,26 @@ namespace Client.MirScenes.Dialogs
 
         public BuffDialog()
         {
-            Index = 20;
-            Library = Libraries.Prguse2;
+            DrawImage = false;
+            DrawControlTexture = false;
+            BackColour = Color.Transparent;
             Movable = false;
             Size = new Size(44, 34);
-            Location = new Point(Settings.ScreenWidth - 170, 0);
+            Location = new Point(Settings.ScreenWidth - 196, 4);
             Sort = true;
 
             Opacity = 0f;
             _fadedOut = true;
 
-            _expandCollapseButton = new MirButton
+            BeforeDraw += (o, e) =>
             {
-                Index = 7,
-                HoverIndex = 8,
-                Size = new Size(16, 15),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 9,
-                Sound = SoundList.ButtonA,
-                Opacity = 0f
+                if (!Visible || Opacity <= 0.05f || _buffCount <= 0) return;
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X - 2, DisplayLocation.Y - 2,
+                    Size.Width + 4, Size.Height + 4, opacity: Math.Clamp(Opacity * 0.9f, 0f, 0.9f));
             };
+
+            _expandCollapseButton = UiKitSkin.CreateButton(this, new Point(28, 1), new Size(15, 15), "▾", MirButtonVariant.Slim);
+            _expandCollapseButton.Opacity = 0f;
             _expandCollapseButton.Click += (o, e) =>
             {
                 if (_buffCount == 1)
@@ -558,27 +558,26 @@ namespace Client.MirScenes.Dialogs
 
         public PoisonBuffDialog()
         {
-            Index = 40;
-            Library = Libraries.Prguse2;
+            DrawImage = false;
+            DrawControlTexture = false;
+            BackColour = Color.Transparent;
             Movable = false;
             Size = new Size(44, 34);
-            Location = new Point(Settings.ScreenWidth - 170, 0);
+            Location = new Point(Settings.ScreenWidth - 196, 42);
             Sort = true;
 
             Opacity = 0f;
             _fadedOut = true;
 
-            _expandCollapseButton = new MirButton
+            BeforeDraw += (o, e) =>
             {
-                Index = 7,
-                HoverIndex = 8,
-                Size = new Size(16, 15),
-                Library = Libraries.Prguse2,
-                Parent = this,
-                PressedIndex = 9,
-                Sound = SoundList.ButtonA,
-                Opacity = 0f
+                if (!Visible || Opacity <= 0.05f || _buffCount <= 0) return;
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X - 2, DisplayLocation.Y - 2,
+                    Size.Width + 4, Size.Height + 4, opacity: Math.Clamp(Opacity * 0.9f, 0f, 0.9f));
             };
+
+            _expandCollapseButton = UiKitSkin.CreateButton(this, new Point(28, 1), new Size(15, 15), "▾", MirButtonVariant.Slim);
+            _expandCollapseButton.Opacity = 0f;
             _expandCollapseButton.Click += (o, e) =>
             {
                 if (_buffCount == 1)

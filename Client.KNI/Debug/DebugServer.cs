@@ -1160,7 +1160,7 @@ namespace Client.Debug
                 Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
             try
             {
-                dialog.Location = new Point(40, 40);
+                dialog.Location = (dialog is ComponentCanvas || dialog.Size.Width >= 900) ? new Point(12, 12) : new Point(40, 40);
                 dialog.Visible = true;
                 var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
                 DXManager.SetSurface(uiSurface);
@@ -1488,12 +1488,60 @@ renderScales(); renderAll();
         static MirControl BuildComponentCanvas(string name, out string error)
         {
             error = null;
+            Client.MirUi.UiKit.Prewarm();
             string kind = UiDemoData.Canonicalize(name.Substring("component".Length));
             var canvas = new ComponentCanvas(760, 500);
             var rnd = new System.Drawing.Rectangle(0, 0, 760, 500);
 
+            var blueprint = UiKitScreenBlueprints.TryBuild(kind);
+            if (blueprint != null)
+            {
+                canvas.Dispose();
+                return blueprint;
+            }
+
             switch (kind)
             {
+                case "uikitab961":
+                {
+                    // Headline A/B comparison at identical 316x466 size:
+                    // Left: raw Prguse#961 | Right: UiKit OrnateBronze
+                    canvas.Dispose();
+                    canvas = null;
+                    int w = 316, h = 466;
+                    Libraries.Prguse.TryGetAtlasFrameRegion(961, out _, out _, out _);
+                    var canvas2 = new ComponentCanvas(664, h + 38);
+                    canvas2.Painter = r =>
+                    {
+                        Libraries.Prguse.Draw(961, new System.Drawing.Point(r.X + 8, r.Y + 26), System.Drawing.Color.White, true, 1F);
+                        Client.MirUi.UiKit.DrawWindowFrame(Client.MirUi.UiThemeKind.OrnateBronze, r.X + 338, r.Y + 26, w, h,
+                            Client.MirUi.WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+                    };
+                    AddLabel(canvas2, "原帧 Prguse#961 (316x466)", 8, 4, System.Drawing.Color.Silver, width: 312);
+                    AddLabel(canvas2, "UiKit OrnateBronze 青铜金 (316x466 无缝/无烘焙)", 338, 4, System.Drawing.Color.FromArgb(245, 220, 154), width: 316);
+                    return canvas2;
+                }
+                case "uikitwindows":
+                {
+                    // Arbitrary window sizes & chrome variants in OrnateBronze
+                    canvas.Dispose();
+                    canvas = null;
+                    var canvas2 = new ComponentCanvas(992, 310);
+                    canvas2.Painter = r => { };
+                    BuildWindowVariantRow(canvas2, Client.MirUi.UiThemeKind.OrnateBronze, 6, 28, "OrnateBronze · 青铜鎏金任意尺寸容器与变体");
+                    return canvas2;
+                }
+                case "uikitcontrols":
+                {
+                    // Left: Complete base interactive widgets | Right: Dragon Vital Orb, HUD Micro-Icons & In-World Target Showcase
+                    canvas.Dispose();
+                    canvas = null;
+                    var canvas2 = new ComponentCanvas(992, 672);
+                    canvas2.Painter = r => { };
+                    BuildControlShowcaseColumn(canvas2, Client.MirUi.UiThemeKind.OrnateBronze, 6, 8, "OrnateBronze · 基础交互控件");
+                    UiKitScreenBlueprints.BuildHudAndVitalsShowcase(canvas2, 500, 8);
+                    return canvas2;
+                }
                 case "frames":
                 {
                     canvas.Painter = r =>
@@ -1709,6 +1757,8 @@ renderScales(); renderAll();
         static void AddLabel(MirControl parent, string text, int x, int y,
                              System.Drawing.Color colour, bool outline = true, int size = 10, int width = 320)
         {
+            int lines = string.IsNullOrEmpty(text) ? 1 : text.Split('\n').Length;
+            int height = Math.Max(24, lines * (size + 8) + 6);
             _ = new MirLabel
             {
                 AutoSize = false,
@@ -1720,22 +1770,213 @@ renderScales(); renderAll();
                 NotControl = true,
                 OutLine = outline,
                 Parent = parent,
-                Size = new System.Drawing.Size(width, 24),
+                Size = new System.Drawing.Size(width, height),
                 Text = text,
                 Visible = true,
             };
         }
 
+        static void BuildWindowVariantRow(MirControl parent, Client.MirUi.UiThemeKind theme, int x0, int y0, string title)
+        {
+            var titleCol = System.Drawing.Color.FromArgb(245, 220, 154);
+            AddLabel(parent, title, x0, y0 - 22, titleCol, size: 10, width: 520);
+
+            // 1. Standard Heavy-Footer Window with ornate corner filigree (220x260)
+            var w1 = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0, y0), Size = new System.Drawing.Size(220, 260),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.HeavyBar, ShowWatermark = true,
+                Title = "带角花底栏窗口", Movable = false,
+            };
+            var c1 = w1.ContentBounds;
+            AddLabel(w1, "HeavyBar\n带底部角花金纹\n适合常规功能对话框", c1.X + 8, c1.Y + 12, System.Drawing.Color.Silver, size: 8, width: 180);
+
+            // 2. Compact Slim-Bottom Window (180x260)
+            var w2 = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0 + 236, y0), Size = new System.Drawing.Size(180, 260),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.Slim, ShowWatermark = true,
+                Title = "紧凑细底栏", Movable = false,
+            };
+            var c2 = w2.ContentBounds;
+            var box2 = new Client.MirUi.MirInsetBox { Parent = w2, Theme = theme, Location = new System.Drawing.Point(c2.X + 4, c2.Y + 4), Size = new System.Drawing.Size(c2.Width - 8, c2.Height - 8) };
+            AddLabel(box2, "MirInsetBox\n内凹内容区", 10, 14, System.Drawing.Color.Silver, size: 8, width: 130);
+
+            // 3. Wide Multi-Zone Window with Dividers & SectionHeader (340x168)
+            var w3 = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0 + 432, y0), Size = new System.Drawing.Size(340, 168),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.Slim, ShowWatermark = false,
+                Title = "宽幅分栏容器 (340x168)", Movable = false,
+            };
+            var c3 = w3.ContentBounds;
+            _ = new Client.MirUi.MirSectionHeader { Parent = w3, Theme = theme, Location = new System.Drawing.Point(c3.X + 2, c3.Y + 2), Size = new System.Drawing.Size(c3.Width - 4, 22), Text = "MirSectionHeader · 区域小标题" };
+            _ = new Client.MirUi.MirDivider { Parent = w3, Theme = theme, Orientation = Client.MirUi.DividerOrientation.Horizontal, Location = new System.Drawing.Point(c3.X + 4, c3.Y + 32), Size = new System.Drawing.Size(c3.Width - 8, 6) };
+            _ = new Client.MirUi.MirDivider { Parent = w3, Theme = theme, Orientation = Client.MirUi.DividerOrientation.Vertical, Location = new System.Drawing.Point(c3.X + c3.Width / 2 - 3, c3.Y + 42), Size = new System.Drawing.Size(6, c3.Height - 46) };
+            AddLabel(w3, "左栏内容区", c3.X + 12, c3.Y + 54, System.Drawing.Color.Silver, size: 8, width: 120);
+            AddLabel(w3, "右栏内容区", c3.X + c3.Width / 2 + 12, c3.Y + 54, System.Drawing.Color.Silver, size: 8, width: 120);
+
+            // 4. Headerless Card + Floating Tooltip below w3
+            var w4 = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0 + 432, y0 + 178), Size = new System.Drawing.Size(160, 82),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.Slim, ShowHeader = false, ShowWatermark = false, Movable = false,
+            };
+            AddLabel(w4, "无标题栏卡片", 20, 28, System.Drawing.Color.Silver, size: 8, width: 120);
+
+            _ = new Client.MirUi.MirTooltipFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0 + 604, y0 + 178), Size = new System.Drawing.Size(168, 82),
+                Theme = theme, Title = "裁决之杖 +7", Body = "攻击 0-37 · 持久 32/32\n需要等级 30",
+            };
+
+            // 5. Clean Heavy-Footer Window without bottom corner gold filigree (192x260)
+            var w5 = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0 + 786, y0), Size = new System.Drawing.Size(192, 260),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.HeavyBarClean, ShowWatermark = true,
+                Title = "无角花底栏 (192x260)", Movable = false,
+            };
+            var c5 = w5.ContentBounds;
+            var box5 = new Client.MirUi.MirInsetBox { Parent = w5, Theme = theme, Location = new System.Drawing.Point(c5.X + 2, c5.Y + 2), Size = new System.Drawing.Size(c5.Width - 18, c5.Height - 4) };
+            AddLabel(box5, "HeavyBarClean\n去底角金纹\n适合紧凑侧边栏\n与辅助工具面板", 8, 12, System.Drawing.Color.Silver, size: 8, width: 136);
+            _ = new Client.MirUi.MirSkinScrollBar { Parent = w5, Theme = theme, Location = new System.Drawing.Point(c5.Right - 14, c5.Y + 2), Size = new System.Drawing.Size(12, c5.Height - 4), Maximum = 10, Value = 3 };
+        }
+
+        static void BuildControlShowcaseColumn(MirControl parent, Client.MirUi.UiThemeKind theme, int x0, int y0, string heading)
+        {
+            var box = new Client.MirUi.MirWindowFrame
+            {
+                Parent = parent, Location = new System.Drawing.Point(x0, y0), Size = new System.Drawing.Size(486, 656),
+                Theme = theme, FooterStyle = Client.MirUi.WindowFooterStyle.Slim, ShowWatermark = true,
+                Title = heading, ShowCloseButton = true, Movable = false,
+            };
+            var c = box.ContentBounds;
+            int lx = c.X + 8;
+            int ly = c.Y + 6;
+            int cw = c.Width - 16;
+
+            // Row 1: Standard 3-Slice Buttons (Normal / Hover / Pressed / Disabled / Accent)
+            AddLabel(box, "1. 标准 3-Slice 按钮（任意宽度 · 中英文自适应）", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            var bN = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(80, 24), Text = "普通态" };
+            var bH = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 86, ly), Size = new System.Drawing.Size(80, 24), Text = "悬停态" };
+            bH.ForcePreviewState(hover: true, pressed: false);
+            var bP = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 172, ly), Size = new System.Drawing.Size(80, 24), Text = "按下态" };
+            bP.ForcePreviewState(hover: false, pressed: true);
+            var bD = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 258, ly), Size = new System.Drawing.Size(80, 24), Text = "禁用态" };
+            bD.ForcePreviewState(hover: false, pressed: false, disabled: true);
+            var bA = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Accent, Location = new System.Drawing.Point(lx + 344, ly), Size = new System.Drawing.Size(96, 24), Text = "锁定目标" };
+            ly += 34;
+
+            // Row 2: Hero Crest Buttons + Slim Buttons
+            AddLabel(box, "2. 纹章主按钮 (Hero) & 紧凑工具按钮 (Slim)", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            _ = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Hero, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(166, 33), Text = "世界地图 WORLD MAP" };
+            var heroH = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Hero, Location = new System.Drawing.Point(lx + 174, ly), Size = new System.Drawing.Size(124, 33), Text = "立即传送" };
+            heroH.ForcePreviewState(hover: true, pressed: false);
+            _ = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Slim, Location = new System.Drawing.Point(lx + 306, ly + 8), Size = new System.Drawing.Size(44, 18), Text = "中文" };
+            var slimH = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Slim, Location = new System.Drawing.Point(lx + 354, ly + 8), Size = new System.Drawing.Size(44, 18), Text = "EN" };
+            slimH.ForcePreviewState(hover: true, pressed: false);
+            _ = new Client.MirUi.MirSkinButton { Parent = box, Theme = theme, Variant = Client.MirUi.MirButtonVariant.Slim, Location = new System.Drawing.Point(lx + 402, ly + 8), Size = new System.Drawing.Size(38, 18), Text = "收起" };
+            ly += 44;
+
+            // Row 3: Tab Bar
+            AddLabel(box, "3. 3-Slice 页签栏 (MirSkinTabBar)", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            var tabs = new Client.MirUi.MirSkinTabBar { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(cw, 24) };
+            tabs.SetTabs("全部任务", "主线剧情", "附近怪物(6)", "在线玩家(2)");
+            tabs.SelectedIndex = 2;
+            ly += 34;
+
+            // Row 4: SectionHeader & Dividers
+            AddLabel(box, "4. 区域标题条 & 水平/垂直分隔线", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            _ = new Client.MirUi.MirSectionHeader { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(cw, 22), Text = "NPC / 传送点列表 · SectionHeader" };
+            ly += 28;
+            _ = new Client.MirUi.MirDivider { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(cw, 6) };
+            ly += 16;
+
+            // Row 5: CheckBoxes + Text Inputs
+            AddLabel(box, "5. 复选框 & 输入框（普通 / 聚焦高亮）", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            _ = new Client.MirUi.MirSkinCheckBox { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly + 3), Size = new System.Drawing.Size(110, 18), Text = "仅看在线", Checked = true };
+            _ = new Client.MirUi.MirSkinCheckBox { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 112, ly + 3), Size = new System.Drawing.Size(106, 18), Text = "自动拾取", Checked = false };
+            _ = new Client.MirUi.MirSkinInput { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 220, ly), Size = new System.Drawing.Size(106, 24), Placeholder = "搜索物品..." };
+            var inpFocus = new Client.MirUi.MirSkinInput { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 332, ly), Size = new System.Drawing.Size(108, 24), Text = "屠龙宝刀", ForceFocusedPreview = true };
+            _ = inpFocus;
+            ly += 34;
+
+            // Row 6: Progress Bars (Standard & Slim)
+            AddLabel(box, "6. 金属质感进度条 (HP / MP / XP / Gold / Slim)", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            _ = new Client.MirUi.MirSkinProgressBar { Parent = box, Theme = theme, Tone = Client.MirUi.MirProgressTone.Hp, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(214, 18), Ratio = 0.78f, LabelText = "HP 780 / 1000" };
+            _ = new Client.MirUi.MirSkinProgressBar { Parent = box, Theme = theme, Tone = Client.MirUi.MirProgressTone.Mp, Location = new System.Drawing.Point(lx + 224, ly), Size = new System.Drawing.Size(214, 18), Ratio = 0.52f, LabelText = "MP 312 / 600" };
+            ly += 24;
+            _ = new Client.MirUi.MirSkinProgressBar { Parent = box, Theme = theme, Tone = Client.MirUi.MirProgressTone.Xp, Location = new System.Drawing.Point(lx, ly), Size = new System.Drawing.Size(214, 16), Ratio = 0.64f, LabelText = "EXP 64.0%" };
+            _ = new Client.MirUi.MirSkinProgressBar { Parent = box, Theme = theme, Style = Client.MirUi.MirProgressStyle.Slim, Tone = Client.MirUi.MirProgressTone.Gold, Location = new System.Drawing.Point(lx + 224, ly + 3), Size = new System.Drawing.Size(214, 10), Ratio = 0.85f };
+            ly += 28;
+
+            // Row 7: Item Slots + Inset Box + Scrollbar
+            AddLabel(box, "7. 物品格（普通 / 悬停 / 选中）+ 内凹框 + 滚动条", lx, ly, System.Drawing.Color.Silver, size: 8, width: cw);
+            ly += 20;
+            int[] sampleImgs = { 1, 20, 45, 70, 100 };
+            for (int i = 0; i < 5; i++)
+            {
+                int imgIdx = GameScene.ItemInfoList.Count > i ? GameScene.ItemInfoList[Math.Min(i * 12, GameScene.ItemInfoList.Count - 1)].Image : sampleImgs[i];
+                var slot = new Client.MirUi.MirItemSlot
+                {
+                    Parent = box, Theme = theme,
+                    Location = new System.Drawing.Point(lx + i * 44, ly),
+                    ItemImageIndex = imgIdx,
+                    Count = i == 3 ? 25 : 1,
+                    ForceHoverPreview = (i == 1),
+                    Selected = (i == 2),
+                };
+                _ = slot;
+            }
+            var demoInset = new Client.MirUi.MirInsetBox { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 230, ly), Size = new System.Drawing.Size(192, 118) };
+            AddLabel(demoInset, "• 比奇城安全区 (332,268)\n• 武器店老板 (297,303)\n• 药店掌柜 (324,291)\n• 仓库保管员 (301,257)\n• 边界村传送员 (288,615)", 10, 8, System.Drawing.Color.FromArgb(228, 224, 212), size: 8, width: 172);
+            _ = new Client.MirUi.MirSkinScrollBar { Parent = box, Theme = theme, Location = new System.Drawing.Point(lx + 426, ly), Size = new System.Drawing.Size(12, 118), Maximum = 10, Value = 4 };
+
+            // Floating Tooltip under slots
+            _ = new Client.MirUi.MirTooltipFrame
+            {
+                Parent = box, Theme = theme, Location = new System.Drawing.Point(lx, ly + 42), Size = new System.Drawing.Size(218, 76),
+                Title = "井中月 (极品)", Body = "攻击 7-25 · 准确 +2\n重量 58 · 需要等级 28",
+            };
+        }
+
         static string BuildComponentsPage()
         {
-            string[] components = { "component-frames", "component-buttons", "component-labels", "component-icons",
-                                    "component-slice950", "component-slice960", "component-slice961", "component-slicesize",
-                                    "component-sliceparts" };
+            string[] components = {
+                "component-uikit-ab961",
+                "component-uikit-windows",
+                "component-uikit-controls",
+                "component-uikit-tooltips",
+                "component-uikit-hud-chat",
+                "component-uikit-char-inv",
+                "component-uikit-skill-trade",
+                "component-uikit-login-select",
+                "component-uikit-npc-shop",
+                "component-uikit-quest-mail",
+                "component-uikit-guild-social",
+                "component-uikit-storage-market",
+                "component-uikit-map-option",
+                "component-uikit-mobile-hud",
+                "component-uikit-mobile-skills",
+                "component-slice961",
+                "component-slice950",
+                "component-slicesize",
+                "component-buttons",
+                "component-labels",
+                "component-icons",
+            };
             var sb = new System.Text.StringBuilder();
             sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Crystal UI Components</title><style>");
             sb.Append("body{background:#0d0f15;color:#d8cba6;font-family:monospace;margin:16px}");
-            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220;width:820px}");
-            sb.Append("img{image-rendering:auto;display:block;max-width:800px;height:auto;background:#0d0f15}");
+            sb.Append("h1{font-size:18px} .card{display:inline-block;vertical-align:top;margin:10px;padding:10px;background:#16181f;border:1px solid #3a3220;width:1060px}");
+            sb.Append("img{image-rendering:auto;display:block;max-width:1040px;height:auto;background:#0d0f15}");
             sb.Append("button{background:#26201a;color:#e2b48a;border:1px solid #6a5a34;margin-right:4px;cursor:pointer}");
             sb.Append("button.on{background:#5a4a24;color:#ffe8b0}");
             sb.Append(".err{color:#e08a8a;font-size:12px;display:none}");

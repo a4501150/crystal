@@ -6957,4 +6957,109 @@ namespace ServerPackets
             }
         }
     }
+
+    public sealed class InventorySorted : Packet
+    {
+        public override short Index => (short)ServerPacketIds.InventorySorted;
+        public override bool Observable => false;
+        public UserItem[] Inventory;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            int count = reader.ReadInt32();
+            Inventory = new UserItem[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (!reader.ReadBoolean()) continue;
+                Inventory[i] = new UserItem(reader);
+            }
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            int count = Inventory?.Length ?? 0;
+            writer.Write(count);
+            for (int i = 0; i < count; i++)
+            {
+                writer.Write(Inventory[i] != null);
+                if (Inventory[i] != null)
+                    Inventory[i].Save(writer);
+            }
+        }
+    }
+
+    public sealed class StorageSorted : Packet
+    {
+        public override short Index => (short)ServerPacketIds.StorageSorted;
+        public override bool Observable => false;
+        public UserItem[] Storage;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            int count = reader.ReadInt32();
+            Storage = new UserItem[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (!reader.ReadBoolean()) continue;
+                Storage[i] = new UserItem(reader);
+            }
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            int count = Storage?.Length ?? 0;
+            writer.Write(count);
+            for (int i = 0; i < count; i++)
+            {
+                writer.Write(Storage[i] != null);
+                if (Storage[i] != null)
+                    Storage[i].Save(writer);
+            }
+        }
+    }
+
+    public sealed class StorageGoldChanged : Packet
+    {
+        public override short Index => (short)ServerPacketIds.StorageGoldChanged;
+        public override bool Observable => false;
+        public uint StorageGold;
+
+        protected override void ReadPacket(BinaryReader reader) => StorageGold = reader.ReadUInt32();
+        protected override void WritePacket(BinaryWriter writer) => writer.Write(StorageGold);
+    }
+
+    public sealed class HideHelmetChanged : Packet
+    {
+        public override short Index => (short)ServerPacketIds.HideHelmetChanged;
+        public uint ObjectID;
+        public bool HideHelmet;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            ObjectID = reader.ReadUInt32();
+            HideHelmet = reader.ReadBoolean();
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(ObjectID);
+            writer.Write(HideHelmet);
+        }
+    }
+
+    public sealed class ReputationInfo : Packet
+    {
+        public override short Index => (short)ServerPacketIds.ReputationInfo;
+        public override bool Observable => false;
+        public int Reputation;
+        public string ActiveTitle = string.Empty;
+
+        protected override void ReadPacket(BinaryReader reader)
+        {
+            Reputation = reader.ReadInt32();
+            ActiveTitle = reader.ReadString();
+        }
+        protected override void WritePacket(BinaryWriter writer)
+        {
+            writer.Write(Reputation);
+            writer.Write(ActiveTitle ?? string.Empty);
+        }
+    }
 }

@@ -1,5 +1,6 @@
 ﻿using Client.MirGraphics;
 using Client.MirScenes;
+using Client.MirUi;
 using SlimDX;
 
 namespace Client.MirControls
@@ -8,7 +9,7 @@ namespace Client.MirControls
     {
         public UserItem Item;
 
-        public MirLabel NameLabel, PriceLabel, CountLabel;
+        public MirLabel NameLabel, StatLabel, PriceLabel, CountLabel;
         public bool UsePearls = false;
         public bool Recipe = false;
 
@@ -17,33 +18,60 @@ namespace Client.MirControls
 
         public MirGoodsCell()
         {
-            Size = new Size(205, 32);
-            BorderColour = Color.Lime;
+            Size = new Size(422, 39);
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
+            BorderColour = Color.FromArgb(230, 218, 178, 92);
 
             NameLabel = new MirLabel
             {
-                AutoSize = true,
+                AutoSize = false,
                 Parent = this,
                 NotControl = true,
-                Location = new Point(44, 0),
+                Location = new Point(48, 3),
+                Size = new Size(210, 17),
+                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(236, 236, 240),
+                OutLine = true,
+            };
+
+            StatLabel = new MirLabel
+            {
+                AutoSize = false,
+                Parent = this,
+                NotControl = true,
+                Location = new Point(48, 21),
+                Size = new Size(240, 15),
+                Font = new Font(Settings.FontName, 7.2F),
+                ForeColour = Color.FromArgb(174, 178, 188),
+                OutLine = true,
             };
 
             CountLabel = new MirLabel
             {
-                AutoSize = true,
+                AutoSize = false,
                 Parent = this,
                 NotControl = true,
-                DrawControlTexture = true,
-                Location = new Point(23, 17),
-                ForeColour = Color.Yellow,
+                DrawControlTexture = false,
+                Location = new Point(6, 20),
+                Size = new Size(32, 14),
+                DrawFormat = TextFormatFlags.Right | TextFormatFlags.Bottom,
+                Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 240, 168),
+                OutLine = true,
             };
 
             PriceLabel = new MirLabel
             {
-                AutoSize = true,
+                AutoSize = false,
                 Parent = this,
                 NotControl = true,
-                Location = new Point(44, 14),
+                Location = new Point(Size.Width - 122, 10),
+                Size = new Size(112, 18),
+                DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 216, 112),
+                OutLine = true,
             };
 
             NewIcon = new MirImageControl
@@ -51,7 +79,7 @@ namespace Client.MirControls
                 Index = 550,
                 Library = Libraries.Prguse,
                 Parent = this,
-                Location = new Point(190, 5),
+                Location = new Point(Size.Width - 138, 10),
                 NotControl = true,
                 Visible = false
             };
@@ -60,12 +88,69 @@ namespace Client.MirControls
             AfterDraw += (o, e) => DrawItem();
         }
 
+        protected override void OnSizeChanged()
+        {
+            base.OnSizeChanged();
+            if (PriceLabel != null)
+                PriceLabel.Location = new Point(Math.Max(140, Size.Width - 122), 10);
+            if (NameLabel != null)
+                NameLabel.Size = new Size(Math.Max(90, Size.Width - 178), 17);
+            if (StatLabel != null)
+                StatLabel.Size = new Size(Math.Max(90, Size.Width - 178), 15);
+            if (NewIcon != null)
+                NewIcon.Location = new Point(Math.Max(120, Size.Width - 138), 10);
+        }
+
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+            int x = DisplayLocation.X, y = DisplayLocation.Y;
+            bool hovered = MouseControl == this || (MouseControl != null && MouseControl.Parent == this);
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, Border ? "input_focus" : "inset", x, y, Size.Width, Size.Height);
+            if (Border)
+            {
+                DXManager.FillRect(new Rectangle(x + 3, y + 3, Math.Max(1, Size.Width - 6), Math.Max(1, Size.Height - 6)), Color.FromArgb(62, 168, 124, 46));
+            }
+            else if (hovered)
+            {
+                DXManager.FillRect(new Rectangle(x + 3, y + 3, Math.Max(1, Size.Width - 6), Math.Max(1, Size.Height - 6)), Color.FromArgb(34, 152, 118, 56));
+            }
+            UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", x + 4, y + 2, 36, Math.Max(30, Size.Height - 4));
+            base.DrawControl();
+        }
+
+        private static string BuildStatSummary(UserItem item)
+        {
+            var info = item?.Info;
+            if (info == null) return string.Empty;
+
+            var parts = new List<string>(3);
+            if (info.Stats[Stat.MaxDC] > 0) parts.Add(UiKitSkin.L($"攻击 {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}", $"DC {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}"));
+            if (info.Stats[Stat.MaxMC] > 0) parts.Add(UiKitSkin.L($"魔法 {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}", $"MC {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}"));
+            if (info.Stats[Stat.MaxSC] > 0) parts.Add(UiKitSkin.L($"道术 {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}", $"SC {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}"));
+            if (info.Stats[Stat.MaxAC] > 0) parts.Add(UiKitSkin.L($"防御 {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}", $"AC {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}"));
+            if (info.Stats[Stat.MaxMAC] > 0) parts.Add(UiKitSkin.L($"魔御 {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}", $"MAC {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}"));
+            if (info.Stats[Stat.HP] > 0 && parts.Count < 2) parts.Add($"HP +{info.Stats[Stat.HP]}");
+            if (info.Stats[Stat.MP] > 0 && parts.Count < 2) parts.Add($"MP +{info.Stats[Stat.MP]}");
+
+            if (info.RequiredType == RequiredType.Level && info.RequiredAmount > 0 && parts.Count < 2)
+                parts.Add(UiKitSkin.L($"需要等级 {info.RequiredAmount}", $"Req Lv.{info.RequiredAmount}"));
+            if (parts.Count == 0 && info.Weight > 0)
+                parts.Add(UiKitSkin.L($"重量 {info.Weight}", $"Weight {info.Weight}"));
+            if (parts.Count == 0)
+                parts.Add(info.Type.ToLocalizedString());
+
+            return string.Join(" · ", parts.Take(2));
+        }
+
         private void Update()
         {
             NewIcon.Visible = false;
 
             if (Item == null || Item.Info == null) return;
             NameLabel.Text = Item.Info.FriendlyName;
+            NameLabel.ForeColour = Border ? Color.FromArgb(255, 228, 134) : Color.FromArgb(236, 236, 240);
+            StatLabel.Text = BuildStatSummary(Item);
             CountLabel.Text = (Item.Count <= 1) ? "" : Item.Count.ToString();
 
             NewIcon.Visible = !Item.IsShopItem || MultipleAvailable;
@@ -77,46 +162,17 @@ namespace Client.MirControls
             else if (Recipe)
             {
                 ClientRecipeInfo recipe = GameScene.RecipeInfoList.SingleOrDefault(x => x.Item.ItemIndex == Item.ItemIndex);
-
-                PriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.PriceGold), (uint)(recipe.Gold * GameScene.NPCRate));
+                uint gold = recipe != null ? (uint)(recipe.Gold * GameScene.NPCRate) : 0;
+                PriceLabel.Text = UiKitSkin.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
             }
             else
             {
-                PriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.PriceGold), (uint)(Item.Price() * GameScene.NPCRate));
+                uint gold = (uint)(Item.Price() * GameScene.NPCRate);
+                PriceLabel.Text = UiKitSkin.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
             }
         }
 
-        protected override Vector2[] BorderInfo
-        {
-            get
-            {
-                if (Size == Size.Empty) return null;
-
-                if (BorderRectangle != DisplayRectangle)
-                {
-                    _borderInfo = new[]
-                        {
-                            new Vector2(DisplayRectangle.Left - 1, DisplayRectangle.Top - 1),
-                            new Vector2(DisplayRectangle.Right, DisplayRectangle.Top - 1),
-
-                            new Vector2(DisplayRectangle.Left - 1, DisplayRectangle.Top - 1),
-                            new Vector2(DisplayRectangle.Left - 1, DisplayRectangle.Bottom),
-
-                            new Vector2(DisplayRectangle.Left - 1, DisplayRectangle.Bottom),
-                            new Vector2(DisplayRectangle.Right, DisplayRectangle.Bottom),
-
-                            new Vector2(DisplayRectangle.Right, DisplayRectangle.Top - 1),
-                            new Vector2(DisplayRectangle.Right, DisplayRectangle.Bottom),
-
-                            new Vector2(DisplayRectangle.Left + 40, DisplayRectangle.Bottom),
-                            new Vector2(DisplayRectangle.Left + 40, DisplayRectangle.Top - 1)
-                        };
-
-                    BorderRectangle = DisplayRectangle;
-                }
-                return _borderInfo;
-            }
-        }
+        protected override Vector2[] BorderInfo => null;
 
         protected override void OnMouseEnter()
         {
@@ -137,7 +193,7 @@ namespace Client.MirControls
             if (Item == null || Item.Info == null) return;
 
             Size size = Libraries.Items.GetTrueSize(Item.Image);
-            Point offSet = new Point((40 - size.Width)/2, (32 - size.Height)/2);
+            Point offSet = new Point(4 + (36 - size.Width) / 2, 2 + (Math.Max(30, Size.Height - 4) - size.Height) / 2);
             Libraries.Items.Draw(Item.Image, offSet.X + DisplayLocation.X, offSet.Y + DisplayLocation.Y);
 
             CountLabel.Draw();

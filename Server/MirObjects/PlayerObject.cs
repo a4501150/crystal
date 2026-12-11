@@ -1920,6 +1920,12 @@ namespace Server.MirObjects
             packet.CreatureSummoned = CreatureSummoned;
 
             Enqueue(packet, c);
+            if (c == Connection)
+            {
+                Enqueue(new S.StorageGoldChanged { StorageGold = Account.StorageGold }, c);
+                Enqueue(new S.HideHelmetChanged { ObjectID = ObjectID, HideHelmet = Info.HideHelmet }, c);
+                Enqueue(new S.ReputationInfo { Reputation = Info.Reputation, ActiveTitle = Info.ActiveTitle ?? string.Empty }, c);
+            }
         }
         private void GetMapInfo(MirConnection c)
         {
@@ -8570,6 +8576,278 @@ namespace Server.MirObjects
             }
 
             Enqueue(new S.UserStorage { Storage = Account.Storage }); // Should be no alter before being sent.
+            Enqueue(new S.StorageGoldChanged { StorageGold = Account.StorageGold });
+        }
+
+        private static void MergeAndSortSlots(UserItem[] slots, int startIndex, int endExclusive)
+        {
+            if (slots == null || endExclusive <= startIndex) return;
+            var items = new List<UserItem>();
+            for (int i = startIndex; i < endExclusive && i < slots.Length; i++)
+            {
+                if (slots[i] != null)
+                {
+                    items.Add(slots[i]);
+                    slots[i] = null;
+                }
+            }
+
+            // Merge partial stacks of identical unbound/compatible stackable items
+            var merged = new List<UserItem>(items.Count);
+            foreach (var it in items)
+            {
+                if (it.Info != null && it.Info.StackSize > 1 && it.Count < it.Info.StackSize)
+                {
+                    for (int m = 0; m < merged.Count && it.Count > 0; m++)
+                    {
+                        var dst = merged[m];
+                        if (dst.Info != it.Info || dst.Count >= dst.Info.StackSize) continue;
+                        if (dst.SoulBoundId != it.SoulBoundId) continue;
+                        ushort space = (ushort)(dst.Info.StackSize - dst.Count);
+                        ushort move = Math.Min(space, it.Count);
+                        dst.Count += move;
+                        it.Count -= move;
+                    }
+                    if (it.Count == 0) continue;
+                }
+                merged.Add(it);
+            }
+
+            merged.Sort((a, b) =>
+            {
+                int typeCmp = ((int)(a.Info?.Type ?? 0)).CompareTo((int)(b.Info?.Type ?? 0));
+                if (typeCmp != 0) return typeCmp;
+                int gradeCmp = ((int)(b.Info?.Grade ?? 0)).CompareTo((int)(a.Info?.Grade ?? 0));
+                if (gradeCmp != 0) return gradeCmp;
+                int idxCmp = a.ItemIndex.CompareTo(b.ItemIndex);
+                if (idxCmp != 0) return idxCmp;
+                return a.UniqueID.CompareTo(b.UniqueID);
+            });
+
+            int slot = startIndex;
+            for (int i = 0; i < merged.Count && slot < endExclusive && slot < slots.Length; i++, slot++)
+                slots[slot] = merged[i];
+        }
+
+        public void SortInventory()
+        {
+            if (Dead || TradePartner != null) return;
+
+            const int beltSize = 6;
+            if (Info.Inventory.Length <= beltSize) return;
+            MergeAndSortSlots(Info.Inventory, beltSize, Info.Inventory.Length);
+            Envir.MarkPlayerDirty(this);
+            Enqueue(new S.InventorySorted { Inventory = Info.Inventory });
+        }
+
+        public void SortStorage()
+        {
+            if (Dead || Account == null) return;
+            if (Settings.RequireStoragePassword && Account.HasStoragePassword && !StorageUnlocked) return;
+
+            int activeLen = Account.HasExpandedStorage || Account.ExpandedStorageExpiryDate > Envir.Now
+                ? Account.Storage.Length
+                : Math.Min(Globals.StorageGridSize, Account.Storage.Length);
+            MergeAndSortSlots(Account.Storage, 0, activeLen);
+            Envir.MarkPlayerDirty(this);
+            Enqueue(new S.StorageSorted { Storage = Account.Storage });
+        }
+
+        public void StorageGoldChange(bool deposit, uint amount)
+        {
+            if (Dead || Account == null || amount == 0) return;
+            if (Settings.RequireStoragePassword && Account.HasStoragePassword && !StorageUnlocked) return;
+
+            if (deposit)
+            {
+                if (amount > Account.Gold) amount = Account.Gold;
+                if (amount == 0) return;
+                ulong room = uint.MaxValue - (ulong)Account.StorageGold;
+                if (amount > room) amount = (uint)room;
+                if (amount == 0) return;
+
+                Account.Gold -= amount;
+                Account.StorageGold += amount;
+                Enqueue(new S.LoseGold { Gold = amount });
+                Enqueue(new S.StorageGoldChanged { StorageGold = Account.StorageGold });
+                Envir.MarkPlayerDirty(this);
+            }
+            else
+            {
+                if (amount > Account.StorageGold) amount = Account.StorageGold;
+                if (amount == 0) return;
+                ulong room = uint.MaxValue - (ulong)Account.Gold;
+                if (amount > room) amount = (uint)room;
+                if (amount == 0) return;
+
+                Account.StorageGold -= amount;
+                Account.Gold += amount;
+                Enqueue(new S.GainedGold { Gold = amount });
+                Enqueue(new S.StorageGoldChanged { StorageGold = Account.StorageGold });
+                Envir.MarkPlayerDirty(this);
+            }
+        }
+
+        public void ToggleHideHelmet(bool hide)
+        {
+            if (Info == null) return;
+            Info.HideHelmet = hide;
+            Envir.MarkPlayerDirty(this);
+            Broadcast(new S.HideHelmetChanged { ObjectID = ObjectID, HideHelmet = hide });
+            Enqueue(new S.HideHelmetChanged { ObjectID = ObjectID, HideHelmet = hide });
+        }
+
+        public void RepairAllItems(bool special)
+        {
+            if (Dead || NPCPage == null) return;
+            bool allowSpecial = special && String.Equals(NPCPage.Key, NPCScript.SRepairKey, StringComparison.CurrentCultureIgnoreCase);
+            bool allowNormal = !special && String.Equals(NPCPage.Key, NPCScript.RepairKey, StringComparison.CurrentCultureIgnoreCase);
+            if (!allowSpecial && !allowNormal)
+            {
+                // Allow RepairAll from either normal Repair or SRepair NPC page using that page's mode
+                if (String.Equals(NPCPage.Key, NPCScript.SRepairKey, StringComparison.CurrentCultureIgnoreCase))
+                    special = true;
+                else if (String.Equals(NPCPage.Key, NPCScript.RepairKey, StringComparison.CurrentCultureIgnoreCase))
+                    special = false;
+                else
+                    return;
+            }
+
+            NPCObject npc = null;
+            for (int n = 0; n < CurrentMap.NPCs.Count; n++)
+            {
+                var ob = CurrentMap.NPCs[n];
+                if (ob.ObjectID != NPCObjectID) continue;
+                if (!Functions.InRange(ob.CurrentLocation, CurrentLocation, Globals.DataRange)) return;
+                npc = ob;
+                break;
+            }
+            if (npc == null) return;
+
+            NPCScript script = NPCScript.Get(NPCScriptID);
+            if (script == null) return;
+
+            int repairedCount = 0;
+            uint totalCost = 0;
+            for (int i = 0; i < Info.Equipment.Length; i++)
+            {
+                UserItem temp = Info.Equipment[i];
+                if (temp == null || temp.Info == null || temp.CurrentDura >= temp.MaxDura) continue;
+                if (temp.Info.Bind.HasFlag(BindMode.DontRepair) || (temp.Info.Bind.HasFlag(BindMode.NoSRepair) && special)) continue;
+                if (script.Types.Count != 0 && !script.Types.Contains(temp.Info.Type)) continue;
+
+                uint cost = special
+                    ? (uint)(temp.RepairPrice() * 3 * script.PriceRate(this))
+                    : (uint)(temp.RepairPrice() * script.PriceRate(this));
+                uint baseCost = special
+                    ? (uint)(temp.RepairPrice() * 3 * script.PriceRate(this, true))
+                    : (uint)(temp.RepairPrice() * script.PriceRate(this, true));
+
+                if (cost > Account.Gold) break;
+
+                Account.Gold -= cost;
+                totalCost += cost;
+                Enqueue(new S.LoseGold { Gold = cost });
+                if (npc.Conq != null) npc.Conq.GuildInfo.GoldStorage += (cost - baseCost);
+
+                if (!special) temp.MaxDura = (ushort)Math.Max(0, temp.MaxDura - (temp.MaxDura - temp.CurrentDura) / 30);
+                temp.CurrentDura = temp.MaxDura;
+                temp.DuraChanged = false;
+                Enqueue(new S.ItemRepaired { UniqueID = temp.UniqueID, MaxDura = temp.MaxDura, CurrentDura = temp.CurrentDura });
+                repairedCount++;
+            }
+
+            if (repairedCount > 0)
+            {
+                Envir.MarkPlayerDirty(this);
+                RefreshStats();
+                bool zh = string.Equals(Connection?.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+                ReceiveChat(zh
+                    ? $"已修理全身 {repairedCount} 件装备，花费 {totalCost:N0} 金币。"
+                    : $"Repaired {repairedCount} equipped item(s) for {totalCost:N0} gold.", ChatType.Hint);
+            }
+        }
+
+        public void CollectAllMail()
+        {
+            if (Dead || Info?.Mail == null) return;
+            int collected = 0;
+            for (int i = 0; i < Info.Mail.Count; i++)
+            {
+                var mail = Info.Mail[i];
+                if (mail == null || mail.Collected) continue;
+                if (mail.Gold == 0 && (mail.Items == null || mail.Items.Count == 0)) continue;
+                if (mail.Gold > 0 && !CanGainGold(mail.Gold)) break;
+                if (mail.Items != null && mail.Items.Count > 0 && !CanGainItems(mail.Items.ToArray())) break;
+
+                if (mail.Items != null)
+                {
+                    for (int j = 0; j < mail.Items.Count; j++)
+                        GainItem(mail.Items[j]);
+                    mail.Items.Clear();
+                }
+                if (mail.Gold > 0)
+                {
+                    GainGold(mail.Gold);
+                    mail.Gold = 0;
+                }
+                if (!mail.Opened)
+                    mail.DateOpened = Envir.Now;
+                mail.Collected = true;
+                collected++;
+            }
+
+            if (collected > 0)
+            {
+                Envir.MarkPlayerDirty(this);
+                Enqueue(new S.ParcelCollected { Result = 1 });
+                GetMail();
+            }
+        }
+
+        public void DeleteReadMail()
+        {
+            if (Dead || Info?.Mail == null) return;
+            int removed = Info.Mail.RemoveAll(m => m != null && m.Opened && !m.Locked && m.Gold == 0 && (m.Items == null || m.Items.Count == 0));
+            if (removed > 0)
+            {
+                Envir.MarkPlayerDirty(this);
+                GetMail();
+            }
+        }
+
+        public void GainReputation(int delta)
+        {
+            if (delta <= 0 || Info == null) return;
+            int oldRep = Info.Reputation;
+            Info.Reputation = (int)Math.Min(int.MaxValue, (long)Info.Reputation + delta);
+            if (string.IsNullOrEmpty(Info.ActiveTitle))
+                Info.ActiveTitle = "novice";
+
+            Envir.MarkPlayerDirty(this);
+            Enqueue(new S.ReputationInfo { Reputation = Info.Reputation, ActiveTitle = Info.ActiveTitle });
+
+            foreach (var t in Shared.Data.TitleCatalog.All)
+            {
+                if (oldRep < t.MinReputation && Info.Reputation >= t.MinReputation)
+                {
+                    bool zh = string.Equals(Connection?.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+                    ReceiveChat(zh
+                        ? $"恭喜解锁新称号：【{t.NameZh}】（声望达到 {t.MinReputation:N0}）！"
+                        : $"Unlocked new title: [{t.NameEn}] ({t.MinReputation:N0} Reputation)!", ChatType.Hint);
+                }
+            }
+        }
+
+        public void SetActiveTitle(string titleId)
+        {
+            if (Info == null) return;
+            titleId = titleId ?? string.Empty;
+            if (!Shared.Data.TitleCatalog.IsUnlocked(titleId, Info.Reputation)) return;
+
+            Info.ActiveTitle = titleId;
+            Envir.MarkPlayerDirty(this);
+            Enqueue(new S.ReputationInfo { Reputation = Info.Reputation, ActiveTitle = Info.ActiveTitle });
         }
 
         public void ResetStorageUnlock()
@@ -11873,6 +12151,7 @@ namespace Server.MirObjects
             GainGold((uint)(quest.Info.GoldReward * Settings.DropRate));
             GainExp((uint)(quest.Info.ExpReward * Settings.ExpRate));
             GainCredit(quest.Info.CreditReward);
+            GainReputation(25 + Math.Max(0, quest.Info.RequiredMinLevel));
 
             CallDefaultNPC(DefaultNPCType.OnFinishQuest, questIndex);
         }

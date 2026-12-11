@@ -21,6 +21,8 @@ namespace Client.MirScenes.Dialogs
         public bool IsMonster;
         public bool IsBoss;
         public bool IsHostilePlayer;
+        public MonsterType Rarity = MonsterType.Normal;
+        public Color NameColour = Color.White;
     }
 
     /// <summary>
@@ -30,22 +32,23 @@ namespace Client.MirScenes.Dialogs
     /// </summary>
     public sealed class TargetSelectorDialog : MirControl
     {
-        private const int PanelWidth = 176;
-        private const int HeaderHeight = 24;
-        private const int TabBarHeight = 24;
+        private const int PanelWidth = 204;
+        private const int HeaderHeight = 34;
+        private const int TabBarHeight = 26;
         private const int RowHeight = 24;
         private const int MaxRows = 6;
-        private const int FooterHeight = 28;
-        private const int ExpandedHeight = HeaderHeight + TabBarHeight + (RowHeight * MaxRows) + FooterHeight + 8;
+        private const int FooterHeight = 36;
+        private const int ExpandedHeight = HeaderHeight + TabBarHeight + (RowHeight * MaxRows) + FooterHeight + 16;
 
+        private UiThemeKind _theme = UiKit.DefaultTheme;
         private readonly MirLabel _titleLabel;
-        private readonly MirLabel _langButton;
-        private readonly MirLabel _collapseButton;
-        private readonly MirLabel _monsterTab;
-        private readonly MirLabel _playerTab;
+        private readonly MirSkinButton _langButton;
+        private readonly MirSkinButton _collapseButton;
+        private readonly MirSkinButton _monsterTab;
+        private readonly MirSkinButton _playerTab;
         private readonly MirLabel _emptyLabel;
-        private readonly MirLabel _lockButton;
-        private readonly MirLabel _atkButton;
+        private readonly MirSkinButton _lockButton;
+        private readonly MirSkinButton _atkButton;
 
         /// <summary>自动攻击 auto-attack mode: auto-attack nearby monsters nearest-first until cancelled.</summary>
         public bool AutoAttackActive { get; private set; }
@@ -81,15 +84,16 @@ namespace Client.MirScenes.Dialogs
         private sealed class RowSlot
         {
             public MirControl HitBox;
-            public MirLabel NameLabel;
+            public MirRichTextLine NameLine;
             public MirLabel DistLabel;
             public TargetEntrySnapshot Bound;
+            public string LastNameKey;
         }
 
         public TargetSelectorDialog()
         {
             Size = new Size(PanelWidth, ExpandedHeight);
-            Location = new Point(Settings.ScreenWidth - PanelWidth - 4, Settings.ScreenHeight - ExpandedHeight - 140);
+            Location = new Point(Settings.ScreenWidth - PanelWidth - 4, Settings.ScreenHeight - ExpandedHeight - 166);
             BackColour = Color.Transparent;
             DrawControlTexture = false;
             Movable = true;
@@ -98,85 +102,79 @@ namespace Client.MirScenes.Dialogs
             _titleLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(8, 3),
-                Size = new Size(92, 18),
+                Location = new Point(16, 4),
+                Size = new Size(106, 22),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(236, 204, 126),
+                ForeColour = Color.FromArgb(244, 224, 174),
                 BackColour = Color.Transparent,
                 OutLine = true,
                 NotControl = true,
             };
 
-            _langButton = new MirLabel
+            _langButton = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(PanelWidth - 62, 3),
-                Size = new Size(34, 18),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Theme = _theme,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(PanelWidth - 72, 6),
+                Size = new Size(36, 17),
                 Font = new Font(Settings.FontName, 7.5F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(245, 224, 172),
-                BackColour = Color.Transparent,
-                OutLine = true,
             };
             _langButton.Click += (o, e) =>
             {
                 string next = IsChinese() ? "English" : "Chinese";
                 GameScene.Scene?.SwitchLanguage(next);
             };
-            _langButton.MouseEnter += (o, e) => _langButton.ForeColour = Color.White;
-            _langButton.MouseLeave += (o, e) => _langButton.ForeColour = Color.FromArgb(245, 224, 172);
 
-            _collapseButton = new MirLabel
+            _collapseButton = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(PanelWidth - 24, 3),
-                Size = new Size(20, 18),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(215, 198, 156),
-                BackColour = Color.Transparent,
-                OutLine = true,
+                Theme = _theme,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(PanelWidth - 33, 6),
+                Size = new Size(20, 17),
+                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
                 Text = "−",
             };
             _collapseButton.Click += (o, e) => SetCollapsed(!_collapsed);
 
-            int tabW = (PanelWidth - 12) / 2;
-            _monsterTab = new MirLabel
+            int sidePad = 14;
+            int innerW = PanelWidth - sidePad * 2;
+            int tabW = (innerW - 6) / 2;
+            _monsterTab = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(4, HeaderHeight + 2),
-                Size = new Size(tabW, 20),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Theme = _theme,
+                Location = new Point(sidePad, HeaderHeight + 4),
+                Size = new Size(tabW, 22),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = Color.White,
-                BackColour = Color.Transparent,
-                OutLine = true,
+                Selected = true,
             };
             _monsterTab.Click += (o, e) => SetActiveTab(TargetTabKind.Monsters);
 
-            _playerTab = new MirLabel
+            _playerTab = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(8 + tabW, HeaderHeight + 2),
-                Size = new Size(tabW, 20),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Theme = _theme,
+                Location = new Point(sidePad + tabW + 6, HeaderHeight + 4),
+                Size = new Size(innerW - tabW - 6, 22),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(182, 186, 198),
-                BackColour = Color.Transparent,
-                OutLine = true,
+                Selected = false,
             };
             _playerTab.Click += (o, e) => SetActiveTab(TargetTabKind.Players);
 
-            int listTop = HeaderHeight + TabBarHeight + 2;
+            int listTop = HeaderHeight + TabBarHeight + 4;
+            int listH = MaxRows * RowHeight + 8;
+
             for (int i = 0; i < MaxRows; i++)
             {
                 int rowIndex = i;
                 var hit = new MirControl
                 {
                     Parent = this,
-                    Location = new Point(4, listTop + i * RowHeight),
-                    Size = new Size(PanelWidth - 8, RowHeight - 2),
+                    Location = new Point(sidePad + 4, listTop + 4 + i * RowHeight),
+                    Size = new Size(innerW - 8, RowHeight - 2),
                     BackColour = Color.Transparent,
                     DrawControlTexture = false,
                     Visible = false,
@@ -185,15 +183,12 @@ namespace Client.MirScenes.Dialogs
                 hit.MouseEnter += (o, e) => _hoveredRow = rowIndex;
                 hit.MouseLeave += (o, e) => { if (_hoveredRow == rowIndex) _hoveredRow = -1; };
 
-                var nameLbl = new MirLabel
+                var nameLine = new MirRichTextLine
                 {
                     Parent = hit,
-                    Location = new Point(12, 1),
-                    Size = new Size(PanelWidth - 54, 17),
-                    DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
+                    Location = new Point(6, 1),
+                    Size = new Size(innerW - 44, 16),
                     Font = new Font(Settings.FontName, 8F),
-                    ForeColour = Color.White,
-                    BackColour = Color.Transparent,
                     OutLine = true,
                     NotControl = true,
                 };
@@ -201,8 +196,8 @@ namespace Client.MirScenes.Dialogs
                 var distLbl = new MirLabel
                 {
                     Parent = hit,
-                    Location = new Point(PanelWidth - 44, 1),
-                    Size = new Size(34, 17),
+                    Location = new Point(innerW - 40, 0),
+                    Size = new Size(28, 16),
                     DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Right,
                     Font = new Font(Settings.FontName, 7.5F),
                     ForeColour = Color.FromArgb(196, 198, 206),
@@ -211,51 +206,60 @@ namespace Client.MirScenes.Dialogs
                     NotControl = true,
                 };
 
-                _rows[i] = new RowSlot { HitBox = hit, NameLabel = nameLbl, DistLabel = distLbl };
+                _rows[i] = new RowSlot { HitBox = hit, NameLine = nameLine, DistLabel = distLbl };
             }
 
             _emptyLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(8, listTop + 48),
-                Size = new Size(PanelWidth - 16, 22),
+                Location = new Point(sidePad + 6, listTop + listH / 2 - 11),
+                Size = new Size(innerW - 12, 22),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = Color.FromArgb(148, 152, 164),
+                ForeColour = Color.FromArgb(156, 160, 172),
                 BackColour = Color.Transparent,
                 OutLine = true,
                 NotControl = true,
             };
 
-            int footerY = listTop + MaxRows * RowHeight + 3;
-            int halfW = (PanelWidth - 16) / 2;
-            _lockButton = new MirLabel
+            int footerY = ExpandedHeight - FooterHeight + 7;
+            int halfW = (innerW - 6) / 2;
+            _lockButton = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(6, footerY),
-                Size = new Size(halfW, FooterHeight - 5),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(245, 222, 162),
-                BackColour = Color.Transparent,
-                OutLine = true,
+                Theme = _theme,
+                Location = new Point(sidePad, footerY),
+                Size = new Size(halfW, 22),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
             };
             _lockButton.Click += (o, e) => ToggleLock();
 
-            _atkButton = new MirLabel
+            _atkButton = new MirSkinButton
             {
                 Parent = this,
-                Location = new Point(6 + halfW + 4, footerY),
-                Size = new Size(halfW, FooterHeight - 5),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(232, 206, 146),
-                BackColour = Color.Transparent,
-                OutLine = true,
+                Theme = _theme,
+                Location = new Point(sidePad + halfW + 6, footerY),
+                Size = new Size(innerW - halfW - 6, 22),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
             };
             _atkButton.Click += (o, e) => ToggleAutoAttack();
 
             RefreshLocalizedChrome();
+        }
+
+        public UiThemeKind Theme => _theme;
+
+        public void SetTheme(UiThemeKind theme)
+        {
+            _theme = theme;
+            _langButton.Theme = theme;
+            _collapseButton.Theme = theme;
+            _monsterTab.Theme = theme;
+            _playerTab.Theme = theme;
+            _lockButton.Theme = theme;
+            _atkButton.Theme = theme;
+            _titleLabel.ForeColour = Color.FromArgb(244, 224, 174);
+            Redraw();
         }
 
         private static bool IsChinese() =>
@@ -482,6 +486,8 @@ namespace Client.MirScenes.Dialogs
                         PercentHealth = mob.PercentHealth > 0 ? mob.PercentHealth : (byte)100,
                         IsMonster = true,
                         IsBoss = isBoss,
+                        Rarity = mob.Rarity,
+                        NameColour = ResolveWorldNameColor(mob),
                     });
                 }
                 else if (ob is PlayerObject player)
@@ -495,6 +501,7 @@ namespace Client.MirScenes.Dialogs
                         PercentHealth = player.PercentHealth > 0 ? player.PercentHealth : (byte)100,
                         IsMonster = false,
                         IsHostilePlayer = hostile,
+                        NameColour = (player.NameColour.A > 0 && !player.NameColour.IsEmpty) ? player.NameColour : Color.White,
                     });
                 }
             }
@@ -503,6 +510,8 @@ namespace Client.MirScenes.Dialogs
             {
                 int bossCmp = b.IsBoss.CompareTo(a.IsBoss);
                 if (bossCmp != 0) return bossCmp;
+                int rarityCmp = b.Rarity.CompareTo(a.Rarity);
+                if (rarityCmp != 0) return rarityCmp;
                 int distCmp = a.Distance.CompareTo(b.Distance);
                 return distCmp != 0 ? distCmp : a.ObjectId.CompareTo(b.ObjectId);
             });
@@ -536,16 +545,45 @@ namespace Client.MirScenes.Dialogs
                     slot.HitBox.Visible = true;
 
                     bool isLocked = item.ObjectId == LockedTargetId;
-                    string prefix = item.IsBoss ? "◆ " : string.Empty;
-                    string displayName = isLocked
-                        ? $">>{prefix}{TruncateName(item.Name, 8)}<<"
-                        : prefix + TruncateName(item.Name, 9);
-                    if (slot.NameLabel.Text != displayName)
-                        slot.NameLabel.Text = displayName;
+                    bool isSelected = item.ObjectId == SelectedTargetId || item.ObjectId == MapObject.TargetObjectID;
+                    string prefix = item.IsBoss ? "◆" : string.Empty;
+                    int maxChars = isLocked ? 8 : (isSelected ? 9 : 10);
+                    string shortName = prefix + TruncateName(item.Name, maxChars);
+                    Color nameColor = (item.NameColour.A > 0 && !item.NameColour.IsEmpty) ? item.NameColour : Color.White;
+                    string key = $"{shortName}|{(isLocked ? 2 : isSelected ? 1 : 0)}|{nameColor.ToArgb()}";
 
-                    slot.NameLabel.ForeColour = isLocked
-                        ? Color.FromArgb(255, 224, 112)
-                        : item.IsBoss ? Color.FromArgb(255, 148, 92) : Color.FromArgb(236, 236, 240);
+                    if (slot.LastNameKey != key)
+                    {
+                        slot.LastNameKey = key;
+
+                        if (isLocked)
+                        {
+                            Color red = Color.FromArgb(255, 68, 62);
+                            slot.NameLine.SetSpans(new[]
+                            {
+                                new RichTextSpan { Text = ">>", Color = red },
+                                new RichTextSpan { Text = shortName, Color = nameColor },
+                                new RichTextSpan { Text = "<<", Color = red },
+                            });
+                        }
+                        else if (isSelected)
+                        {
+                            Color gold = Color.FromArgb(255, 218, 114);
+                            slot.NameLine.SetSpans(new[]
+                            {
+                                new RichTextSpan { Text = ">", Color = gold },
+                                new RichTextSpan { Text = shortName, Color = nameColor },
+                                new RichTextSpan { Text = "<", Color = gold },
+                            });
+                        }
+                        else
+                        {
+                            slot.NameLine.SetSpans(new[]
+                            {
+                                new RichTextSpan { Text = shortName, Color = nameColor },
+                            });
+                        }
+                    }
 
                     string distText = $"{item.Distance}m";
                     if (slot.DistLabel.Text != distText)
@@ -558,42 +596,28 @@ namespace Client.MirScenes.Dialogs
                 }
             }
 
-            _monsterTab.ForeColour = ActiveTab == TargetTabKind.Monsters
-                ? Color.FromArgb(255, 226, 148)
-                : Color.FromArgb(164, 168, 180);
-            _playerTab.ForeColour = ActiveTab == TargetTabKind.Players
-                ? Color.FromArgb(255, 226, 148)
-                : Color.FromArgb(164, 168, 180);
+            _monsterTab.Selected = ActiveTab == TargetTabKind.Monsters;
+            _playerTab.Selected = ActiveTab == TargetTabKind.Players;
         }
 
         private void UpdateLockButtonText()
         {
             bool zh = IsChinese();
+            _lockButton.Active = LockedTargetId != 0;
             if (LockedTargetId != 0)
-            {
-                _lockButton.Text = zh ? "★ 已锁定 (解除)" : "★ LOCKED (Clear)";
-                _lockButton.ForeColour = Color.FromArgb(255, 236, 162);
-            }
+                _lockButton.Text = zh ? "★ 已锁定" : "★ Locked";
             else
-            {
-                _lockButton.Text = zh ? "锁定当前目标" : "Lock Target";
-                _lockButton.ForeColour = Color.FromArgb(232, 206, 146);
-            }
+                _lockButton.Text = zh ? "锁定目标" : "Lock";
         }
 
         private void UpdateAutoAttackButtonText()
         {
             bool zh = IsChinese();
+            _atkButton.Active = AutoAttackActive;
             if (AutoAttackActive)
-            {
-                _atkButton.Text = zh ? "攻击中 (停止)" : "Auto (Stop)";
-                _atkButton.ForeColour = Color.FromArgb(255, 120, 96);
-            }
+                _atkButton.Text = zh ? "停止攻击" : "Stop Atk";
             else
-            {
                 _atkButton.Text = zh ? "自动攻击" : "Auto-Atk";
-                _atkButton.ForeColour = Color.FromArgb(232, 206, 146);
-            }
         }
 
         /// <summary>
@@ -924,6 +948,13 @@ namespace Client.MirScenes.Dialogs
             return false;
         }
 
+        private static Color ResolveWorldNameColor(MonsterObject mob)
+        {
+            if (mob.NameColour.A > 0 && !mob.NameColour.IsEmpty)
+                return mob.NameColour;
+            return MonsterRarityData.GetProfile(mob.Rarity).NameColour;
+        }
+
         private static string TruncateName(string name, int maxChars)
         {
             if (string.IsNullOrEmpty(name) || name.Length <= maxChars)
@@ -938,102 +969,50 @@ namespace Client.MirScenes.Dialogs
             int x = DisplayLocation.X;
             int y = DisplayLocation.Y;
 
-            // Main Obsidian backdrop + Smoked-Gold 1px border
-            DXManager.FillRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(204, 13, 15, 21));
-            DXManager.StrokeRect(new Rectangle(x, y, Size.Width, Size.Height), Color.FromArgb(220, 166, 132, 68), 1);
-
-            // Header band
-            DXManager.FillRect(new Rectangle(x + 1, y + 1, Size.Width - 2, HeaderHeight - 1), Color.FromArgb(225, 24, 21, 18));
-            DXManager.FillRect(new Rectangle(x + 1, y + HeaderHeight - 1, Size.Width - 2, 1), Color.FromArgb(180, 140, 108, 54));
-
-            // Language toggle pill
-            var langRect = new Rectangle(x + PanelWidth - 62, y + 3, 34, 18);
-            DXManager.FillRect(langRect, Color.FromArgb(220, 44, 36, 22));
-            DXManager.StrokeRect(langRect, Color.FromArgb(210, 184, 144, 72), 1);
-
-            // Collapse pill
-            var colRect = new Rectangle(x + PanelWidth - 24, y + 3, 20, 18);
-            DXManager.FillRect(colRect, Color.FromArgb(200, 32, 34, 42));
-            DXManager.StrokeRect(colRect, Color.FromArgb(160, 128, 112, 82), 1);
-
-            if (!_collapsed)
+            if (_collapsed)
             {
-                int tabW = (PanelWidth - 12) / 2;
-                var mRect = new Rectangle(x + 4, y + HeaderHeight + 2, tabW, 20);
-                var pRect = new Rectangle(x + 8 + tabW, y + HeaderHeight + 2, tabW, 20);
+                var m = UiKit.GetMetrics(_theme);
+                int cw = Math.Min(m.HeaderCornerWidth, Size.Width / 2);
+                int midW = Math.Max(0, Size.Width - cw * 2);
+                if (midW > 0)
+                    UiKit.DrawTiledX(_theme, "win_top", x + cw, y, midW, HeaderHeight);
+                UiKit.DrawPart(_theme, "win_tl", x, y, cw, HeaderHeight);
+                UiKit.DrawPart(_theme, "win_tr", x + Size.Width - cw, y, cw, HeaderHeight);
+            }
+            else
+            {
+                UiKit.DrawWindowFrame(_theme, x, y, Size.Width, Size.Height,
+                    WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
 
-                bool mActive = ActiveTab == TargetTabKind.Monsters;
-                DXManager.FillRect(mRect, mActive ? Color.FromArgb(230, 58, 42, 22) : Color.FromArgb(170, 22, 24, 32));
-                DXManager.StrokeRect(mRect, mActive ? Color.FromArgb(235, 208, 164, 82) : Color.FromArgb(120, 92, 84, 68), 1);
+                int sidePad = 14;
+                int innerW = PanelWidth - sidePad * 2;
+                int listTop = HeaderHeight + TabBarHeight + 4;
+                int listH = MaxRows * RowHeight + 8;
+                UiKit.DrawNineSlice(_theme, "inset", x + sidePad, y + listTop, innerW, listH);
 
-                DXManager.FillRect(pRect, !mActive ? Color.FromArgb(230, 58, 42, 22) : Color.FromArgb(170, 22, 24, 32));
-                DXManager.StrokeRect(pRect, !mActive ? Color.FromArgb(235, 208, 164, 82) : Color.FromArgb(120, 92, 84, 68), 1);
-
-                // Row backgrounds, pips, and live HP bars
-                int listTop = HeaderHeight + TabBarHeight + 2;
                 for (int i = 0; i < MaxRows; i++)
                 {
                     var item = _rows[i].Bound;
                     if (item == null) continue;
 
-                    int ry = y + listTop + i * RowHeight;
-                    var rRect = new Rectangle(x + 4, ry, PanelWidth - 8, RowHeight - 2);
-                    bool locked = item.ObjectId == LockedTargetId;
-                    bool selected = item.ObjectId == SelectedTargetId || item.ObjectId == MapObject.TargetObjectID;
+                    int ry = y + listTop + 4 + i * RowHeight;
+                    var rRect = new Rectangle(x + sidePad + 5, ry, innerW - 10, RowHeight - 2);
                     bool hovered = i == _hoveredRow;
 
-                    Color bg = selected
-                        ? Color.FromArgb(200, 46, 38, 24)
-                        : hovered
-                            ? Color.FromArgb(190, 34, 38, 50)
-                            : Color.FromArgb(150, 18, 21, 29);
-                    DXManager.FillRect(rRect, bg);
+                    if (hovered)
+                        DXManager.FillRect(rRect, Color.FromArgb(88, 52, 42, 24));
 
-                    if (selected)
-                        DXManager.StrokeRect(rRect, Color.FromArgb(210, 186, 146, 74), 1);
-
-                    // Left hostility/type dot
-                    Color dotColor = item.IsMonster
-                        ? (item.IsBoss ? Color.FromArgb(255, 232, 74, 48) : Color.FromArgb(255, 228, 182, 68))
-                        : (item.IsHostilePlayer ? Color.FromArgb(255, 226, 68, 68) : Color.FromArgb(255, 96, 178, 248));
-                    DXManager.FillRect(new Rectangle(x + 8, ry + 7, 5, 5), dotColor);
-
-                    // Slim live HP bar at bottom of row
-                    int barW = PanelWidth - 16;
-                    int fillW = Math.Clamp((int)MathF.Round(barW * (item.PercentHealth / 100f)), 0, barW);
-                    DXManager.FillRect(new Rectangle(x + 8, ry + RowHeight - 5, barW, 2), Color.FromArgb(180, 42, 18, 18));
+                    // Gold-rimmed slim Mir2 HP bar matching the UiKit blueprint style
+                    int barX = x + sidePad + 10;
+                    int barY = ry + 18;
+                    int barW = innerW - 20;
+                    const int barH = 5;
+                    UiKit.DrawThreeSliceH(_theme, "bar_slim_frame", barX, barY, barW, barH);
+                    int innerBarW = Math.Max(0, barW - 2);
+                    int fillW = Math.Clamp((int)MathF.Round(innerBarW * (item.PercentHealth / 100f)), 0, innerBarW);
                     if (fillW > 0)
-                    {
-                        Color barColor = item.IsMonster ? Color.FromArgb(235, 214, 62, 54) : Color.FromArgb(235, 72, 198, 114);
-                        DXManager.FillRect(new Rectangle(x + 8, ry + RowHeight - 5, fillW, 2), barColor);
-                    }
-                }
-
-                // Footer Lock-In + 挂机 Grind buttons
-                int footerY = y + listTop + MaxRows * RowHeight + 3;
-                int halfW = (PanelWidth - 16) / 2;
-                var lockRect = new Rectangle(x + 6, footerY, halfW, FooterHeight - 5);
-                if (LockedTargetId != 0)
-                {
-                    DXManager.FillRect(lockRect, Color.FromArgb(235, 134, 36, 26));
-                    DXManager.StrokeRect(lockRect, Color.FromArgb(255, 244, 196, 94), 1);
-                }
-                else
-                {
-                    DXManager.FillRect(lockRect, Color.FromArgb(215, 42, 34, 22));
-                    DXManager.StrokeRect(lockRect, Color.FromArgb(210, 176, 140, 72), 1);
-                }
-
-                var grindRect = new Rectangle(x + 6 + halfW + 4, footerY, halfW, FooterHeight - 5);
-                if (AutoAttackActive)
-                {
-                    DXManager.FillRect(grindRect, Color.FromArgb(235, 96, 22, 18));
-                    DXManager.StrokeRect(grindRect, Color.FromArgb(255, 244, 120, 90), 1);
-                }
-                else
-                {
-                    DXManager.FillRect(grindRect, Color.FromArgb(215, 42, 34, 22));
-                    DXManager.StrokeRect(grindRect, Color.FromArgb(210, 176, 140, 72), 1);
+                        UiKit.DrawPart(_theme, item.IsMonster ? "bar_fill_hp" : "bar_fill_xp",
+                            barX + 1, barY + 1, fillW, barH - 2, useLinear: true);
                 }
             }
 
