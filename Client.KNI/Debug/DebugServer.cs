@@ -1468,6 +1468,19 @@ renderScales(); renderAll();
             }
         }
 
+        // measured frame sources for the NineSlice component: interior patch
+        // rects avoid each frame's baked content (grid / vignette / art)
+        static Client.MirUi.FrameSource SliceSource(int index)
+        {
+            switch (index)
+            {
+                case 950: return Client.MirUi.FrameSource.Prguse(950, new System.Drawing.Rectangle(40, 160, 64, 64));
+                case 960: return Client.MirUi.FrameSource.Prguse(960, new System.Drawing.Rectangle(40, 60, 64, 64));
+                case 961: return Client.MirUi.FrameSource.Prguse(961, new System.Drawing.Rectangle(40, 220, 64, 64));
+                default: return Client.MirUi.FrameSource.Prguse(index, new System.Drawing.Rectangle(40, 60, 64, 64));
+            }
+        }
+
         static MirControl BuildComponentCanvas(string name, out string error)
         {
             error = null;
@@ -1534,6 +1547,102 @@ renderScales(); renderAll();
                         AddLabel(canvas, $"无描边标签 {i} · 文字样式示例", 380, 30 + i * 40, colours[i], outline: false, size: 10);
                     }
                     break;
+                }
+                case "slice950":
+                case "slice960":
+                case "slice961":
+                {
+                    // side-by-side: raw baked frame (left) vs NineSlice
+                    // assembled from the same frame (right), same size
+                    int idx = int.Parse(kind.Substring("slice".Length));
+                    canvas.Dispose();
+                    canvas = null;
+                    var src = SliceSource(idx);
+                    if (!Libraries.Prguse.TryGetAtlasFrameRegion(idx, out var tex, out var fr, out var sc))
+                    {
+                        error = $"frame {idx} not in atlas";
+                        return null;
+                    }
+                    int w = (int)(fr.Width / sc), h = (int)(fr.Height / sc);
+                    var canvas2 = new ComponentCanvas(w * 2 + 60, h + 40);
+                    int idxCopy = idx;
+                    canvas2.Painter = r =>
+                    {
+                        Libraries.Prguse.Draw(idxCopy, new System.Drawing.Point(r.X + 10, r.Y + 20), System.Drawing.Color.White, true, 1F);
+                        NineSlice.Draw(r.X + w + 40, r.Y + 20, w, h, src);
+                    };
+                    AddLabel(canvas2, $"原帧 {w}x{h}", 10, 2, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, $"NineSlice 同尺寸 {w}x{h}", w + 40, 2, System.Drawing.Color.Silver);
+                    return canvas2;
+                }
+                case "slicesize":
+                {
+                    // free composition: one FrameSource at arbitrary sizes
+                    canvas.Dispose();
+                    canvas = null;
+                    var src = SliceSource(950);
+                    var canvas2 = new ComponentCanvas(760, 500);
+                    canvas2.Painter = r =>
+                    {
+                        NineSlice.Draw(r.X + 10, r.Y + 20, 220, 300, src);
+                        NineSlice.Draw(r.X + 250, r.Y + 20, 490, 300, src);
+                        NineSlice.Draw(r.X + 10, r.Y + 340, 315, 150, src);
+                        NineSlice.Draw(r.X + 345, r.Y + 340, 395, 150, src);
+                    };
+                    AddLabel(canvas2, "自由尺寸组合（全部来自 Prguse#950 的材质）", 10, 2, System.Drawing.Color.Silver);
+                    return canvas2;
+                }
+                case "sliceparts":
+                {
+                    // magnified view of the exact pieces NineSlice cuts from
+                    // Prguse#960, with the atlas region origin marked — used
+                    // to debug piece sourcing (baked content / offsets).
+                    canvas.Dispose();
+                    canvas = null;
+                    if (!Libraries.Prguse.TryGetAtlasFrameRegion(960, out var tex, out var fr, out var scale))
+                    {
+                        error = "frame 960 not in atlas";
+                        return null;
+                    }
+                    var canvas2 = new ComponentCanvas(780, 520);
+                    var off = Libraries.Prguse.GetOffSet(960);
+                    var size = Libraries.Prguse.GetSize(960);
+                    int fw = (int)(fr.Width / scale), fh = (int)(fr.Height / scale);
+                    Console.WriteLine($"[SliceDebug] 960: fr(px)={fr.X},{fr.Y},{fr.Width},{fr.Height} scale={scale} regionLogical={fw}x{fh} off=({off.X},{off.Y}) size={size.Width}x{size.Height}");
+                    int texX = fr.X, texY = fr.Y;
+                    var patch = SliceSource(960).InteriorPatch;
+                    canvas2.Painter = r =>
+                    {
+                        void Piece(int sx, int sy, int sw, int sh, int dx, int dy, int zoom)
+                        {
+                            var source = new Microsoft.Xna.Framework.Rectangle(
+                                texX + (int)(sx * scale), texY + (int)(sy * scale),
+                                Math.Max(1, (int)(sw * scale)), Math.Max(1, (int)(sh * scale)));
+                            DXManager.DrawAtlas(tex, source,
+                                new Microsoft.Xna.Framework.Rectangle(dx, dy, sw * zoom, sh * zoom),
+                                System.Drawing.Color.White, 1f, false,
+                                Microsoft.Xna.Framework.Graphics.SpriteEffects.None);
+                            DXManager.StrokeRect(new System.Drawing.Rectangle(dx, dy, sw * zoom, sh * zoom),
+                                System.Drawing.Color.FromArgb(255, 80, 160, 255), 1);
+                        }
+                        // full atlas region at 1x, lime pixel = region origin
+                        Piece(0, 0, fw, fh, r.X + 20, r.Y + 60, 1);
+                        DXManager.FillRect(new System.Drawing.Rectangle(r.X + 20, r.Y + 60, 4, 4), System.Drawing.Color.Lime);
+                        // TL corner x3, strip tile x3, BL corner x3
+                        Piece(0, 0, 26, 26, r.X + fw + 50, r.Y + 60, 3);
+                        Piece(0, 26, 18, 64, r.X + fw + 140, r.Y + 60, 3);
+                        Piece(0, fh - 46, 26, 46, r.X + fw + 50, r.Y + 160, 3);
+                        // interior patch x2, bottom strip x2
+                        Piece(patch.X, patch.Y, patch.Width, patch.Height, r.X + fw + 230, r.Y + 60, 2);
+                        Piece(26, fh - 46, 64, 46, r.X + fw + 230, r.Y + 200, 2);
+                    };
+                    AddLabel(canvas2, $"region {fw}x{fh} · GetOffSet({off.X},{off.Y}) · GetSize({size.Width}x{size.Height}) · lime=region(0,0)", 20, 20, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "TL 0,0,26,26 x3", fw + 50, 45, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "strip 0,26,18,64 x3", fw + 140, 45, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "BL 0,fh-46,26,46 x3", fw + 50, 145, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, $"patch {patch.X},{patch.Y},64,64 x2", fw + 230, 45, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "bottom 26,fh-46,64,46 x2", fw + 230, 185, System.Drawing.Color.Silver);
+                    return canvas2;
                 }
                 case "tex950":
                 case "tex960":
@@ -1614,7 +1723,9 @@ renderScales(); renderAll();
 
         static string BuildComponentsPage()
         {
-            string[] components = { "component-frames", "component-buttons", "component-labels", "component-icons" };
+            string[] components = { "component-frames", "component-buttons", "component-labels", "component-icons",
+                                    "component-slice950", "component-slice960", "component-slice961", "component-slicesize",
+                                    "component-sliceparts" };
             var sb = new System.Text.StringBuilder();
             sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Crystal UI Components</title><style>");
             sb.Append("body{background:#0d0f15;color:#d8cba6;font-family:monospace;margin:16px}");
