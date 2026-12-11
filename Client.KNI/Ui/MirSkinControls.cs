@@ -21,12 +21,14 @@ namespace Client.MirUi
     }
 
     /// <summary>
-    /// Authentic Mir2 checkbox (<c>Prguse#2086/2087</c>) with crisp Retina label and full-row click hitbox.
+    /// Authentic Mir2 checkbox (<c>Prguse#2086/2087</c>) with crisp 14x14 Retina bronze frame,
+    /// hover label highlight, and full-row click hitbox.
     /// </summary>
     public class MirSkinCheckBox : MirControl
     {
         private UiThemeKind _theme = UiKit.DefaultTheme;
         private bool _checked;
+        private bool _hover;
         private readonly MirLabel _label;
 
         public event EventHandler CheckedChanged;
@@ -55,6 +57,18 @@ namespace Client.MirUi
             set { _label.Text = value ?? string.Empty; Redraw(); }
         }
 
+        public string LabelText
+        {
+            get => Text;
+            set => Text = value;
+        }
+
+        public Font Font
+        {
+            get => _label.Font;
+            set { _label.Font = value; Redraw(); }
+        }
+
         public MirSkinCheckBox()
         {
             Size = new Size(140, 18);
@@ -66,8 +80,8 @@ namespace Client.MirUi
             {
                 Parent = this,
                 AutoSize = false,
-                Location = new Point(22, 0),
-                Size = new Size(118, 18),
+                Location = new Point(20, 0),
+                Size = new Size(120, 18),
                 BackColour = Color.Transparent,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8.5F),
@@ -75,7 +89,11 @@ namespace Client.MirUi
                 OutLine = true,
                 NotControl = true,
             };
-            Click += (o, e) => Checked = !Checked;
+            Click += (o, e) =>
+            {
+                if (!Enabled) return;
+                Checked = !Checked;
+            };
         }
 
         protected override void OnSizeChanged()
@@ -83,17 +101,50 @@ namespace Client.MirUi
             base.OnSizeChanged();
             if (_label != null)
             {
-                _label.Location = new Point(22, 0);
-                _label.Size = new Size(Math.Max(10, Size.Width - 22), Size.Height);
+                _label.Location = new Point(20, 0);
+                _label.Size = new Size(Math.Max(10, Size.Width - 20), Size.Height);
             }
+        }
+
+        protected override void OnMouseEnter()
+        {
+            base.OnMouseEnter();
+            _hover = true;
+            UpdateLabelColour();
+            Redraw();
+        }
+
+        protected override void OnMouseLeave()
+        {
+            base.OnMouseLeave();
+            _hover = false;
+            UpdateLabelColour();
+            Redraw();
+        }
+
+        protected override void OnEnabledChanged()
+        {
+            base.OnEnabledChanged();
+            UpdateLabelColour();
+            Redraw();
+        }
+
+        private void UpdateLabelColour()
+        {
+            if (_label == null || _label.IsDisposed) return;
+            _label.ForeColour = !Enabled
+                ? Color.FromArgb(132, 130, 124)
+                : (_hover ? Color.FromArgb(255, 242, 198) : Color.FromArgb(232, 224, 206));
         }
 
         protected internal override void DrawControl()
         {
             if (!Visible) return;
             string part = _checked ? "chk_on" : "chk_off";
-            int iy = DisplayLocation.Y + Math.Max(0, (Size.Height - 13) / 2);
-            UiKit.DrawPartNative(_theme, part, DisplayLocation.X + 1, iy);
+            const int box = 14;
+            int iy = DisplayLocation.Y + Math.Max(0, (Size.Height - box) / 2);
+            UiKit.DrawPart(_theme, part, DisplayLocation.X + 1, iy, box, box, useLinear: true);
+            UpdateLabelColour();
             base.DrawControl();
         }
     }
@@ -241,7 +292,7 @@ namespace Client.MirUi
 
     /// <summary>
     /// 9-slice recessed dark Mir2 text input wrapping Crystal's native IME-capable <see cref="MirTextBox"/>
-    /// with focus border glow and optional placeholder text.
+    /// with golden focus border glow (<c>input_focus</c>/<c>input_normal</c>), blinking caret, and optional placeholder text.
     /// </summary>
     public class MirSkinInput : MirControl
     {
@@ -250,6 +301,11 @@ namespace Client.MirUi
         private readonly MirTextBox _textBox;
         private readonly MirLabel _placeholderLabel;
 
+        public event EventHandler TextChanged;
+        public new event KeyPressEventHandler KeyPress;
+        public new event KeyEventHandler KeyDown;
+        public new event KeyEventHandler KeyUp;
+
         public UiThemeKind Theme
         {
             get => _theme;
@@ -257,11 +313,18 @@ namespace Client.MirUi
         }
 
         public MirTextBox InnerTextBox => _textBox;
+        public TextBox TextBox => _textBox.TextBox;
 
         public string Text
         {
             get => _textBox.Text;
             set { _textBox.Text = value ?? string.Empty; UpdatePlaceholder(); Redraw(); }
+        }
+
+        public string[] MultiText
+        {
+            get => _textBox.MultiText;
+            set { _textBox.MultiText = value; UpdatePlaceholder(); Redraw(); }
         }
 
         public string Placeholder
@@ -276,23 +339,55 @@ namespace Client.MirUi
             set => _textBox.MaxLength = value;
         }
 
+        public bool Password
+        {
+            get => _textBox.Password;
+            set => _textBox.Password = value;
+        }
+
+        public bool CanLoseFocus
+        {
+            get => _textBox.CanLoseFocus;
+            set => _textBox.CanLoseFocus = value;
+        }
+
+        public Font Font
+        {
+            get => _textBox.Font;
+            set { _textBox.Font = value; Redraw(); }
+        }
+
+        public bool Focused => _textBox != null && _textBox.TextBox != null && _textBox.TextBox.Focused;
+
         public bool ForceFocusedPreview
         {
             get => _forceFocused;
             set { _forceFocused = value; Redraw(); }
         }
 
+        public void SetFocus() => _textBox.SetFocus();
+
+        public Point GetCaretPosition() => _textBox.GetCaretPosition();
+
+        public override void MultiLine()
+        {
+            _textBox.MultiLine();
+            LayoutChildren();
+            Redraw();
+        }
+
         public MirSkinInput()
         {
             Size = new Size(180, 24);
             BackColour = Color.Transparent;
+            ForeColour = Color.FromArgb(240, 236, 224);
             DrawControlTexture = false;
 
             _textBox = new MirTextBox
             {
                 Parent = this,
-                Location = new Point(6, 3),
-                Size = new Size(168, 18),
+                Location = new Point(7, 3),
+                Size = new Size(166, 18),
                 BackColour = Color.Transparent,
                 ForeColour = Color.FromArgb(240, 236, 224),
                 Font = new Font(Settings.FontName, 8.5F),
@@ -301,7 +396,14 @@ namespace Client.MirUi
                 MaxLength = 64,
             };
             if (_textBox.TextBox != null)
-                _textBox.TextBox.TextChanged += (o, e) => UpdatePlaceholder();
+            {
+                _textBox.TextBox.TextChanged += (o, e) => { UpdatePlaceholder(); TextChanged?.Invoke(this, e); };
+                _textBox.TextBox.KeyPress += (o, e) => KeyPress?.Invoke(this, e);
+                _textBox.TextBox.KeyDown += (o, e) => KeyDown?.Invoke(this, e);
+                _textBox.TextBox.KeyUp += (o, e) => KeyUp?.Invoke(this, e);
+                _textBox.TextBox.GotFocus += (o, e) => Redraw();
+                _textBox.TextBox.LostFocus += (o, e) => Redraw();
+            }
 
             _placeholderLabel = new MirLabel
             {
@@ -317,22 +419,56 @@ namespace Client.MirUi
                 NotControl = true,
                 Visible = false,
             };
-            Click += (o, e) => _textBox.SetFocus();
+            LayoutChildren();
+        }
+
+        protected override void OnEnabledChanged()
+        {
+            base.OnEnabledChanged();
+            if (_textBox != null) _textBox.Enabled = Enabled;
+        }
+
+        protected override void OnForeColourChanged()
+        {
+            base.OnForeColourChanged();
+            if (_textBox != null) _textBox.ForeColour = ForeColour;
         }
 
         protected override void OnSizeChanged()
         {
             base.OnSizeChanged();
+            LayoutChildren();
+        }
+
+        private void LayoutChildren()
+        {
             if (_textBox != null)
             {
-                _textBox.Location = new Point(7, Math.Max(3, (Size.Height - 15) / 2));
-                _textBox.Size = new Size(Math.Max(12, Size.Width - 14), Math.Max(14, Size.Height - 6));
+                bool multi = _textBox.TextBox != null && _textBox.TextBox.Multiline;
+                if (multi)
+                {
+                    _textBox.Location = new Point(7, 5);
+                    _textBox.Size = new Size(Math.Max(12, Size.Width - 14), Math.Max(14, Size.Height - 10));
+                }
+                else
+                {
+                    int boxH = Math.Max(14, Size.Height - 4);
+                    _textBox.Location = new Point(7, Math.Max(2, (Size.Height - boxH) / 2));
+                    _textBox.Size = new Size(Math.Max(12, Size.Width - 14), boxH);
+                }
             }
             if (_placeholderLabel != null)
             {
                 _placeholderLabel.Location = new Point(7, 2);
                 _placeholderLabel.Size = new Size(Math.Max(12, Size.Width - 14), Math.Max(12, Size.Height - 4));
             }
+        }
+
+        public override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (!Enabled || _textBox == null || _textBox.IsDisposed) return;
+            _textBox.OnMouseDown(e);
         }
 
         private void UpdatePlaceholder()
@@ -344,11 +480,26 @@ namespace Client.MirUi
         protected internal override void DrawControl()
         {
             if (!Visible) return;
-            bool focused = _forceFocused || (_textBox != null && _textBox.TextBox != null && _textBox.TextBox.Focused);
+            if (_textBox != null && _textBox.Border)
+                _textBox.Border = false;
+
+            bool liveFocused = _textBox != null && _textBox.TextBox != null && _textBox.TextBox.Focused;
+            bool focused = _forceFocused || liveFocused;
             string part = focused ? "input_focus" : "input_normal";
             UiKit.DrawNineSlice(_theme, part, DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
             UpdatePlaceholder();
             base.DrawControl();
+
+            if (_forceFocused && !liveFocused && _textBox != null && _textBox.TextBox != null && !_textBox.IsDisposed)
+            {
+                string display = _textBox.TextBox.DisplayText;
+                int adv = (int)MathF.Round(TextRenderer.MeasureAdvance(display, _textBox.TextBox.Font));
+                TextRenderer.GetCaretVerticalMetrics(_textBox.TextBox.Font, _textBox.Size.Height, out int cy, out int ch);
+                int cx = _textBox.DisplayLocation.X + Math.Clamp(adv + 1, 1, Math.Max(1, _textBox.Size.Width - 2));
+                int topY = _textBox.DisplayLocation.Y + Math.Clamp(cy, 0, Math.Max(0, _textBox.Size.Height - 2));
+                DXManager.FillRect(new Rectangle(cx, topY, 1, Math.Min(ch, Math.Max(1, _textBox.Size.Height - 2))),
+                    Color.FromArgb(255, _textBox.ForeColour.R, _textBox.ForeColour.G, _textBox.ForeColour.B));
+            }
         }
     }
 
@@ -1137,6 +1288,43 @@ namespace Client.MirUi
                     int dy = y + (Size.Height - sz.Height) / 2;
                     Library.Draw(Index, new Point(dx, dy), Color.White, false, 1F);
                 }
+            }
+            base.DrawControl();
+        }
+    }
+
+    /// <summary>
+    /// Renders a single <see cref="UiKit"/> atlas part (e.g., class emblem <c>cls_warrior</c>)
+    /// optionally mounted inside a recessed 9-slice medallion frame.
+    /// </summary>
+    public class MirUiKitPartBox : MirControl
+    {
+        public UiThemeKind Theme { get; set; } = UiKit.DefaultTheme;
+        public string Part { get; set; }
+        public bool DrawMedallionBg { get; set; }
+
+        public MirUiKitPartBox()
+        {
+            BackColour = Color.Transparent;
+            DrawControlTexture = false;
+            NotControl = true;
+        }
+
+        protected internal override void DrawControl()
+        {
+            if (!Visible) return;
+            int x = DisplayLocation.X;
+            int y = DisplayLocation.Y;
+            if (DrawMedallionBg)
+            {
+                UiKit.DrawNineSlice(Theme, "inset", x, y, Size.Width, Size.Height);
+                int pad = 6;
+                if (!string.IsNullOrEmpty(Part))
+                    UiKit.DrawPart(Theme, Part, x + pad, y + pad, Math.Max(1, Size.Width - pad * 2), Math.Max(1, Size.Height - pad * 2), useLinear: true);
+            }
+            else if (!string.IsNullOrEmpty(Part))
+            {
+                UiKit.DrawPart(Theme, Part, x, y, Size.Width, Size.Height, useLinear: true);
             }
             base.DrawControl();
         }

@@ -1,15 +1,14 @@
 ﻿using Client.MirGraphics;
-using Client.MirSounds;
 using Client.MirUi;
 
 namespace Client.MirControls
 {
-    public sealed class MirAmountBox : MirImageControl
+    public sealed class MirAmountBox : MirWindowFrame
     {
-        public MirLabel TitleLabel, TextLabel;
-        public MirButton OKButton, CancelButton, CloseButton;
-        public MirTextBox InputTextBox;
-        public MirControl ItemImage;
+        public MirLabel TextLabel;
+        public MirSkinButton OKButton, CancelButton;
+        public MirSkinInput InputTextBox;
+        public MirItemSlot ItemImage;
         public int ImageIndex;
         public uint Amount, MinAmount, MaxAmount;
 
@@ -23,36 +22,62 @@ namespace Client.MirControls
             Movable = false;
 
             const int w = 280, h = 148;
-            var layout = UiKitSkin.ApplyWindow(this, w, h, title, out TitleLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
-            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = false;
+            ShowHeader = true;
+            ShowCloseButton = true;
+            Title = title;
+            Size = new Size(w, h);
+            Location = new Point((Settings.UiScreenWidth - w) / 2, (Settings.UiScreenHeight - h) / 2);
+            CloseClicked += (o, e) => Dispose();
 
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Dispose);
-
-            ItemImage = new MirControl
+            ItemImage = new MirItemSlot
             {
+                Parent = this,
                 Location = new Point(c.X + 12, c.Y + 18),
                 Size = new Size(40, 36),
-                Parent = this,
-                DrawControlTexture = false,
-                BackColour = Color.Transparent,
+                ItemImageIndex = image,
+                NotControl = true,
             };
-            ItemImage.BeforeDraw += (o, e) => UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", ItemImage.DisplayLocation.X, ItemImage.DisplayLocation.Y, ItemImage.Size.Width, ItemImage.Size.Height);
-            ItemImage.AfterDraw += (o, e) => DrawItem();
 
-            InputTextBox = UiKitSkin.CreateInputBox(this, new Point(c.X + 62, c.Y + 23), new Size(c.Width - 74, 26), out _, maxLength: 16, password: false);
-            InputTextBox.SetFocus();
+            OKButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 - 90, f.Y + 1),
+                Size = new Size(84, 22),
+                Text = UiKit.L("确 定", "OK"),
+                Variant = MirButtonVariant.Standard,
+            };
+            OKButton.Click += (o, e) => Dispose();
+
+            CancelButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 + 6, f.Y + 1),
+                Size = new Size(84, 22),
+                Text = UiKit.L("取 消", "Cancel"),
+                Variant = MirButtonVariant.Standard,
+            };
+            CancelButton.Click += (o, e) => Dispose();
+
+            InputTextBox = new MirSkinInput
+            {
+                Parent = this,
+                Location = new Point(c.X + 62, c.Y + 23),
+                Size = new Size(c.Width - 74, 26),
+                MaxLength = 16,
+                CanLoseFocus = false,
+            };
             InputTextBox.TextBox.KeyPress += MirInputBox_KeyPress;
             InputTextBox.TextBox.TextChanged += TextBox_TextChanged;
             InputTextBox.Text = (defaultAmount > 0 && defaultAmount <= MaxAmount) ? defaultAmount.ToString() : MaxAmount.ToString();
             InputTextBox.TextBox.SelectionStart = 0;
             InputTextBox.TextBox.SelectionLength = InputTextBox.Text.Length;
-
-            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 90, f.Y + 1), new Size(84, 22), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(84, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
         }
+
         public MirAmountBox(string title, int image, string message)
         {
             ImageIndex = image;
@@ -60,24 +85,26 @@ namespace Client.MirControls
             Movable = false;
 
             const int w = 280, h = 148;
-            var layout = UiKitSkin.ApplyWindow(this, w, h, title, out TitleLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
-            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = false;
+            ShowHeader = true;
+            ShowCloseButton = true;
+            Title = title;
+            Size = new Size(w, h);
+            Location = new Point((Settings.UiScreenWidth - w) / 2, (Settings.UiScreenHeight - h) / 2);
+            CloseClicked += (o, e) => Dispose();
 
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Dispose);
-
-            ItemImage = new MirControl
+            ItemImage = new MirItemSlot
             {
+                Parent = this,
                 Location = new Point(c.X + 12, c.Y + 18),
                 Size = new Size(40, 36),
-                Parent = this,
-                DrawControlTexture = false,
-                BackColour = Color.Transparent,
+                ItemImageIndex = image,
+                NotControl = true,
             };
-            ItemImage.BeforeDraw += (o, e) => UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", ItemImage.DisplayLocation.X, ItemImage.DisplayLocation.Y, ItemImage.Size.Width, ItemImage.Size.Height);
-            ItemImage.AfterDraw += (o, e) => DrawItem();
 
             TextLabel = new MirLabel
             {
@@ -85,52 +112,62 @@ namespace Client.MirControls
                 Location = new Point(c.X + 62, c.Y + 16),
                 Size = new Size(c.Width - 74, 42),
                 DrawFormat = TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter,
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = Color.FromArgb(255, 224, 118),
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
-                Text = message
+                Text = message,
             };
 
-            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 90, f.Y + 1), new Size(84, 22), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(84, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
+            OKButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 - 90, f.Y + 1),
+                Size = new Size(84, 22),
+                Text = UiKit.L("确 定", "OK"),
+                Variant = MirButtonVariant.Standard,
+            };
+            OKButton.Click += (o, e) => Dispose();
+
+            CancelButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 + 6, f.Y + 1),
+                Size = new Size(84, 22),
+                Text = UiKit.L("取 消", "Cancel"),
+                Variant = MirButtonVariant.Standard,
+            };
+            CancelButton.Click += (o, e) => Dispose();
         }
 
         void TextBox_TextChanged(object sender, EventArgs e)
         {
             if (uint.TryParse(InputTextBox.Text, out Amount) && Amount >= MinAmount)
             {
-                InputTextBox.BorderColour = Color.Lime;
-
-                OKButton.Visible = true;
+                OKButton.Enabled = true;
                 if (Amount > MaxAmount)
                 {
                     Amount = MaxAmount;
                     InputTextBox.Text = MaxAmount.ToString();
                     InputTextBox.TextBox.SelectionStart = InputTextBox.Text.Length;
                 }
-
-                if (Amount == MaxAmount)
-                    InputTextBox.BorderColour = Color.Orange;
             }
             else
             {
-                InputTextBox.BorderColour = Color.Red;
-                OKButton.Visible = false;
+                OKButton.Enabled = false;
             }
         }
 
         void MirInputBox_KeyPress(object sender, KeyPressEventArgs e)
         {
-            if (!char.IsControl(e.KeyChar)
-                && !char.IsDigit(e.KeyChar))
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
             {
                 e.Handled = true;
             }
 
             if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton != null && !OKButton.IsDisposed && OKButton.Enabled)
                     OKButton.InvokeMouseClick(EventArgs.Empty);
                 e.Handled = true;
             }
@@ -142,49 +179,23 @@ namespace Client.MirControls
             }
         }
 
-        void DrawItem()
-        {
-            int x = ItemImage.DisplayLocation.X, y = ItemImage.DisplayLocation.Y;
-
-            Size s = Libraries.Items.GetTrueSize(ImageIndex);
-
-            x += (ItemImage.Size.Width - s.Width) / 2;
-            y += (ItemImage.Size.Height - s.Height) / 2;
-
-            Libraries.Items.Draw(ImageIndex, x, y);
-        }
-
         public override void Show()
         {
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
             Highlight();
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
                 TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
+                if (T != null && T.Tag != null)
                     ((MirTextBox)T.Tag).DialogChanged();
             }
-            
-            /*
-            CMain.Shift = false;
-            CMain.Ctrl = false;
-            CMain.Alt = false;
 
-            Parent = MirScene.ActiveScene;
-            Activate();
-            Highlight();
-
-            for (int i = 0; i < Main.This.Controls.Count; i++)
-            {
-                TextBox T = (TextBox)Main.This.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }*/
+            InputTextBox?.SetFocus();
         }
+
         public override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
@@ -201,7 +212,7 @@ namespace Client.MirControls
 
             if (e.KeyChar == (char)Keys.Escape)
                 CancelButton.InvokeMouseClick(EventArgs.Empty);
-            else if (e.KeyChar == (char)Keys.Enter)
+            else if (e.KeyChar == (char)Keys.Enter && OKButton.Enabled)
                 OKButton.InvokeMouseClick(EventArgs.Empty);
             e.Handled = true;
         }
@@ -216,8 +227,8 @@ namespace Client.MirControls
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
-                TextBox T = (TextBox)Program.Form.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
+                TextBox T = Program.Form.Controls[i] as TextBox;
+                if (T != null && T.Tag != null)
                     ((MirTextBox)T.Tag).DialogChanged();
             }
         }

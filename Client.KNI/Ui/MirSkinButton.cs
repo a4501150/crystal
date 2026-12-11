@@ -143,9 +143,10 @@ namespace Client.MirUi
         private void LayoutLabel()
         {
             if (_label == null) return;
+            int padX = Size.Width <= 28 ? 0 : 4;
             int yOff = _pressed ? 1 : 0;
-            _label.Location = new Point(4, yOff);
-            _label.Size = new Size(Math.Max(4, Size.Width - 8), Math.Max(4, Size.Height - 1));
+            _label.Location = new Point(padX, yOff);
+            _label.Size = new Size(Math.Max(4, Size.Width - padX * 2), Math.Max(4, Size.Height));
         }
 
         private void UpdateVisuals()

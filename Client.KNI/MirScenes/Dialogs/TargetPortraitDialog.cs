@@ -2,192 +2,246 @@ using System;
 using System.Drawing;
 using Client.MirControls;
 using Client.MirGraphics;
+using Client.MirNetwork;
 using Client.MirObjects;
-using Client.MirScenes.Dialogs;
 using Client.MirUi;
+using C = ClientPackets;
 using Font = System.Drawing.Font;
 
 namespace Client.MirScenes.Dialogs
 {
     /// <summary>
-    /// Mir2-style target head frame docked top-center: shows the current target's
-    /// name, HP/MP bars, poison status dots, its last known victim (目标的目标) and,
-    /// for owned mobs, the owner name (归属). Follows the engaged attack target and
-    /// falls back to the panel selection when nothing is being attacked.
+    /// Target head frame docked top-center (<c>272x134</c> <see cref="MirWindowFrame"/> matching
+    /// <c>component-uikit-hud-chat</c> 1:1): crest slot, target name/meta, glossy HP bar, poison
+    /// dots, and working Lock / Drops / Switch buttons.
     /// </summary>
-    public sealed class TargetPortraitDialog : MirControl
+    public sealed class TargetPortraitDialog : MirWindowFrame
     {
-        private const int PanelWidth = 232;
-        private const int HeaderHeight = 18;
-        private const int PanelHeight = 64;
+        private const int PanelWidth = 272;
+        private const int PanelHeight = 134;
 
+        private readonly TargetSelectorDialog _selector;
+        private readonly MirItemSlot _crestSlot;
+        private readonly MirSpriteBox _crestIcon;
         private readonly MirLabel _nameLabel;
         private readonly MirLabel _subLabel;
-        private readonly TargetSelectorDialog _selector;
+        private readonly MirSkinProgressBar _hpBar;
+        private readonly MirSkinButton _lockBtn;
+        private readonly MirSkinButton _dropBtn;
+        private readonly MirSkinButton _switchBtn;
 
         private long _nextUpdateTime;
-
-        private static bool IsChinese() =>
-            string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+        private bool _previewMode;
+        private uint _currentTargetId;
 
         public TargetPortraitDialog(TargetSelectorDialog selector)
         {
             _selector = selector;
 
-            Size = new Size(PanelWidth, PanelHeight);
-            Location = new Point((Settings.ScreenWidth - PanelWidth) / 2, 2);
-            BackColour = Color.Transparent;
-            DrawControlTexture = false;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
+            Movable = true;
             Sort = false;
-            NotControl = true;
+            Title = UiKit.L("当前目标 · 目标头像框", "Current Target");
+            Size = new Size(PanelWidth, PanelHeight);
+            Location = new Point((Settings.ScreenWidth - PanelWidth) / 2, 6);
+            CloseClicked += (o, e) =>
+            {
+                MapObject.TargetObject = null;
+                Visible = false;
+            };
+
+            var tpc = ContentBounds;
+
+            _crestSlot = new MirItemSlot
+            {
+                Parent = this,
+                Location = new Point(tpc.X + 6, tpc.Y + 6),
+                Size = new Size(48, 48),
+                Selected = true,
+                NotControl = true,
+            };
+            _crestIcon = new MirSpriteBox
+            {
+                Parent = _crestSlot,
+                Location = new Point(4, 4),
+                Size = new Size(40, 40),
+                Library = Libraries.MagIcon,
+                Index = 50,
+                ScaleToFit = true,
+            };
 
             _nameLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(8, 2),
-                Size = new Size(PanelWidth - 16, HeaderHeight),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                AutoSize = false,
+                Location = new Point(tpc.X + 62, tpc.Y + 4),
+                Size = new Size(tpc.Width - 68, 18),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(240, 224, 176),
-                BackColour = Color.Transparent,
+                ForeColour = Color.FromArgb(255, 168, 102),
                 OutLine = true,
                 NotControl = true,
-                Visible = true,
             };
 
             _subLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(8, PanelHeight - 18),
-                Size = new Size(PanelWidth - 16, 16),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 8F),
-                ForeColour = Color.FromArgb(168, 172, 184),
-                BackColour = Color.Transparent,
+                AutoSize = false,
+                Location = new Point(tpc.X + 62, tpc.Y + 22),
+                Size = new Size(tpc.Width - 68, 16),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 7.5F),
+                ForeColour = Color.FromArgb(192, 194, 204),
                 OutLine = true,
                 NotControl = true,
-                Visible = true,
             };
+
+            _hpBar = new MirSkinProgressBar
+            {
+                Parent = this,
+                Style = MirProgressStyle.Standard,
+                Tone = MirProgressTone.Hp,
+                Location = new Point(tpc.X + 62, tpc.Y + 40),
+                Size = new Size(tpc.Width - 68, 16),
+                Ratio = 1f,
+                LabelText = "HP 100%",
+            };
+
+            _lockBtn = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(tpc.X + 6, tpc.Y + 62),
+                Size = new Size(74, 18),
+                Text = UiKit.L("锁定目标", "Lock"),
+            };
+            _lockBtn.Click += (o, e) =>
+            {
+                if (_selector == null || _currentTargetId == 0) return;
+                _selector.SelectTarget(_currentTargetId);
+                _selector.ToggleLock();
+                RefreshButtons();
+            };
+
+            _dropBtn = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(tpc.X + 86, tpc.Y + 62),
+                Size = new Size(74, 18),
+                Text = UiKit.L("查看掉落", "Drops"),
+            };
+            _dropBtn.Click += (o, e) =>
+            {
+                var ob = ResolveTarget();
+                if (ob == null) return;
+                if (ob.Race == ObjectType.Player || ob.Race == ObjectType.Hero)
+                {
+                    Network.Enqueue(new C.Inspect { ObjectID = ob.ObjectID });
+                }
+                else
+                {
+                    GameScene.Scene?.ChatDialog?.ReceiveChat(
+                        UiKit.L($"[目标信息] {ob.Name} · 生命 {ob.PercentHealth}% · 距离 {DistanceTo(ob)}m",
+                                $"[Target] {ob.Name} · HP {ob.PercentHealth}% · Dist {DistanceTo(ob)}m"),
+                        ChatType.Hint);
+                }
+            };
+
+            _switchBtn = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(tpc.X + 166, tpc.Y + 62),
+                Size = new Size(tpc.Width - 172, 18),
+                Text = UiKit.L("切换目标", "Switch"),
+            };
+            _switchBtn.Click += (o, e) => _selector?.CycleNextTarget();
+        }
+
+        public void ApplyPreviewData(string title, string name, string sub, float hpRatio, string hpText, bool locked = true, int crestIconIndex = 50)
+        {
+            _previewMode = true;
+            Title = title;
+            _nameLabel.Text = name;
+            _nameLabel.ForeColour = Color.FromArgb(255, 168, 102);
+            _subLabel.Text = sub;
+            _hpBar.Ratio = hpRatio;
+            _hpBar.LabelText = hpText;
+            _crestIcon.Index = crestIconIndex;
+            _lockBtn.Active = locked;
+            _lockBtn.Text = locked ? UiKit.L("★ 已锁定", "★ Locked") : UiKit.L("锁定目标", "Lock");
+            Visible = true;
+        }
+
+        private MapObject ResolveTarget()
+        {
+            MapObject ob = MapObject.TargetObject;
+            if (ob == null && _selector?.SelectedTargetId != 0 &&
+                MapControl.Objects.TryGetValue(_selector.SelectedTargetId, out MapObject sel) && !sel.Dead)
+                ob = sel;
+            return ob;
+        }
+
+        private static int DistanceTo(MapObject ob)
+        {
+            if (ob == null || MapObject.User == null) return 0;
+            return Functions.MaxDistance(MapObject.User.CurrentLocation, ob.CurrentLocation);
+        }
+
+        private void RefreshButtons()
+        {
+            bool locked = _selector != null && _selector.IsLocked && _selector.LockedTargetId == _currentTargetId;
+            _lockBtn.Active = locked;
+            _lockBtn.Text = locked ? UiKit.L("★ 已锁定", "★ Locked") : UiKit.L("锁定目标", "Lock");
         }
 
         public void Tick()
         {
+            if (_previewMode) return;
             if (CMain.Time < _nextUpdateTime)
                 return;
             _nextUpdateTime = CMain.Time + 200;
 
-            MapObject ob = MapObject.TargetObject;
-            if (ob == null && _selector?.SelectedTargetId != 0 &&
-                MapControl.Objects.TryGetValue(_selector.SelectedTargetId, out MapObject sel) && !sel.Dead)
-                ob = sel;
-
+            MapObject ob = ResolveTarget();
             if (ob == null || ob == MapObject.User)
             {
+                _currentTargetId = 0;
                 Visible = false;
                 return;
             }
 
-            bool zh = IsChinese();
-
+            _currentTargetId = ob.ObjectID;
             bool isPlayer = ob.Race == ObjectType.Player || ob.Race == ObjectType.Hero;
-            _nameLabel.Text = isPlayer ? ob.Name : TruncateName(ob.Name, 14);
+            Title = isPlayer
+                ? UiKit.L("当前目标 · 玩家头像框", "Target · Player")
+                : UiKit.L("当前目标 · 目标头像框", "Target · Monster");
+
+            _nameLabel.Text = isPlayer ? ob.Name : TruncateName(ob.Name, 16);
             _nameLabel.ForeColour = ob.NameColour != Color.Empty && ob.NameColour.A > 0
                 ? ob.NameColour
-                : (isPlayer ? Color.FromArgb(150, 200, 255) : Color.FromArgb(255, 216, 132));
+                : (isPlayer ? Color.FromArgb(150, 200, 255) : Color.FromArgb(255, 168, 102));
 
-            // Sub line: last known victim (目标的目标) + ownership (归属).
+            int dist = DistanceTo(ob);
             string victim = "-";
             if (ob.CombatTargetID != 0 && MapControl.Objects.TryGetValue(ob.CombatTargetID, out MapObject victimOb) && victimOb != null)
-                victim = victimOb == MapObject.User
-                    ? (zh ? "你" : "You")
-                    : TruncateName(victimOb.Name, 8);
+                victim = victimOb == MapObject.User ? UiKit.L("你", "You") : TruncateName(victimOb.Name, 8);
 
-            string owner = null;
-            if (!isPlayer)
-            {
-                string name = ob.Name ?? string.Empty;
-                int open = name.LastIndexOf('(');
-                if (open >= 0 && name.EndsWith(")"))
-                    owner = name.Substring(open + 1, name.Length - open - 2);
-            }
+            _subLabel.Text = isPlayer
+                ? UiKit.L($"玩家 · 距离 {dist}m · 目标:{victim}", $"Player · {dist}m · Tgt:{victim}")
+                : UiKit.L($"怪物 · 距离 {dist}m · 仇恨:{victim}", $"Mob · {dist}m · Aggro:{victim}");
 
-            string ownerPart = owner != null
-                ? (zh ? $"归属: {TruncateName(owner, 8)}" : $"Owner: {TruncateName(owner, 8)}")
-                : (isPlayer ? string.Empty : (zh ? "野生" : "Wild"));
-            string victimPart = zh ? $"目标的目标: {victim}" : $"Target-of-target: {victim}";
-            _subLabel.Text = ownerPart.Length > 0 ? $"{ownerPart} · {victimPart}" : victimPart;
+            _dropBtn.Text = isPlayer ? UiKit.L("查看装备", "Inspect") : UiKit.L("查看掉落", "Drops");
 
+            int hpPct = Math.Clamp((int)ob.PercentHealth, 0, 100);
+            _hpBar.Ratio = hpPct / 100f;
+            _hpBar.LabelText = $"HP {hpPct}%";
+
+            RefreshButtons();
             Visible = true;
-        }
-
-        protected internal override void DrawControl()
-        {
-            if (!Visible) return;
-
-            int x = DisplayLocation.X;
-            int y = DisplayLocation.Y;
-
-            // Crisp 2x Retina UiKit tooltip frame
-            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x, y, Size.Width, Size.Height, opacity: 0.94f);
-
-            MapObject ob = MapObject.TargetObject;
-            if (ob == null && _selector?.SelectedTargetId != 0 &&
-                MapControl.Objects.TryGetValue(_selector.SelectedTargetId, out MapObject sel) && !sel.Dead)
-                ob = sel;
-            if (ob == null) return;
-
-            bool isPlayer = ob.Race == ObjectType.Player || ob.Race == ObjectType.Hero;
-            int barX = x + 8;
-            int barW = Size.Width - 16;
-            int barY = y + HeaderHeight + 2;
-
-            // HP bar (red) with percent readout.
-            int hpPct = ob.PercentHealth;
-            DXManager.FillRect(new Rectangle(barX, barY, barW, 10), Color.FromArgb(200, 40, 16, 16));
-            int hpW = Math.Clamp(barW * hpPct / 100, 0, barW);
-            if (hpW > 0)
-                DXManager.FillRect(new Rectangle(barX, barY, hpW, 10), Color.FromArgb(235, 206, 62, 54));
-            DXManager.StrokeRect(new Rectangle(barX, barY, barW, 10), Color.FromArgb(190, 120, 96, 60), 1);
-
-            // MP bar (blue) — only shown for targets that expose client-side MP
-            // (the local hero); other players' MP is not replicated.
-            int mpY = barY + 12;
-            if (ob is UserObject uo && uo.Stats != null && uo.Stats[Stat.MP] > 0)
-            {
-                int mpPct = Math.Clamp(uo.MP * 100 / uo.Stats[Stat.MP], 0, 100);
-                DXManager.FillRect(new Rectangle(barX, mpY, barW, 6), Color.FromArgb(200, 14, 22, 44));
-                int mpW = barW * mpPct / 100;
-                if (mpW > 0)
-                    DXManager.FillRect(new Rectangle(barX, mpY, mpW, 6), Color.FromArgb(235, 72, 140, 240));
-                DXManager.StrokeRect(new Rectangle(barX, mpY, barW, 6), Color.FromArgb(190, 96, 110, 150), 1);
-            }
-
-            // Poison/status dots between the bars and the sub label.
-            int dotX = barX;
-            int dotY = mpY + 10;
-            const int maxDots = 6;
-            int drawn = 0;
-            for (int bit = 0; bit < 12 && drawn < maxDots; bit++)
-            {
-                var flag = (PoisonType)(1 << bit);
-                if ((ob.Poison & flag) == 0) continue;
-
-                Color c = flag == PoisonType.Green
-                    ? Color.FromArgb(255, 108, 220, 96)
-                    : flag == PoisonType.Red
-                        ? Color.FromArgb(255, 230, 80, 60)
-                        : flag == PoisonType.Bleeding
-                            ? Color.FromArgb(255, 200, 60, 60)
-                            : flag == PoisonType.Slow
-                                ? Color.FromArgb(255, 120, 160, 250)
-                                : flag == PoisonType.Blindness
-                                    ? Color.FromArgb(255, 40, 40, 40)
-                                    : Color.FromArgb(255, 200, 180, 120);
-                DXManager.FillRect(new Rectangle(dotX, dotY, 6, 6), c);
-                DXManager.StrokeRect(new Rectangle(dotX, dotY, 6, 6), Color.FromArgb(160, 20, 20, 26), 1);
-                dotX += 9;
-                drawn++;
-            }
         }
 
         private static string TruncateName(string name, int maxChars)

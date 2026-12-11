@@ -7,35 +7,40 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class ItemRentDialog : MirImageControl
+    public sealed class ItemRentDialog : MirWindowFrame
     {
         private readonly MirLabel _nameLabel, _rentalPriceLabel;
-        private readonly MirButton _lockButton, _rentalPriceButton;
+        private readonly MirSkinButton _lockButton, _rentalPriceButton;
 
         public ItemRentDialog()
         {
             const int w = 248, h = 136;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("租赁租金", "Rental Fee"), out _nameLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Title = UiKit.L("租赁租金", "Rental Fee");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - w / 2, h + h / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => CancelItemRental();
 
-            UiKitSkin.CreateCloseButton(this, w, CancelItemRental);
+            var c = ContentBounds;
+            var f = FooterBounds;
+            _nameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
-            _rentalPriceButton = UiKitSkin.CreateButton(this, new Point(c.X + 12, c.Y + 14), new Size(68, 22), UiKitSkin.L("设定租金", "Fee"), MirButtonVariant.Standard, OpenFeePrompt);
-            _rentalPriceButton.Sound = SoundList.Gold;
+            _rentalPriceButton = new MirSkinButton { Parent = this, Location = new Point(c.X + 12, c.Y + 14), Size = new Size(68, 22), Text = UiKit.L("设定租金", "Fee"), Sound = SoundList.Gold };
+            _rentalPriceButton.Click += (o, e) => OpenFeePrompt();
 
             _rentalPriceLabel = new MirLabel
             {
                 Parent = this,
                 Location = new Point(c.X + 86, c.Y + 14),
                 Size = new Size(c.Width - 98, 22),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
             };
@@ -45,11 +50,12 @@ namespace Client.MirScenes.Dialogs
                     OpenFeePrompt();
             };
 
-            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("锁定租金", "Lock Fee"), MirButtonVariant.Accent, () =>
+            _lockButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("锁定租金", "Lock Fee") };
+            _lockButton.Click += (o, e) =>
             {
                 if (GameScene.User.RentalGoldAmount < 1) return;
                 Network.Enqueue(new C.ItemRentalLockFee());
-            });
+            };
         }
 
         private void OpenFeePrompt()
@@ -70,6 +76,7 @@ namespace Client.MirScenes.Dialogs
 
         public void RefreshInterface()
         {
+            Title = GameScene.User.Name;
             _nameLabel.Text = GameScene.User.Name;
             _rentalPriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.RentalFeeGoldAmount), GameScene.User.RentalGoldAmount);
 
@@ -100,8 +107,8 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.UiKitActive = true;
-            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
+            _lockButton.Active = true;
+            _lockButton.Text = UiKit.L("已锁定", "Locked");
             _lockButton.Enabled = false;
             _rentalPriceButton.Enabled = false;
 
@@ -110,8 +117,8 @@ namespace Client.MirScenes.Dialogs
 
         private void Unlock()
         {
-            _lockButton.UiKitActive = false;
-            _lockButton.Text = UiKitSkin.L("锁定租金", "Lock Fee");
+            _lockButton.Active = false;
+            _lockButton.Text = UiKit.L("锁定租金", "Lock Fee");
             _lockButton.Enabled = true;
             _rentalPriceButton.Enabled = true;
         }
@@ -122,48 +129,53 @@ namespace Client.MirScenes.Dialogs
         }
     }
 
-    public sealed class GuestItemRentDialog : MirImageControl
+    public sealed class GuestItemRentDialog : MirWindowFrame
     {
         public string GuestName => _guestName;
 
         private readonly MirLabel _nameLabel, _rentalPriceLabel;
-        private readonly MirButton _lockButton, _rentalPriceButton;
+        private readonly MirSkinButton _lockButton, _rentalPriceButton;
         private string _guestName;
         private uint _guestGold;
 
         public GuestItemRentDialog()
         {
             const int w = 248, h = 136;
+            FooterStyle = WindowFooterStyle.HeavyBarClean;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = false;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("对方租金", "Guest Fee"), out _nameLabel, WindowFooterStyle.HeavyBarClean, showWatermark: false, showHeader: true);
+            Title = UiKit.L("对方租金", "Guest Fee");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - w / 2, h + h / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+
+            var c = ContentBounds;
+            var f = FooterBounds;
+            _nameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
-            _rentalPriceButton = UiKitSkin.CreateButton(this, new Point(c.X + 12, c.Y + 14), new Size(68, 22), UiKitSkin.L("租金", "Fee"), MirButtonVariant.Slim);
-            _rentalPriceButton.Enabled = false;
+            _rentalPriceButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 12, c.Y + 14), Size = new Size(68, 22), Text = UiKit.L("租金", "Fee"), Enabled = false };
 
             _rentalPriceLabel = new MirLabel
             {
                 Parent = this,
                 Location = new Point(c.X + 86, c.Y + 14),
                 Size = new Size(c.Width - 98, 22),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 NotControl = true,
             };
 
-            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("等待锁定", "Unlocked"), MirButtonVariant.Slim);
-            _lockButton.Enabled = false;
+            _lockButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("等待锁定", "Unlocked"), Enabled = false };
         }
 
         public void RefreshInterface()
         {
+            Title = string.IsNullOrEmpty(_guestName) ? UiKit.L("对方租金", "Guest Fee") : _guestName;
             _nameLabel.Text = _guestName;
             _rentalPriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.RentalFeeGoldAmount), _guestGold);
 
@@ -191,15 +203,15 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.UiKitActive = true;
-            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
+            _lockButton.Active = true;
+            _lockButton.Text = UiKit.L("已锁定", "Locked");
             RefreshInterface();
         }
 
         private void Unlock()
         {
-            _lockButton.UiKitActive = false;
-            _lockButton.Text = UiKitSkin.L("等待锁定", "Unlocked");
+            _lockButton.Active = false;
+            _lockButton.Text = UiKit.L("等待锁定", "Unlocked");
         }
     }
 }

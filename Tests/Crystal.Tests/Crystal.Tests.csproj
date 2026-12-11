@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Shared.csproj" />
     <ProjectReference Include="..\..\Client.Core\Client.Core.csproj" />
+    <ProjectReference Include="..\..\Client.KNI\Client.csproj" />
     <ProjectReference Include="..\..\AssetCompiler\AssetCompiler.csproj" />
     <ProjectReference Include="..\..\Server\Server.Library.csproj" />
   </ItemGroup>

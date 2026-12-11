@@ -7,10 +7,10 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class RelationshipDialog : MirImageControl
+    public sealed class RelationshipDialog : MirWindowFrame
     {
         public MirImageControl TitleLabel;
-        public MirButton CloseButton, AllowButton, RequestButton, DivorceButton, MailButton, WhisperButton;
+        public MirSkinButton CloseButton, AllowButton, RequestButton, DivorceButton, MailButton, WhisperButton;
         public MirLabel LoverNameLabel, LoverDateLabel, LoverOnlineLabel, LoverLengthLabel;
 
 
@@ -23,16 +23,22 @@ namespace Client.MirScenes.Dialogs
         public RelationshipDialog()
         {
             const int w = 336, h = 232;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("姻缘关系", "Relationship"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("姻缘关系", "Relationship");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox
             {
@@ -43,10 +49,11 @@ namespace Client.MirScenes.Dialogs
             };
 
             int bx = f.X + 6;
-            AllowButton = UiKitSkin.CreateButton(this, new Point(bx, f.Y + 1), new Size(56, 22), UiKitSkin.L("开关", "Toggle"), MirButtonVariant.Slim, () => Network.Enqueue(new C.ChangeMarriage()));
-            AllowButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SwitchMarriage);
+            AllowButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(bx, f.Y + 1), Size = new Size(56, 22), Text = UiKit.L("开关", "Toggle"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SwitchMarriage) };
+            AllowButton.Click += (o, e) => Network.Enqueue(new C.ChangeMarriage());
 
-            RequestButton = UiKitSkin.CreateButton(this, new Point(bx + 60, f.Y + 1), new Size(56, 22), UiKitSkin.L("求婚", "Marry"), MirButtonVariant.Accent, () =>
+            RequestButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(bx + 60, f.Y + 1), Size = new Size(56, 22), Text = UiKit.L("求婚", "Marry"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RequestMarriage) };
+            RequestButton.Click += (o, e) =>
             {
                 if (LoverName != "")
                 {
@@ -54,10 +61,10 @@ namespace Client.MirScenes.Dialogs
                     return;
                 }
                 Network.Enqueue(new C.MarriageRequest());
-            });
-            RequestButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RequestMarriage);
+            };
 
-            DivorceButton = UiKitSkin.CreateButton(this, new Point(bx + 120, f.Y + 1), new Size(56, 22), UiKitSkin.L("离婚", "Divorce"), MirButtonVariant.Slim, () =>
+            DivorceButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(bx + 120, f.Y + 1), Size = new Size(56, 22), Text = UiKit.L("离婚", "Divorce"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RequestDivorce) };
+            DivorceButton.Click += (o, e) =>
             {
                 if (LoverName == "")
                 {
@@ -65,10 +72,10 @@ namespace Client.MirScenes.Dialogs
                     return;
                 }
                 Network.Enqueue(new C.DivorceRequest());
-            });
-            DivorceButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RequestDivorce);
+            };
 
-            MailButton = UiKitSkin.CreateButton(this, new Point(bx + 180, f.Y + 1), new Size(56, 22), UiKitSkin.L("寄信", "Mail"), MirButtonVariant.Slim, () =>
+            MailButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(bx + 180, f.Y + 1), Size = new Size(56, 22), Text = UiKit.L("寄信", "Mail"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MailLover) };
+            MailButton.Click += (o, e) =>
             {
                 if (LoverName == "")
                 {
@@ -76,10 +83,10 @@ namespace Client.MirScenes.Dialogs
                     return;
                 }
                 GameScene.Scene.MailComposeLetterDialog.ComposeMail(LoverName);
-            });
-            MailButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MailLover);
+            };
 
-            WhisperButton = UiKitSkin.CreateButton(this, new Point(bx + 240, f.Y + 1), new Size(56, 22), UiKitSkin.L("私聊", "Whisper"), MirButtonVariant.Slim, () =>
+            WhisperButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(bx + 240, f.Y + 1), Size = new Size(56, 22), Text = UiKit.L("私聊", "Whisper"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.WhisperLover) };
+            WhisperButton.Click += (o, e) =>
             {
                 if (LoverName == "")
                 {
@@ -97,15 +104,14 @@ namespace Client.MirScenes.Dialogs
                 GameScene.Scene.ChatDialog.ChatTextBox.Visible = true;
                 GameScene.Scene.ChatDialog.ChatTextBox.TextBox.SelectionLength = 0;
                 GameScene.Scene.ChatDialog.ChatTextBox.TextBox.SelectionStart = GameScene.Scene.ChatDialog.ChatTextBox.Text.Length;
-            });
-            WhisperButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.WhisperLover);
+            };
 
             LoverNameLabel = new MirLabel
             {
                 Location = new Point(c.X + 18, c.Y + 18),
                 Size = new Size(c.Width - 36, 24),
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -118,7 +124,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 18, c.Y + 46),
                 Size = new Size(c.Width - 36, 24),
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -131,7 +137,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 18, c.Y + 74),
                 Size = new Size(c.Width - 36, 24),
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -144,7 +150,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 18, c.Y + 102),
                 Size = new Size(c.Width - 36, 24),
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,

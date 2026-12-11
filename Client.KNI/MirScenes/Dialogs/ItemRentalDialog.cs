@@ -9,7 +9,7 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class ItemRentalDialog : MirImageControl
+    public sealed class ItemRentalDialog : MirWindowFrame
     {
         private readonly ItemRow[] _itemRows = new ItemRow[3];
         private DateTime _lastRequestTime = CMain.Now;
@@ -17,26 +17,27 @@ namespace Client.MirScenes.Dialogs
         public ItemRentalDialog()
         {
             const int w = 420, h = 216;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("装备租赁", "Item Rental"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("装备租赁", "Item Rental");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Toggle();
 
-            UiKitSkin.CreateCloseButton(this, w, Toggle);
+            var c = ContentBounds;
+            var f = FooterBounds;
 
-            var rentedTabButton = UiKitSkin.CreateButton(this, new Point(c.X + 4, c.Y + 4), new Size(86, 22), UiKitSkin.L("已租出", "Rented"), MirButtonVariant.Slim);
-            rentedTabButton.UiKitSelected = true;
-            rentedTabButton.Enabled = false;
+            var rentedTabButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(86, 22), Text = UiKit.L("已租出", "Rented"), Selected = true, Enabled = false };
+            var borrowedTabButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 94, c.Y + 4), Size = new Size(86, 22), Text = UiKit.L("已借入", "Borrowed"), Enabled = false };
+            _ = (rentedTabButton, borrowedTabButton);
 
-            var borrowedTabButton = UiKitSkin.CreateButton(this, new Point(c.X + 94, c.Y + 4), new Size(86, 22), UiKitSkin.L("已借入", "Borrowed"), MirButtonVariant.Slim);
-            borrowedTabButton.Enabled = false;
-
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 8, c.Y + 30), Size = new Size(128, 18), Text = UiKitSkin.L("物品名称", "Item"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 138, c.Y + 30), Size = new Size(124, 18), Text = UiKitSkin.L("承租人", "Player"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 264, c.Y + 30), Size = new Size(128, 18), Text = UiKitSkin.L("归还时间", "Return Date"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 8, c.Y + 30), Size = new Size(128, 18), Text = UiKit.L("物品名称", "Item"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 138, c.Y + 30), Size = new Size(124, 18), Text = UiKit.L("承租人", "Player"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 264, c.Y + 30), Size = new Size(128, 18), Text = UiKit.L("归还时间", "Return Date"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
 
             _ = new MirInsetBox
             {
@@ -46,11 +47,8 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true
             };
 
-            var rentItemButton = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(88, 22), UiKitSkin.L("发起租赁", "Rent Item"), MirButtonVariant.Accent, () =>
-            {
-                Network.Enqueue(new C.ItemRentalRequest());
-            });
-            _ = rentItemButton;
+            var rentItemButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 96, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("发起租赁", "Rent Item") };
+            rentItemButton.Click += (o, e) => Network.Enqueue(new C.ItemRentalRequest());
 
             // Item Rows
             for (var i = 0; i < _itemRows.Length; i++)

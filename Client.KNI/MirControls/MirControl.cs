@@ -574,7 +574,7 @@ namespace Client.MirControls
                 Dehighlight();
                 Deactivate();
             }
-            else if (IsMouseOver(CMain.MPoint))
+            else if (IsMouseOver(CMain.UiMPoint))
                 Highlight();
 
 
@@ -589,7 +589,7 @@ namespace Client.MirControls
             if (HasShown)
                 return;
 
-            if (Visible && IsMouseOver(CMain.MPoint))
+            if (Visible && IsMouseOver(CMain.UiMPoint))
                 Highlight();
 
             if (BeforeShown != null)
@@ -619,27 +619,27 @@ namespace Client.MirControls
 
         protected Point Center
         {
-            get { return new Point((Settings.ScreenWidth - Size.Width) / 2, (Settings.ScreenHeight - Size.Height) / 2); }
+            get { return new Point((Settings.UiScreenWidth - Size.Width) / 2, (Settings.UiScreenHeight - Size.Height) / 2); }
         }
 
         protected Point Left
         {
-            get { return new Point(0, (Settings.ScreenHeight - Size.Height) / 2); }
+            get { return new Point(0, (Settings.UiScreenHeight - Size.Height) / 2); }
         }
 
         protected Point Top
         {
-            get { return new Point((Settings.ScreenWidth - Size.Width) / 2, 0); }
+            get { return new Point((Settings.UiScreenWidth - Size.Width) / 2, 0); }
         }
 
         protected Point Right
         {
-            get { return new Point(Settings.ScreenWidth - Size.Width, (Settings.ScreenHeight - Size.Height) / 2); }
+            get { return new Point(Settings.UiScreenWidth - Size.Width, (Settings.UiScreenHeight - Size.Height) / 2); }
         }
 
         protected Point Bottom
         {
-            get { return new Point((Settings.ScreenWidth - Size.Width) / 2, Settings.ScreenHeight - Size.Height); }
+            get { return new Point((Settings.UiScreenWidth - Size.Width) / 2, Settings.UiScreenHeight - Size.Height); }
         }
 
         protected Point TopLeft
@@ -649,17 +649,17 @@ namespace Client.MirControls
 
         protected Point TopRight
         {
-            get { return new Point(Settings.ScreenWidth - Size.Width, 0); }
+            get { return new Point(Settings.UiScreenWidth - Size.Width, 0); }
         }
 
         protected Point BottomRight
         {
-            get { return new Point(Settings.ScreenWidth - Size.Width, Settings.ScreenHeight - Size.Height); }
+            get { return new Point(Settings.UiScreenWidth - Size.Width, Settings.UiScreenHeight - Size.Height); }
         }
 
         protected Point BottomLeft
         {
-            get { return new Point(0, Settings.ScreenHeight - Size.Height); }
+            get { return new Point(0, Settings.UiScreenHeight - Size.Height); }
         }
 
         #endregion
@@ -700,7 +700,7 @@ namespace Client.MirControls
 
         public virtual void Draw()
         {
-            if (IsDisposed || !Visible /*|| Size.Width == 0 || Size.Height == 0*/ || Size.Width > Settings.ScreenWidth || Size.Height > Settings.ScreenHeight)
+            if (IsDisposed || !Visible /*|| Size.Width == 0 || Size.Height == 0*/ || Size.Width > Settings.UiScreenWidth || Size.Height > Settings.UiScreenHeight)
                 return;
 
             OnBeforeShown();
@@ -784,12 +784,8 @@ namespace Client.MirControls
         }
         protected virtual void Highlight()
         {
-            if (MouseControl == this)
+            if (MouseControl == this || NotControl)
                 return;
-            if (NotControl)
-            {
-
-            }
             if (MouseControl != null)
                 MouseControl.Dehighlight();
 
@@ -802,6 +798,79 @@ namespace Client.MirControls
         public virtual bool IsMouseOver(Point p)
         {
             return Visible && (DisplayRectangle.Contains(p) || Moving || Modal) && !NotControl;
+        }
+
+        /// <summary>
+        /// Resolves the topmost interactive control under <paramref name="p"/> within this subtree,
+        /// descending into <see cref="NotControl"/> containers (e.g., <see cref="Client.MirUi.MirInsetBox"/>)
+        /// without ever returning a <see cref="NotControl"/> container itself.
+        /// </summary>
+        public MirControl FindMouseTarget(Point p)
+        {
+            if (!Visible || IsDisposed)
+                return null;
+            if (!_enabled && !AllowDisabledMouseOver)
+                return null;
+
+            bool selfHit = IsMouseOver(p);
+            if (!selfHit && !NotControl)
+                return null;
+
+            if (Controls != null)
+            {
+                for (int i = Controls.Count - 1; i >= 0; i--)
+                {
+                    var child = Controls[i];
+                    if (child == null || !child.Visible || child.IsDisposed)
+                        continue;
+
+                    if (child.IsMouseOver(p))
+                        return child.FindMouseTarget(p) ?? child;
+
+                    if (child.NotControl && (child._enabled || child.AllowDisabledMouseOver) &&
+                        child.Controls != null && child.Controls.Count > 0)
+                    {
+                        var nested = child.FindMouseTarget(p);
+                        if (nested != null)
+                            return nested;
+                    }
+                }
+            }
+
+            return selfHit ? this : null;
+        }
+
+        private bool TryDispatchMouseMove(MouseEventArgs e)
+        {
+            if (Controls == null)
+                return false;
+
+            Point p = CMain.UiMPoint;
+            bool isSceneRoot = this is MirScene;
+            MouseEventArgs uiEvent = isSceneRoot ? CMain.ToUiMouseEvent(e) : e;
+
+            for (int i = Controls.Count - 1; i >= 0; i--)
+            {
+                var child = Controls[i];
+                if (child == null || !child.Visible || child.IsDisposed)
+                    continue;
+
+                MouseEventArgs childEvent = (isSceneRoot && child is MirScenes.MapControl) ? e : uiEvent;
+                if (child.IsMouseOver(p))
+                {
+                    child.OnMouseMove(childEvent);
+                    return true;
+                }
+
+                if (child.NotControl && (child._enabled || child.AllowDisabledMouseOver) &&
+                    child.Controls != null && child.Controls.Count > 0)
+                {
+                    if (child.TryDispatchMouseMove(childEvent))
+                        return true;
+                }
+            }
+
+            return false;
         }
         protected virtual void OnMouseEnter()
         {
@@ -865,15 +934,15 @@ namespace Client.MirControls
 
             if (Moving)
             {
-                Point tempPoint = CMain.MPoint.Subtract(_movePoint);
+                Point tempPoint = CMain.UiMPoint.Subtract(_movePoint);
 
                 if (Parent == null)
                 {
-                    if (tempPoint.Y + TrueSize.Height > Settings.ScreenHeight)
-                        tempPoint.Y = Settings.ScreenHeight - TrueSize.Height - 1;
+                    if (tempPoint.Y + TrueSize.Height > Settings.UiScreenHeight)
+                        tempPoint.Y = Settings.UiScreenHeight - TrueSize.Height - 1;
 
-                    if (tempPoint.X + TrueSize.Width > Settings.ScreenWidth)
-                        tempPoint.X = Settings.ScreenWidth - TrueSize.Width - 1;
+                    if (tempPoint.X + TrueSize.Width > Settings.UiScreenWidth)
+                        tempPoint.X = Settings.UiScreenWidth - TrueSize.Width - 1;
                 }
                 else
                 {
@@ -895,13 +964,8 @@ namespace Client.MirControls
                 return;
             }
 
-            if (Controls != null)
-                for (int i = Controls.Count - 1; i >= 0; i--)
-                    if (Controls[i].IsMouseOver(CMain.MPoint))
-                    {
-                        Controls[i].OnMouseMove(e);
-                        return;
-                    }
+            if (TryDispatchMouseMove(e))
+                return;
 
             Highlight();
 
@@ -920,7 +984,7 @@ namespace Client.MirControls
             if (_movable)
             {
                 Moving = true;
-                _movePoint = CMain.MPoint.Subtract(Location);
+                _movePoint = CMain.UiMPoint.Subtract(Location);
             }
 
             if (MouseDown != null)

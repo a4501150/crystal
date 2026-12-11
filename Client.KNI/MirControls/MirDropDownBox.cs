@@ -17,9 +17,9 @@ namespace Client.MirControls
             base.DrawControl();
         }
         private MirLabel _label;
-        private MirButton _DropDownButton;
+        private MirSkinButton _DropDownButton;
         private MirLabel[] _Option = new MirLabel[5];
-        private MirButton _ScrollUp, _ScrollDown, _ScrollPosition;
+        private MirSkinButton _ScrollUp, _ScrollDown, _ScrollPosition;
 
         public int _SelectedIndex = -1;
         public int _WantedIndex = -1;
@@ -165,49 +165,45 @@ namespace Client.MirControls
                         _Option[index].Text = _Items[ScrollIndex + index + MinimumOption];
                 };
             }
-            _DropDownButton = new MirButton
+            _DropDownButton = new MirSkinButton
             {
-                Index = 207,
-                Library = Libraries.Prguse2,
+                Variant = MirButtonVariant.Slim,
                 Location = new Point(Size.Width - 18, 1),
+                Size = new Size(16, Math.Max(14, OrigHeight > 0 ? OrigHeight - 2 : 14)),
+                Text = "▾",
                 Parent = this,
-                HoverIndex = 208,
-                PressedIndex = 209,
                 Visible = false,
             };
             _DropDownButton.Click += (o, e) => DropDownClick();
-            _ScrollUp = new MirButton
+            _ScrollUp = new MirSkinButton
             {
-                HoverIndex = 2022,
-                Index = 2021,
-                Library = Libraries.Prguse,
+                Variant = MirButtonVariant.Slim,
                 Location = new Point(Size.Width - 12, 14),
+                Size = new Size(12, 12),
+                Text = "▲",
                 Parent = this,
-                PressedIndex = 2023,
                 Visible = false
             };
             _ScrollUp.Click += (o, e) => ScrollUp();
-            _ScrollDown = new MirButton
+            _ScrollDown = new MirSkinButton
             {
-                HoverIndex = 2025,
-                Index = 2024,
-                Library = Libraries.Prguse,
+                Variant = MirButtonVariant.Slim,
                 Location = new Point(Size.Width - 12, 52),
+                Size = new Size(12, 12),
+                Text = "▼",
                 Parent = this,
-                PressedIndex = 2026,
                 Visible = false
             };
             _ScrollDown.Click += (o, e) => ScrollDown();
-           
-            _ScrollPosition = new MirButton
+
+            _ScrollPosition = new MirSkinButton
             {
-                HoverIndex = 2016,
-                Index = 2015,
-                Library = Libraries.Prguse,
-                Location = new Point(Size.Width - 11, 22),
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(Size.Width - 12, 26),
+                Size = new Size(12, 14),
+                Text = "",
                 Movable = true,
                 Parent = this,
-                PressedIndex = 2017,
                 Visible = false
             };
             _ScrollPosition.OnMoving += ScrollPosition;
@@ -217,9 +213,9 @@ namespace Client.MirControls
         void MirDropDownBox_BeforeDraw(object sender, EventArgs e)
         {
             if (!_Option[0].Visible) return;
-            if (IsMouseOver(CMain.MPoint)) return;
+            if (IsMouseOver(CMain.UiMPoint)) return;
             foreach (MirControl control in Controls)
-                if (control.IsMouseOver(CMain.MPoint))
+                if (control.IsMouseOver(CMain.UiMPoint))
                     return;
 
             CloseDropDown();
@@ -227,7 +223,7 @@ namespace Client.MirControls
 
         protected override void OnMouseLeave()
         {
-            if (!IsMouseOver(CMain.MPoint))
+            if (!IsMouseOver(CMain.UiMPoint))
                 CloseDropDown();
             base.OnMouseLeave();
         }

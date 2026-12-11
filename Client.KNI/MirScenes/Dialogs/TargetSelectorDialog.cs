@@ -32,13 +32,13 @@ namespace Client.MirScenes.Dialogs
     /// </summary>
     public sealed class TargetSelectorDialog : MirControl
     {
-        private const int PanelWidth = 204;
+        private const int PanelWidth = 228;
         private const int HeaderHeight = 34;
         private const int TabBarHeight = 26;
-        private const int RowHeight = 24;
-        private const int MaxRows = 6;
+        private const int RowHeight = 23;
+        private const int MaxRows = 4;
         private const int FooterHeight = 36;
-        private const int ExpandedHeight = HeaderHeight + TabBarHeight + (RowHeight * MaxRows) + FooterHeight + 16;
+        private const int ExpandedHeight = HeaderHeight + TabBarHeight + (RowHeight * MaxRows) + FooterHeight + 8;
 
         private UiThemeKind _theme = UiKit.DefaultTheme;
         private readonly MirLabel _titleLabel;
@@ -93,7 +93,14 @@ namespace Client.MirScenes.Dialogs
         public TargetSelectorDialog()
         {
             Size = new Size(PanelWidth, ExpandedHeight);
-            Location = new Point(Settings.ScreenWidth - PanelWidth - 4, Settings.ScreenHeight - ExpandedHeight - 166);
+            int miniBottom = GameScene.Scene?.MiniMapDialog != null
+                ? GameScene.Scene.MiniMapDialog.Location.Y + GameScene.Scene.MiniMapDialog.Size.Height
+                : 372;
+            int mainTop = GameScene.Scene?.MainDialog != null
+                ? GameScene.Scene.MainDialog.Location.Y
+                : (Settings.ScreenHeight - 192);
+            int dockedY = Math.Max(4, Math.Min(miniBottom + 4, mainTop - ExpandedHeight - 4));
+            Location = new Point(Settings.ScreenWidth - PanelWidth - 4, dockedY);
             BackColour = Color.Transparent;
             DrawControlTexture = false;
             Movable = true;
@@ -164,8 +171,8 @@ namespace Client.MirScenes.Dialogs
             };
             _playerTab.Click += (o, e) => SetActiveTab(TargetTabKind.Players);
 
-            int listTop = HeaderHeight + TabBarHeight + 4;
-            int listH = MaxRows * RowHeight + 8;
+            int listTop = HeaderHeight + TabBarHeight + 2;
+            int listH = MaxRows * RowHeight + 6;
 
             for (int i = 0; i < MaxRows; i++)
             {
@@ -173,8 +180,8 @@ namespace Client.MirScenes.Dialogs
                 var hit = new MirControl
                 {
                     Parent = this,
-                    Location = new Point(sidePad + 4, listTop + 4 + i * RowHeight),
-                    Size = new Size(innerW - 8, RowHeight - 2),
+                    Location = new Point(sidePad + 4, listTop + 3 + i * RowHeight),
+                    Size = new Size(innerW - 8, RowHeight - 1),
                     BackColour = Color.Transparent,
                     DrawControlTexture = false,
                     Visible = false,
@@ -600,6 +607,30 @@ namespace Client.MirScenes.Dialogs
             _playerTab.Selected = ActiveTab == TargetTabKind.Players;
         }
 
+        public void ApplyPreviewData(IEnumerable<TargetEntrySnapshot> monsters, IEnumerable<TargetEntrySnapshot> players,
+            uint selectedId, uint lockedId, bool autoAttack = false)
+        {
+            _monsters.Clear();
+            if (monsters != null) _monsters.AddRange(monsters);
+            _players.Clear();
+            if (players != null) _players.AddRange(players);
+            ActiveTab = TargetTabKind.Monsters;
+            SelectedTargetId = selectedId;
+            LockedTargetId = lockedId;
+            AutoAttackActive = autoAttack;
+            _nextRefreshTime = long.MaxValue;
+            for (int i = 0; i < _rows.Length; i++)
+                _rows[i].LastNameKey = null;
+
+            bool zh = IsChinese();
+            _monsterTab.Text = zh ? $"怪物 ({_monsters.Count})" : $"Mobs ({_monsters.Count})";
+            _playerTab.Text = zh ? $"玩家 ({_players.Count})" : $"Players ({_players.Count})";
+            RefreshRows();
+            UpdateLockButtonText();
+            UpdateAutoAttackButtonText();
+            Visible = true;
+        }
+
         private void UpdateLockButtonText()
         {
             bool zh = IsChinese();
@@ -626,12 +657,30 @@ namespace Client.MirScenes.Dialogs
         /// in range), walks into attack range, and re-picks the next-nearest the
         /// moment it dies. Runs until the user presses the button again or dies.
         /// </summary>
-        private void ToggleAutoAttack()
+        public void ToggleAutoAttack()
         {
             if (AutoAttackActive)
                 StopAutoAttack(true);
             else
                 StartAutoAttack();
+        }
+
+        public void CycleNextTarget()
+        {
+            var user = MapObject.User;
+            if (user == null) return;
+            var candidates = MapControl.Objects.Values
+                .Where(o => o != null && o != user && !o.Dead && o.Race == ObjectType.Monster)
+                .OrderBy(o => Functions.MaxDistance(user.CurrentLocation, o.CurrentLocation))
+                .ThenBy(o => o.ObjectID)
+                .ToList();
+            if (candidates.Count == 0) return;
+
+            uint cur = MapObject.TargetObjectID != 0 ? MapObject.TargetObjectID : SelectedTargetId;
+            int idx = candidates.FindIndex(c => c.ObjectID == cur);
+            var next = candidates[(idx + 1) % candidates.Count];
+            SelectTarget(next.ObjectID);
+            MapObject.TargetObject = next;
         }
 
         private void StartAutoAttack()
@@ -986,8 +1035,8 @@ namespace Client.MirScenes.Dialogs
 
                 int sidePad = 14;
                 int innerW = PanelWidth - sidePad * 2;
-                int listTop = HeaderHeight + TabBarHeight + 4;
-                int listH = MaxRows * RowHeight + 8;
+                int listTop = HeaderHeight + TabBarHeight + 2;
+                int listH = MaxRows * RowHeight + 6;
                 UiKit.DrawNineSlice(_theme, "inset", x + sidePad, y + listTop, innerW, listH);
 
                 for (int i = 0; i < MaxRows; i++)
@@ -995,8 +1044,8 @@ namespace Client.MirScenes.Dialogs
                     var item = _rows[i].Bound;
                     if (item == null) continue;
 
-                    int ry = y + listTop + 4 + i * RowHeight;
-                    var rRect = new Rectangle(x + sidePad + 5, ry, innerW - 10, RowHeight - 2);
+                    int ry = y + listTop + 3 + i * RowHeight;
+                    var rRect = new Rectangle(x + sidePad + 5, ry, innerW - 10, RowHeight - 1);
                     bool hovered = i == _hoveredRow;
 
                     if (hovered)
@@ -1004,7 +1053,7 @@ namespace Client.MirScenes.Dialogs
 
                     // Gold-rimmed slim Mir2 HP bar matching the UiKit blueprint style
                     int barX = x + sidePad + 10;
-                    int barY = ry + 18;
+                    int barY = ry + 17;
                     int barW = innerW - 20;
                     const int barH = 5;
                     UiKit.DrawThreeSliceH(_theme, "bar_slim_frame", barX, barY, barW, barH);

@@ -8,7 +8,7 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class ItemRentingDialog : MirImageControl
+    public sealed class ItemRentingDialog : MirWindowFrame
     {
         public static UserItem RentalItem;
 
@@ -16,20 +16,25 @@ namespace Client.MirScenes.Dialogs
         public uint RentalPeriod;
 
         private readonly MirLabel _nameLabel, _rentalPeriodLabel;
-        private readonly MirButton _lockButton, _setRentalPeriodButton, _confirmButton;
+        private readonly MirSkinButton _lockButton, _setRentalPeriodButton, _confirmButton;
 
         public ItemRentingDialog()
         {
             const int w = 264, h = 148;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("出租装备", "Rent Item"), out _nameLabel, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Title = UiKit.L("出租装备", "Rent Item");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - w / 2, h * 2 + 24);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => CancelItemRental();
 
-            UiKitSkin.CreateCloseButton(this, w, CancelItemRental);
+            var c = ContentBounds;
+            var f = FooterBounds;
+            _nameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
@@ -49,25 +54,24 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 60, c.Y + 20),
                 Size = new Size(c.Width - 72, 22),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 NotControl = true,
             };
 
-            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(64, 22), UiKitSkin.L("锁定", "Lock"), MirButtonVariant.Slim, () =>
+            _lockButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(64, 22), Text = UiKit.L("锁定", "Lock") };
+            _lockButton.Click += (o, e) =>
             {
                 if (RentalPeriod < 1 || RentalPeriod > 30) return;
                 Network.Enqueue(new C.ItemRentalLockItem());
-            });
+            };
 
-            _setRentalPeriodButton = UiKitSkin.CreateButton(this, new Point(f.X + 72, f.Y + 1), new Size(88, 22), UiKitSkin.L("设置天数", "Period"), MirButtonVariant.Standard, InputRentalPeroid);
+            _setRentalPeriodButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 72, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("设置天数", "Period") };
+            _setRentalPeriodButton.Click += (o, e) => InputRentalPeroid();
 
-            _confirmButton = UiKitSkin.CreateButton(this, new Point(f.Right - 72, f.Y + 1), new Size(68, 22), UiKitSkin.L("确认", "Confirm"), MirButtonVariant.Accent, () =>
-            {
-                Network.Enqueue(new C.ConfirmItemRental());
-            });
-            _confirmButton.Enabled = false;
+            _confirmButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 72, f.Y + 1), Size = new Size(68, 22), Text = UiKit.L("确认", "Confirm"), Enabled = false };
+            _confirmButton.Click += (o, e) => Network.Enqueue(new C.ConfirmItemRental());
         }
 
         private static void CancelItemRental()
@@ -104,6 +108,7 @@ namespace Client.MirScenes.Dialogs
 
         public void RefreshInterface()
         {
+            Title = GameScene.User.Name;
             _nameLabel.Text = GameScene.User.Name;
             _rentalPeriodLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.RentalPeriodDays), RentalPeriod);
 
@@ -138,8 +143,8 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.UiKitActive = true;
-            _lockButton.Text = UiKitSkin.L("已锁", "Locked");
+            _lockButton.Active = true;
+            _lockButton.Text = UiKit.L("已锁", "Locked");
             _lockButton.Enabled = false;
             _setRentalPeriodButton.Enabled = false;
 
@@ -148,21 +153,21 @@ namespace Client.MirScenes.Dialogs
 
         private void Unlock()
         {
-            _lockButton.UiKitActive = false;
-            _lockButton.Text = UiKitSkin.L("锁定", "Lock");
+            _lockButton.Active = false;
+            _lockButton.Text = UiKit.L("锁定", "Lock");
             _lockButton.Enabled = true;
             _setRentalPeriodButton.Enabled = true;
         }
     }
 
-    public sealed class GuestItemRentingDialog : MirImageControl
+    public sealed class GuestItemRentingDialog : MirWindowFrame
     {
         public static UserItem GuestLoanItem;
 
         public uint GuestRentalPeriod;
 
         private readonly MirLabel _nameLabel, _rentalPeriodLabel;
-        private readonly MirButton _lockButton, _setRentalPeriodButton, _confirmButton;
+        private readonly MirSkinButton _lockButton, _setRentalPeriodButton, _confirmButton;
         private string _guestName;
 
         private MirItemCell _guestItemCell;
@@ -170,13 +175,19 @@ namespace Client.MirScenes.Dialogs
         public GuestItemRentingDialog()
         {
             const int w = 264, h = 148;
+            FooterStyle = WindowFooterStyle.HeavyBarClean;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = false;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("对方装备", "Guest Item"), out _nameLabel, WindowFooterStyle.HeavyBarClean, showWatermark: false, showHeader: true);
+            Title = UiKit.L("对方装备", "Guest Item");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - w / 2, h * 2 + 24);
-            var c = layout.Content;
-            var f = layout.Footer;
+
+            var c = ContentBounds;
+            var f = FooterBounds;
+            _nameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 6), Size = new Size(c.Width - 12, c.Height - 12), NotControl = true };
 
@@ -196,22 +207,22 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 60, c.Y + 20),
                 Size = new Size(c.Width - 72, 22),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 NotControl = true,
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RentalPeriodZeroDays)
             };
 
-            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(76, 22), UiKitSkin.L("未锁定", "Unlocked"), MirButtonVariant.Slim);
-            _lockButton.Enabled = false;
+            _lockButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(76, 22), Text = UiKit.L("未锁定", "Unlocked"), Enabled = false };
 
-            _setRentalPeriodButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            _confirmButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            _setRentalPeriodButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            _confirmButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
         }
 
         public void RefreshInterface()
         {
+            Title = string.IsNullOrEmpty(_guestName) ? UiKit.L("对方装备", "Guest Item") : _guestName;
             _nameLabel.Text = _guestName;
             _rentalPeriodLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.RentalPeriodDays), GuestRentalPeriod);
 
@@ -237,15 +248,15 @@ namespace Client.MirScenes.Dialogs
 
         public void Lock()
         {
-            _lockButton.UiKitActive = true;
-            _lockButton.Text = UiKitSkin.L("已锁定", "Locked");
+            _lockButton.Active = true;
+            _lockButton.Text = UiKit.L("已锁定", "Locked");
             RefreshInterface();
         }
 
         private void Unlock()
         {
-            _lockButton.UiKitActive = false;
-            _lockButton.Text = UiKitSkin.L("未锁定", "Unlocked");
+            _lockButton.Active = false;
+            _lockButton.Text = UiKit.L("未锁定", "Unlocked");
         }
     }
 }

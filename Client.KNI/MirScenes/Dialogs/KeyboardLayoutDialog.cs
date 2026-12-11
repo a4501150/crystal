@@ -5,14 +5,14 @@ using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class KeyboardLayoutDialog : MirImageControl
+    public sealed class KeyboardLayoutDialog : MirWindowFrame
     {
         public MirImageControl TitleLabel, EnforceButtonChecked;
         public MirLabel PageLabel, EnforceButtonLabel;
-        public MirButton CloseButton;
+        public MirSkinButton CloseButton;
 
-        public MirButton ScrollUpButton, ScrollDownButton, PositionBar;
-        public MirButton ResetButton, EnforceButton;
+        public MirSkinButton ScrollUpButton, ScrollDownButton, PositionBar;
+        public MirSkinButton ResetButton, EnforceButton;
 
         public List<MirControl> Rows = new List<MirControl>();
 
@@ -30,20 +30,27 @@ namespace Client.MirScenes.Dialogs
         public KeyboardLayoutDialog()
         {
             const int w = 528, h = 486;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettings), out PageLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettings);
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
-
-            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, () =>
+            CloseClicked += (o, e) =>
             {
                 CMain.InputKeys.Save(CMain.InputKeys.Keylist);
                 Hide();
-            });
+            };
+
+            var c = ContentBounds;
+            var f = FooterBounds;
+
+            TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+            PageLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             _listBox = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 22, c.Height - 8), NotControl = true };
             _scrollBar = new MirSkinScrollBar
@@ -66,44 +73,42 @@ namespace Client.MirScenes.Dialogs
             };
 
             // Hidden legacy scroll proxies
-            ScrollUpButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            ScrollDownButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            PositionBar = new MirButton { Parent = this, Visible = false, NotControl = true };
+            ScrollUpButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            ScrollDownButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            PositionBar = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            ResetButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(92, 22),
-                UiKitSkin.L("恢复默认", "Reset"), MirButtonVariant.Standard, () =>
+            ResetButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(92, 22), Text = UiKit.L("恢复默认", "Reset") };
+            ResetButton.Click += (o, e) =>
+            {
+                for (int i = 0; i < CMain.InputKeys.Keylist.Count; i++)
                 {
-                    for (int i = 0; i < CMain.InputKeys.Keylist.Count; i++)
+                    KeyBind bind = CMain.InputKeys.Keylist[i];
+                    KeyBind defaultBind = CMain.InputKeys.DefaultKeylist[i];
+                    if (bind.Key != defaultBind.Key || bind.RequireAlt != defaultBind.RequireAlt || bind.RequireCtrl != defaultBind.RequireCtrl || bind.RequireShift != defaultBind.RequireShift || bind.RequireTilde != defaultBind.RequireTilde)
                     {
-                        KeyBind bind = CMain.InputKeys.Keylist[i];
-                        KeyBind defaultBind = CMain.InputKeys.DefaultKeylist[i];
-                        if (bind.Key != defaultBind.Key || bind.RequireAlt != defaultBind.RequireAlt || bind.RequireCtrl != defaultBind.RequireCtrl || bind.RequireShift != defaultBind.RequireShift || bind.RequireTilde != defaultBind.RequireTilde)
-                        {
-                            CMain.InputKeys.Keylist[i].Key = defaultBind.Key;
-                            CMain.InputKeys.Keylist[i].RequireAlt = defaultBind.RequireAlt;
-                            CMain.InputKeys.Keylist[i].RequireCtrl = defaultBind.RequireCtrl;
-                            CMain.InputKeys.Keylist[i].RequireShift = defaultBind.RequireShift;
-                            CMain.InputKeys.Keylist[i].RequireTilde = defaultBind.RequireTilde;
-                        }
+                        CMain.InputKeys.Keylist[i].Key = defaultBind.Key;
+                        CMain.InputKeys.Keylist[i].RequireAlt = defaultBind.RequireAlt;
+                        CMain.InputKeys.Keylist[i].RequireCtrl = defaultBind.RequireCtrl;
+                        CMain.InputKeys.Keylist[i].RequireShift = defaultBind.RequireShift;
+                        CMain.InputKeys.Keylist[i].RequireTilde = defaultBind.RequireTilde;
                     }
-                    UpdateText();
-                    new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettingsResetDefault), MirMessageBoxButtons.OK).Show();
-                });
+                }
+                UpdateText();
+                new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettingsResetDefault), MirMessageBoxButtons.OK).Show();
+            };
 
-            EnforceButton = UiKitSkin.CreateButton(this, new Point(f.X + 102, f.Y + 1), new Size(124, 22),
-                UiKitSkin.L("冲突检查: 严格", "Strict Mode"), MirButtonVariant.Slim);
-            EnforceButton.UiKitActive = Enforce;
+            EnforceButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 102, f.Y + 1), Size = new Size(124, 22), Text = UiKit.L("冲突检查: 严格", "Strict Mode"), Active = Enforce };
             EnforceButton.Click += EnforceButton_Click;
 
             EnforceButtonChecked = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             EnforceButtonLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
 
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(92, 22),
-                UiKitSkin.L("保存并关闭", "Save & Close"), MirButtonVariant.Accent, () =>
-                {
-                    CMain.InputKeys.Save(CMain.InputKeys.Keylist);
-                    Hide();
-                });
+            var saveBtn = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 96, f.Y + 1), Size = new Size(92, 22), Text = UiKit.L("保存并关闭", "Save & Close") };
+            saveBtn.Click += (o, e) =>
+            {
+                CMain.InputKeys.Save(CMain.InputKeys.Keylist);
+                Hide();
+            };
 
             UpdateText();
         }
@@ -112,8 +117,8 @@ namespace Client.MirScenes.Dialogs
         {
             Enforce = !Enforce;
             EnforceButtonChecked.Visible = Enforce;
-            EnforceButton.UiKitActive = Enforce;
-            EnforceButton.Text = Enforce ? UiKitSkin.L("冲突检查: 严格", "Strict Mode") : UiKitSkin.L("冲突检查: 宽松", "Relaxed Mode");
+            EnforceButton.Active = Enforce;
+            EnforceButton.Text = Enforce ? UiKit.L("冲突检查: 严格", "Strict Mode") : UiKit.L("冲突检查: 宽松", "Relaxed Mode");
             EnforceButtonLabel.Text = Enforce
                 ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict)
                 : GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleRelaxed);
@@ -204,7 +209,7 @@ namespace Client.MirScenes.Dialogs
     public sealed class KeybindRow : MirControl
     {
         public MirLabel BindName, DefaultBind;
-        public MirButton CurrentBindButton;
+        public MirSkinButton CurrentBindButton;
 
         public KeyBind KeyBind;
 
@@ -224,7 +229,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(6, 1),
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
                 Text = defaultBind.Description,
@@ -239,15 +244,21 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(226, 1),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 7.5F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
                 Text = CMain.InputKeys.GetKey(option, true),
                 Visible = true
             };
 
-            CurrentBindButton = UiKitSkin.CreateButton(this, new Point(338, 1), new Size(112, 20),
-                CMain.InputKeys.GetKey(option, false), MirButtonVariant.Slim);
+            CurrentBindButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(338, 1),
+                Size = new Size(112, 20),
+                Text = CMain.InputKeys.GetKey(option, false),
+            };
             CurrentBindButton.Click += (o, e) =>
             {
                 if (GameScene.Scene.KeyboardLayoutDialog.WaitingForBind != null)
@@ -258,9 +269,10 @@ namespace Client.MirScenes.Dialogs
                 }
 
                 GameScene.Scene.KeyboardLayoutDialog.WaitingForBind = KeyBind;
-                ((MirButton)o).Text = UiKitSkin.L("请按任意键...", "Press key...");
-                ((MirButton)o).UiKitActive = true;
-                ((MirButton)o).UiKitSelected = true;
+                var b = (MirSkinButton)o;
+                b.Text = UiKit.L("请按任意键...", "Press key...");
+                b.Active = true;
+                b.Selected = true;
             };
         }
     }

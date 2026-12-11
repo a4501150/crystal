@@ -350,6 +350,7 @@ namespace System.Windows.Forms
     public class TextBox
     {
         public event EventHandler TextChanged;
+        public event EventHandler SelectionChanged;
         public event EventHandler VisibleChanged;
         public event EventHandler ParentChanged;
         public event EventHandler GotFocus;
@@ -408,6 +409,7 @@ namespace System.Windows.Forms
             set
             {
                 if (ReferenceEquals(_parent, value)) return;
+                if (_parent is Client.CMain oldForm) oldForm.Controls.Remove(this);
                 _parent = value;
                 if (value is Client.CMain form) form.Controls.Add(this);
                 OnParentChanged();
@@ -419,9 +421,30 @@ namespace System.Windows.Forms
         public int SelectionStart
         {
             get => _selectionStart;
-            set { _selectionStart = Math.Clamp(value, 0, _text.Length); _selectionLength = 0; }
+            set
+            {
+                int clamped = Math.Clamp(value, 0, _text.Length);
+                if (_selectionStart != clamped || _selectionLength != 0)
+                {
+                    _selectionStart = clamped;
+                    _selectionLength = 0;
+                    OnSelectionChanged();
+                }
+            }
         }
-        public int SelectionLength { get => _selectionLength; set => _selectionLength = Math.Clamp(value, 0, _text.Length - _selectionStart); }
+        public int SelectionLength
+        {
+            get => _selectionLength;
+            set
+            {
+                int clamped = Math.Clamp(value, 0, _text.Length - _selectionStart);
+                if (_selectionLength != clamped)
+                {
+                    _selectionLength = clamped;
+                    OnSelectionChanged();
+                }
+            }
+        }
 
         public string SelectedText => _text.Substring(_selectionStart, _selectionLength);
 
@@ -445,7 +468,8 @@ namespace System.Windows.Forms
 
             // WinForms makes a focused control the form's ActiveControl; the
             // host input pump routes keystrokes through ActiveControl
-            Client.Program.Form.ActiveControl = this;
+            if (Client.Program.Form != null)
+                Client.Program.Form.ActiveControl = this;
         }
 
         public void Unfocus()
@@ -458,7 +482,15 @@ namespace System.Windows.Forms
         }
 
         public void ScrollToCaret() { }
-        public void SelectAll() { _selectionStart = 0; _selectionLength = _text.Length; }
+        public void SelectAll()
+        {
+            if (_selectionStart != 0 || _selectionLength != _text.Length)
+            {
+                _selectionStart = 0;
+                _selectionLength = _text.Length;
+                OnSelectionChanged();
+            }
+        }
         public void Clear() => Text = string.Empty;
         public void AppendText(string t) => Text += t;
 
@@ -485,15 +517,16 @@ namespace System.Windows.Forms
 
         public System.Drawing.Point GetPositionFromCharIndex(int index)
         {
-            index = Math.Clamp(index, 0, _text.Length);
-            int lineStart = GetFirstCharIndexFromLine(GetLineFromCharIndex(index));
+            string display = DisplayText;
+            index = Math.Clamp(index, 0, display.Length);
+            int line = GetLineFromCharIndex(index);
+            int lineStart = GetFirstCharIndexFromLine(line);
 
-            var size = TextRenderer.MeasureText(SubstringForMeasure(lineStart, index), Font);
+            string prefix = display.Substring(lineStart, Math.Max(0, index - lineStart));
+            int x = (int)MathF.Round(TextRenderer.MeasureAdvance(prefix, Font));
             int lineHeight = FontHeight();
-            return new System.Drawing.Point((int)Math.Ceiling((double)size.Width), GetLineFromCharIndex(index) * lineHeight);
+            return new System.Drawing.Point(x, line * lineHeight);
         }
-
-        string SubstringForMeasure(int start, int end) => DisplayText.Substring(start, Math.Max(0, end - start));
 
         public int GetCharIndexFromPosition(System.Drawing.Point point)
         {
@@ -501,17 +534,18 @@ namespace System.Windows.Forms
             if (display.Length == 0) return 0;
 
             int lineHeight = FontHeight();
-            int line = Math.Clamp(point.Y / lineHeight, 0, LineCount());
+            int line = Multiline ? Math.Clamp(point.Y / lineHeight, 0, LineCount() - 1) : 0;
             int lineStart = GetFirstCharIndexFromLine(line);
             int lineEnd = display.IndexOf('\n', lineStart);
             if (lineEnd < 0) lineEnd = display.Length;
 
+            float targetX = MathF.Max(0f, point.X - 1f);
             int best = lineStart;
-            int bestDistance = int.MaxValue;
+            float bestDistance = float.MaxValue;
             for (int i = lineStart; i <= lineEnd && i <= display.Length; i++)
             {
-                var size = TextRenderer.MeasureText(display.Substring(lineStart, i - lineStart), Font);
-                int distance = Math.Abs((int)Math.Ceiling((double)size.Width) - point.X);
+                float adv = TextRenderer.MeasureAdvance(display.Substring(lineStart, i - lineStart), Font);
+                float distance = MathF.Abs(adv - targetX);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
@@ -614,6 +648,9 @@ namespace System.Windows.Forms
                 return;
             }
 
+            int prevStart = _selectionStart;
+            int prevLen = _selectionLength;
+
             switch (keyCode)
             {
                 case Keys.Back:
@@ -642,22 +679,43 @@ namespace System.Windows.Forms
                     break;
 
                 case Keys.Left:
-                    if (shift) { _selectionLength = Math.Min(_selectionLength + 1, _selectionStart); _selectionStart--; }
-                    else { _selectionStart = Math.Max(0, _selectionStart - 1 - _selectionLength); _selectionLength = 0; }
+                    if (shift)
+                    {
+                        if (_selectionStart > 0) { _selectionStart--; _selectionLength++; }
+                    }
+                    else if (_selectionLength > 0)
+                    {
+                        _selectionLength = 0;
+                    }
+                    else
+                    {
+                        _selectionStart = Math.Max(0, _selectionStart - 1);
+                    }
                     break;
 
                 case Keys.Right:
-                    if (shift) { _selectionLength++; }
-                    else { _selectionStart += _selectionLength; _selectionLength = 0; }
+                    if (shift)
+                    {
+                        _selectionLength = Math.Min(_text.Length - _selectionStart, _selectionLength + 1);
+                    }
+                    else if (_selectionLength > 0)
+                    {
+                        _selectionStart = Math.Min(_text.Length, _selectionStart + _selectionLength);
+                        _selectionLength = 0;
+                    }
+                    else
+                    {
+                        _selectionStart = Math.Min(_text.Length, _selectionStart + 1);
+                    }
                     break;
 
                 case Keys.Home:
-                    if (shift) { _selectionLength = _selectionStart; _selectionStart = 0; }
+                    if (shift) { _selectionLength = _selectionStart + _selectionLength; _selectionStart = 0; }
                     else { _selectionStart = 0; _selectionLength = 0; }
                     break;
 
                 case Keys.End:
-                    if (shift) { _selectionStart = _text.Length; _selectionLength = 0; }
+                    if (shift) { _selectionLength = _text.Length - _selectionStart; }
                     else { _selectionStart = _text.Length; _selectionLength = 0; }
                     break;
 
@@ -676,6 +734,8 @@ namespace System.Windows.Forms
                     break;
             }
             ClampSelection();
+            if (_selectionStart != prevStart || _selectionLength != prevLen)
+                OnSelectionChanged();
         }
 
         void DeleteSelection()
@@ -689,10 +749,17 @@ namespace System.Windows.Forms
         {
             if (IsDisposed) return;
             IsDisposed = true;
-            Unfocus();
+            if (Client.Program.Form != null && ReferenceEquals(Client.Program.Form.ActiveControl, this))
+                Client.Program.Form.ActiveControl = null;
+            else
+                Unfocus();
+            if (_parent is Client.CMain form)
+                form.Controls.Remove(this);
+            _parent = null;
         }
 
         protected void OnTextChanged() => TextChanged?.Invoke(this, EventArgs.Empty);
+        protected void OnSelectionChanged() => SelectionChanged?.Invoke(this, EventArgs.Empty);
         protected void OnVisibleChanged() => VisibleChanged?.Invoke(this, EventArgs.Empty);
         protected void OnParentChanged() => ParentChanged?.Invoke(this, EventArgs.Empty);
     }

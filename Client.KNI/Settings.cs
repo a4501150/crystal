@@ -95,6 +95,27 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
         public static int Resolution = 1024;
         public static bool DebugMode = false;
 
+        /// <summary>
+        /// In-game desktop UI scale factor (0.50f..1.00f, default 0.60f).
+        /// Applies strictly to <see cref="MirScenes.GameScene"/> HUD, tooltips, and dialogs;
+        /// world rendering and Login/Select scenes remain at 1.0x.
+        /// </summary>
+        public const float DefaultUiScale = 0.60f;
+        public const float MinUiScale = 0.50f;
+        public const float MaxUiScale = 1.00f;
+        private static float _uiScale = DefaultUiScale;
+        public static float UiScale
+        {
+            get => _uiScale;
+            set => _uiScale = Math.Clamp(value, MinUiScale, MaxUiScale);
+        }
+
+        public static float ActiveUiScale =>
+            MirControls.MirScene.ActiveScene is MirScenes.GameScene ? _uiScale : 1.0f;
+
+        public static int UiScreenWidth => Math.Max(ScreenWidth, (int)MathF.Round(ScreenWidth / ActiveUiScale));
+        public static int UiScreenHeight => Math.Max(ScreenHeight, (int)MathF.Round(ScreenHeight / ActiveUiScale));
+
         //Network
         public static bool UseConfig = false;
         public static string IPAddress = "127.0.0.1";
@@ -162,12 +183,13 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
         public static int AutoPotHpPercent = 55;
         public static int AutoPotMpPercent = 35;
         public static bool AutoCastEnabled = false;
+        public static bool AutoLoot = false;
         public static bool ComboEnabled = false;
         public static Spell[] ComboSpells = new Spell[4];
 
         public static bool
             SkillMode = false,
-            SkillBar = true,
+            SkillBar = false,
             //SkillSet = true,
             Effect = true,
             LevelEffect = true,
@@ -242,6 +264,7 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             TopMost = Reader.ReadBoolean("Graphics", "AlwaysOnTop", TopMost);
             FPSCap = Reader.ReadBoolean("Graphics", "FPSCap", FPSCap);
             Resolution = Reader.ReadInt32("Graphics", "Resolution", Resolution);
+            UiScale = Reader.ReadSingle("Graphics", "UiScale", DefaultUiScale);
             DebugMode = Reader.ReadBoolean("Graphics", "DebugMode", DebugMode);
             UseMouseCursors = Reader.ReadBoolean("Graphics", "UseMouseCursors", UseMouseCursors);
 
@@ -275,6 +298,7 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             AutoPotHpPercent = Math.Clamp(Reader.ReadInt32("Game", "AutoPotHpPercent", AutoPotHpPercent), 10, 95);
             AutoPotMpPercent = Math.Clamp(Reader.ReadInt32("Game", "AutoPotMpPercent", AutoPotMpPercent), 10, 95);
             AutoCastEnabled = Reader.ReadBoolean("Game", "AutoCastEnabled", AutoCastEnabled);
+            AutoLoot = Reader.ReadBoolean("Game", "AutoLoot", AutoLoot);
             ComboEnabled = Reader.ReadBoolean("Game", "ComboEnabled", ComboEnabled);
             for (int i = 0; i < ComboSpells.Length; i++)
                 ComboSpells[i] = (Spell)Reader.ReadInt32("Game", "ComboSpell" + i, (int)ComboSpells[i]);
@@ -374,6 +398,7 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             Reader.Write("Graphics", "AlwaysOnTop", TopMost);
             Reader.Write("Graphics", "FPSCap", FPSCap);
             Reader.Write("Graphics", "Resolution", Resolution);
+            Reader.Write("Graphics", "UiScale", UiScale);
             Reader.Write("Graphics", "DebugMode", DebugMode);
             Reader.Write("Graphics", "UseMouseCursors", UseMouseCursors);
 
@@ -392,6 +417,7 @@ public static readonly string DataPath = GameDataPath + "Assets/Data/",
             Reader.Write("Game", "AutoPotHpPercent", AutoPotHpPercent);
             Reader.Write("Game", "AutoPotMpPercent", AutoPotMpPercent);
             Reader.Write("Game", "AutoCastEnabled", AutoCastEnabled);
+            Reader.Write("Game", "AutoLoot", AutoLoot);
             Reader.Write("Game", "ComboEnabled", ComboEnabled);
             for (int i = 0; i < ComboSpells.Length; i++)
                 Reader.Write("Game", "ComboSpell" + i, (int)ComboSpells[i]);

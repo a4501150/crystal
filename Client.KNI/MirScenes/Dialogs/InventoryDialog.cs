@@ -11,7 +11,7 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class InventoryDialog : MirImageControl
+    public sealed class InventoryDialog : MirWindowFrame
     {
         public MirImageControl WeightBar;
         public MirImageControl[] LockBar = new MirImageControl[10];
@@ -19,11 +19,11 @@ namespace Client.MirScenes.Dialogs
         public MirItemCell[] QuestGrid;
         public MirItemCell[] BeltGrid;
 
-        public MirButton CloseButton, ItemButton, ItemButton2, QuestButton, AddButton, DelItemButton, SortButton;
+        public MirButton ItemButton, ItemButton2, QuestButton;
+        public MirSkinButton AddButton, DelItemButton, SortButton;
         public MirLabel GoldLabel, WeightLabel;
         public MirTextBox SearchTextBox;
 
-        private MirLabel _titleLabel;
         private MirSkinTabBar _tabBar;
         private MirSkinInput _searchInput;
         private MirSkinProgressBar _weightProgressBar;
@@ -31,6 +31,7 @@ namespace Client.MirScenes.Dialogs
         private MirLabel _slotSummaryLabel;
         private int _activeTab; // 0 = Bag1, 1 = Bag2, 2 = Quest
         private bool _suppressTabEvent;
+        private bool _previewMode;
 
         private bool _deleteMode;
         private Size _binSize;
@@ -43,13 +44,17 @@ namespace Client.MirScenes.Dialogs
             Movable = true;
             Sort = true;
             Visible = false;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = true;
+            ShowHeader = true;
+            ShowCloseButton = true;
+            Title = UiKit.L("随身背包 · 40格", "Inventory · 40 Slots");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - 16, 24);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("随身背包 · 40格", "Inventory · 40 Slots"), out _titleLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             // Top 3 tabs via shared MirSkinTabBar (exact blueprint parity)
             _tabBar = new MirSkinTabBar
@@ -59,9 +64,9 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(c.Width - 8, 23),
             };
             _tabBar.SetTabs(
-                UiKitSkin.L("普通包裹 (1/2)", "Bag 1 (1/2)"),
-                UiKitSkin.L("扩展包裹 (2/2)", "Bag 2 (2/2)"),
-                UiKitSkin.L("任务物品栏", "Quest Bag"));
+                UiKit.L("普通包裹 (1/2)", "Bag 1 (1/2)"),
+                UiKit.L("扩展包裹 (2/2)", "Bag 2 (2/2)"),
+                UiKit.L("任务物品栏", "Quest Bag"));
             _tabBar.SelectedIndex = 0;
 
             // Hidden proxy MirButtons so legacy public fields stay non-null & functional
@@ -162,11 +167,11 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(0, 0),
                     Size = new Size(lw, slotH),
                     DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                    ForeColour = UiKitSkin.MutedLabelColour,
+                    ForeColour = UiKit.MutedLabelColour,
                     Font = new Font(Settings.FontName, 7.5F),
                     OutLine = true,
                     NotControl = true,
-                    Text = UiKitSkin.L("未解锁 (+4格)", "Locked (+4)"),
+                    Text = UiKit.L("未解锁 (+4格)", "Locked (+4)"),
                 };
             }
 
@@ -177,7 +182,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 4, beltY),
                 Size = new Size(c.Width - 8, 22),
-                Text = UiKitSkin.L("快捷腰带栏 (1 - 6)", "Quick Belt (1 - 6)"),
+                Text = UiKit.L("快捷腰带栏 (1 - 6)", "Quick Belt (1 - 6)"),
             };
             var beltBox = new MirInsetBox
             {
@@ -221,10 +226,10 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(100, 18),
                 DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 7.5F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
-                Text = UiKitSkin.L("右键快速放入", "Right-click equip"),
+                Text = UiKit.L("右键快速放入", "Right-click equip"),
             };
 
             // Divider + Weight & Gold row (character gold ONLY — 元宝 lives in GameShop/Market)
@@ -243,11 +248,11 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 6, infoY + 14),
                 Size = new Size(62, 18),
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Font = new Font(Settings.FontName, 8F),
                 OutLine = true,
                 NotControl = true,
-                Text = UiKitSkin.L("背包负重", "Weight"),
+                Text = UiKit.L("背包负重", "Weight"),
             };
 
             _weightProgressBar = new MirSkinProgressBar
@@ -278,7 +283,7 @@ namespace Client.MirScenes.Dialogs
                 Kind = MirStatBadgeKind.Gold,
                 Location = new Point(c.X + 288, infoY + 10),
                 Size = new Size(c.Width - 292, 22),
-                PrimaryColour = UiKitSkin.GoldValueColour,
+                PrimaryColour = UiKit.GoldValueColour,
                 Bold = true,
                 Text = "0",
             };
@@ -294,7 +299,7 @@ namespace Client.MirScenes.Dialogs
                 ForeColour = Color.Transparent,
                 OutLine = false,
                 Sound = SoundList.Gold,
-                Hint = UiKitSkin.L("点击拾取/放下金币", "Click to pick up gold"),
+                Hint = UiKit.L("点击拾取/放下金币", "Click to pick up gold"),
             };
             GoldLabel.Click += (o, e) =>
             {
@@ -318,7 +323,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(4, 2),
                 Size = new Size(124, 20),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Font = new Font(Settings.FontName, 8F),
                 OutLine = true,
                 NotControl = true,
@@ -331,51 +336,107 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 142, searchY),
                 Size = new Size(c.Width - 146, 24),
-                Placeholder = UiKitSkin.L("搜索背包物品...", "Search inventory..."),
+                Placeholder = UiKit.L("搜索背包物品...", "Search inventory..."),
                 MaxLength = 30,
             };
             SearchTextBox = _searchInput.InnerTextBox;
             SearchTextBox.TextBox.TextChanged += (o, e) => ApplySearchFilter();
 
             // Footer action buttons
-            SortButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(88, 22),
-                UiKitSkin.L("一键整理", "Sort"), MirButtonVariant.Standard, () =>
-                {
-                    if (GameScene.User == null || GameScene.User.Dead) return;
-                    Network.Enqueue(new C.SortInventory());
-                });
-
-            AddButton = UiKitSkin.CreateButton(this, new Point(f.X + 98, f.Y + 1), new Size(88, 22),
-                UiKitSkin.L("扩充包裹", "Expand"), MirButtonVariant.Standard, () =>
-                {
-                    if (GameScene.User.Inventory.Length >= 86) return;
-                    int openLevel = (GameScene.User.Inventory.Length - 46) / 4;
-                    int openGold = (1000000 + openLevel * 1000000);
-                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExtraSlots4, openGold), MirMessageBoxButtons.OKCancel);
-                    messageBox.OKButton.Click += (o, a) =>
-                    {
-                        Network.Enqueue(new C.Chat { Message = "@ADDINVENTORY" });
-                    };
-                    messageBox.Show();
-                });
-
-            DelItemButton = UiKitSkin.CreateButton(this, new Point(f.X + 192, f.Y + 1), new Size(88, 22),
-                UiKitSkin.L("回收/丢弃", "Delete"), MirButtonVariant.Accent);
-            DelItemButton.Click += DelItemButton_Click;
-
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 84, f.Y + 1), new Size(80, 22),
-                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
-
-            _deleteCursorIcon = new MirImageControl
+            SortButton = new MirSkinButton
             {
-                Parent = GameScene.Scene,
-                Library = Libraries.Prguse2,
-                Index = 366,
-                NotControl = true,
-                Visible = false
+                Parent = this,
+                Location = new Point(f.X + 4, f.Y + 1),
+                Size = new Size(88, 22),
+                Text = UiKit.L("一键整理", "Sort"),
+                Variant = MirButtonVariant.Standard,
+            };
+            SortButton.Click += (o, e) =>
+            {
+                if (GameScene.User == null || GameScene.User.Dead) return;
+                Network.Enqueue(new C.SortInventory());
             };
 
+            AddButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.X + 98, f.Y + 1),
+                Size = new Size(88, 22),
+                Text = UiKit.L("扩充包裹", "Expand"),
+                Variant = MirButtonVariant.Standard,
+            };
+            AddButton.Click += (o, e) =>
+            {
+                if (GameScene.User == null || GameScene.User.Inventory.Length >= 86) return;
+                int openLevel = (GameScene.User.Inventory.Length - 46) / 4;
+                int openGold = (1000000 + openLevel * 1000000);
+                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExtraSlots4, openGold), MirMessageBoxButtons.OKCancel);
+                messageBox.OKButton.Click += (o1, a) =>
+                {
+                    Network.Enqueue(new C.Chat { Message = "@ADDINVENTORY" });
+                };
+                messageBox.Show();
+            };
+
+            DelItemButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.X + 192, f.Y + 1),
+                Size = new Size(88, 22),
+                Text = UiKit.L("回收/丢弃", "Delete"),
+                Variant = MirButtonVariant.Accent,
+            };
+            DelItemButton.Click += DelItemButton_Click;
+
+            var closeBtn = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.Right - 84, f.Y + 1),
+                Size = new Size(80, 22),
+                Text = UiKit.L("关 闭", "Close"),
+                Variant = MirButtonVariant.Standard,
+            };
+            closeBtn.Click += (o, e) => Hide();
+
+            if (GameScene.Scene != null)
+            {
+                _deleteCursorIcon = new MirImageControl
+                {
+                    Parent = GameScene.Scene,
+                    Library = Libraries.Prguse2,
+                    Index = 366,
+                    NotControl = true,
+                    Visible = false
+                };
+            }
+
             UpdateTabSelection();
+        }
+
+        public void ApplyPreviewData(UserItem[] items, int curWeight, int maxWeight, uint gold)
+        {
+            _previewMode = true;
+            for (int i = 0; i < Grid.Length; i++)
+                Grid[i].CustomItemArray = items;
+            for (int i = 0; i < BeltGrid.Length; i++)
+                BeltGrid[i].CustomItemArray = items;
+
+            int cap = Math.Max(0, (items?.Length ?? 46) - 6);
+            int used = 0;
+            if (items != null)
+            {
+                for (int i = 6; i < items.Length; i++)
+                    if (items[i] != null) used++;
+            }
+
+            Title = UiKit.L($"随身背包 · {cap}格", $"Inventory · {cap} Slots");
+            _slotSummaryLabel.Text = UiKit.L($"已用 {used} / {cap} 格", $"Used {used} / {cap}");
+            float pct = Math.Clamp(curWeight / (float)Math.Max(1, maxWeight), 0f, 1f);
+            _weightProgressBar.Ratio = pct;
+            _weightProgressBar.Tone = pct > 0.85f ? MirProgressTone.Hp : MirProgressTone.Gold;
+            _weightProgressBar.LabelText = $"{curWeight} / {maxWeight} ({(int)(pct * 100)}%)";
+            _goldBadge.Text = UiKit.L($"金币  {gold:###,###,##0}", $"Gold  {gold:###,###,##0}");
+            RefreshInventory();
         }
 
         private void UpdateTabSelection()
@@ -549,7 +610,7 @@ namespace Client.MirScenes.Dialogs
 
         public void Process()
         {
-            if (GameScene.User == null) return;
+            if (_previewMode || GameScene.User == null) return;
 
             int bagCapacity = Math.Max(0, GameScene.User.Inventory.Length - GameScene.User.BeltIdx);
             int used = 0;
@@ -558,10 +619,9 @@ namespace Client.MirScenes.Dialogs
                 if (GameScene.User.Inventory[i] != null) used++;
             }
 
-            if (_titleLabel != null)
-                _titleLabel.Text = UiKitSkin.L($"随身背包 · {bagCapacity}格", $"Inventory · {bagCapacity} Slots");
+            Title = UiKit.L($"随身背包 · {bagCapacity}格", $"Inventory · {bagCapacity} Slots");
 
-            _slotSummaryLabel.Text = UiKitSkin.L($"已用 {used} / {bagCapacity} 格", $"Used {used} / {bagCapacity}");
+            _slotSummaryLabel.Text = UiKit.L($"已用 {used} / {bagCapacity} 格", $"Used {used} / {bagCapacity}");
 
             int curW = MapObject.User.CurrentBagWeight;
             int maxW = Math.Max(1, MapObject.User.Stats[Stat.BagWeight]);
@@ -571,7 +631,7 @@ namespace Client.MirScenes.Dialogs
             _weightProgressBar.LabelText = $"{curW} / {maxW} ({(int)(pct * 100)}%)";
 
             string goldStr = GameScene.Gold.ToString("###,###,##0");
-            _goldBadge.Text = UiKitSkin.L($"金币  {goldStr}", $"Gold  {goldStr}");
+            _goldBadge.Text = UiKit.L($"金币  {goldStr}", $"Gold  {goldStr}");
             GoldLabel.Text = string.Empty;
 
             if (_deleteMode && _deleteCursorIcon != null && _deleteCursorIcon.Visible)
@@ -654,8 +714,8 @@ namespace Client.MirScenes.Dialogs
         public void ToggleDeleteMode(bool on)
         {
             _deleteMode = on;
-            DelItemButton.UiKitActive = on;
-            DelItemButton.Text = on ? UiKitSkin.L("退出丢弃", "Exit Del") : UiKitSkin.L("回收/丢弃", "Delete");
+            DelItemButton.Active = on;
+            DelItemButton.Text = on ? UiKit.L("退出丢弃", "Exit Del") : UiKit.L("回收/丢弃", "Delete");
 
             if (_deleteCursorIcon != null)
             {
@@ -739,7 +799,7 @@ namespace Client.MirScenes.Dialogs
     public sealed class BeltDialog : MirImageControl
     {
         public MirLabel[] Key = new MirLabel[6];
-        public MirButton CloseButton, RotateButton;
+        public MirSkinButton CloseButton, RotateButton;
         public MirItemCell[] Grid;
         private bool _vertical;
 
@@ -750,7 +810,7 @@ namespace Client.MirScenes.Dialogs
             BackColour = Color.Transparent;
             Movable = true;
             Sort = true;
-            Visible = true;
+            Visible = false;
             Size = new Size(308, 46);
             Location = GetDockedLocation();
 
@@ -775,26 +835,43 @@ namespace Client.MirScenes.Dialogs
                     Size = new Size(18, 13),
                     Location = new Point(10 + x * 44, 6),
                     Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
-                    ForeColour = UiKitSkin.GoldTitleColour,
+                    ForeColour = UiKit.GoldTitleColour,
                     OutLine = true,
                     NotControl = true,
                     Text = (x + 1).ToString()
                 };
             }
 
-            RotateButton = UiKitSkin.CreateButton(this, new Point(274, 5), new Size(26, 17), "↻", MirButtonVariant.Slim, Flip);
-            RotateButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate);
+            RotateButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(274, 5),
+                Size = new Size(26, 17),
+                Text = "↻",
+                Variant = MirButtonVariant.Slim,
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate),
+            };
+            RotateButton.Click += (o, e) => Flip();
 
-            CloseButton = UiKitSkin.CreateButton(this, new Point(274, 24), new Size(26, 17), "×", MirButtonVariant.Slim, Hide);
-            CloseButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CloseKey, CMain.InputKeys.GetKey(KeybindOptions.Belt));
+            CloseButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(274, 24),
+                Size = new Size(26, 17),
+                Text = "×",
+                Variant = MirButtonVariant.Slim,
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CloseKey, CMain.InputKeys.GetKey(KeybindOptions.Belt)),
+            };
+            CloseButton.Click += (o, e) => Hide();
         }
 
         public Point GetDockedLocation()
         {
             int mainX = GameScene.Scene?.MainDialog?.Location.X ?? 0;
             int mainW = GameScene.Scene?.MainDialog?.Size.Width ?? Settings.ScreenWidth;
+            int mainY = GameScene.Scene?.MainDialog?.Location.Y ?? (Settings.ScreenHeight - 192);
             int rightEdge = mainX + mainW - 174;
-            return new Point(rightEdge - Size.Width, Settings.ScreenHeight - 74);
+            return new Point(rightEdge - Size.Width, Math.Max(4, mainY - 50));
         }
 
         private void BeltPanel_BeforeDraw(object sender, EventArgs e)

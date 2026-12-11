@@ -1,31 +1,9 @@
 ﻿using Client.MirSounds;
-using Client.MirUi;
 
 namespace Client.MirControls
 {
     public class MirCheckBox : MirButton
     {
-        protected internal override void DrawControl()
-        {
-            if (UseUiKit)
-            {
-                if (!Visible) return;
-                int x = DisplayLocation.X;
-                int y = DisplayLocation.Y;
-                int box = Math.Min(16, Math.Max(14, Size.Height - 2));
-                int by = y + (Size.Height - box) / 2;
-                UiKit.DrawPart(UiKitTheme, Checked ? "chk_on" : "chk_off", x, by, box, box, useLinear: true);
-                if (_label != null && !_label.IsDisposed)
-                {
-                    _label.Location = new Point(box + 5, Math.Max(0, (Size.Height - _label.Size.Height) / 2));
-                    _label.ForeColour = !Enabled ? Color.FromArgb(132, 130, 124) : (MouseControl == this ? Color.FromArgb(255, 242, 198) : Color.FromArgb(228, 222, 206));
-                    _label.OutLine = true;
-                }
-                return;
-            }
-            base.DrawControl();
-        }
-
         #region TickedIndex
         private int _tickedIndex;
         public int TickedIndex

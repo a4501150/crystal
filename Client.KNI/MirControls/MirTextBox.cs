@@ -148,6 +148,11 @@ namespace Client.MirControls
         public bool CanLoseFocus;
         public readonly TextBox TextBox;
         private Pen CaretPen;
+        private bool _pendingFocus;
+        private bool _inDialogChanged;
+        private int _scrollX;
+        private long _caretBlinkResetTime;
+        private bool _lastCaretVisible = true;
 
         private static Point HiddenTextBoxLocation
         {
@@ -158,8 +163,46 @@ namespace Client.MirControls
         {
             if (TextBox == null || TextBox.IsDisposed) return;
 
+            if (Parent != null && TextBox.Parent == null && Program.Form != null)
+                TextBox.Parent = Program.Form;
+
             TextBox.Location = HiddenTextBoxLocation;
             TextBox.Visible = Visible && TextBox.Parent != null;
+        }
+
+        private bool IsDescendantOf(MirControl ancestor)
+        {
+            if (ancestor == null) return false;
+            for (var p = Parent; p != null; p = p.Parent)
+                if (p == ancestor) return true;
+            return false;
+        }
+
+        public void ResetCaretBlink()
+        {
+            _caretBlinkResetTime = CMain.Time;
+            _lastCaretVisible = true;
+        }
+
+        public bool IsCaretVisibleNow()
+        {
+            if (TextBox == null || TextBox.IsDisposed || !TextBox.Focused)
+                return false;
+            long elapsed = Math.Max(0, CMain.Time - _caretBlinkResetTime);
+            return ((elapsed / 500) % 2) == 0;
+        }
+
+        internal static void TickActiveCaretBlink()
+        {
+            if (Program.Form?.ActiveControl is TextBox tb && !tb.IsDisposed && tb.Tag is MirTextBox mtb && !mtb.IsDisposed)
+            {
+                bool now = mtb.IsCaretVisibleNow();
+                if (now != mtb._lastCaretVisible)
+                {
+                    mtb._lastCaretVisible = now;
+                    mtb.Redraw();
+                }
+            }
         }
 
         #endregion
@@ -226,28 +269,21 @@ namespace Client.MirControls
         }
         private void TextBox_VisibleChanged(object sender, EventArgs e)
         {
+            if (TextBox == null || TextBox.IsDisposed) return;
+
             DialogChanged();
 
-            if (TextBox.Visible && TextBox.CanFocus)
-                if (Program.Form.ActiveControl == null || Program.Form.ActiveControl == Program.Form)
-                    Program.Form.ActiveControl = TextBox;
+            if (TextBox.Visible && TextBox.CanFocus && _pendingFocus)
+            {
+                _pendingFocus = false;
+                TextBox.Focus();
+            }
 
             if (!TextBox.Visible)
-                if (Program.Form.ActiveControl == TextBox)
+            {
+                if (Program.Form != null && Program.Form.ActiveControl == TextBox)
                     Program.Form.Focus();
-        }
-        private void SetFocus(object sender, EventArgs e)
-        {
-            if (TextBox.Visible)
-                TextBox.VisibleChanged -= SetFocus;
-            if (TextBox.Parent != null)
-                TextBox.ParentChanged -= SetFocus;
-
-            if (TextBox.CanFocus) TextBox.Focus();
-            else if (TextBox.Visible && TextBox.Parent != null)
-                Program.Form.ActiveControl = TextBox;
-
-
+            }
         }
 
         #endregion
@@ -289,26 +325,62 @@ namespace Client.MirControls
 
             TextBox.VisibleChanged += TextBox_VisibleChanged;
             TextBox.ParentChanged += TextBox_VisibleChanged;
-            TextBox.KeyUp += TextBoxOnKeyUp;  
+            TextBox.KeyUp += TextBoxOnKeyUp;
             TextBox.KeyPress += TextBox_KeyPress;
 
-            TextBox.KeyPress += TextBox_NeedRedraw;
-            TextBox.KeyUp += TextBox_NeedRedraw;
-            TextBox.TextChanged += TextBox_NeedRedraw;
-            TextBox.MouseDown += TextBox_NeedRedraw;
+            TextBox.KeyDown += TextBox_CaretActivity;
+            TextBox.KeyPress += TextBox_CaretActivity;
+            TextBox.KeyUp += TextBox_CaretActivity;
+            TextBox.TextChanged += TextBox_CaretActivity;
+            TextBox.SelectionChanged += TextBox_CaretActivity;
+            TextBox.MouseDown += TextBox_CaretActivity;
             TextBox.MouseUp += TextBox_NeedRedraw;
             TextBox.LostFocus += TextBox_NeedRedraw;
-            TextBox.GotFocus += TextBox_NeedRedraw;
+            TextBox.GotFocus += TextBox_GotFocus;
             TextBox.MouseWheel += TextBox_NeedRedraw;
 
             Shown += MirTextBox_Shown;
             TextBox.MouseMove += CMain.CMain_MouseMove;
         }
 
+        private void TextBox_GotFocus(object sender, EventArgs e)
+        {
+            ResetCaretBlink();
+            CMain.UpdateTextInputRect(this);
+            TextureValid = false;
+            Redraw();
+        }
+
+        private void TextBox_CaretActivity(object sender, EventArgs e)
+        {
+            ResetCaretBlink();
+            CMain.UpdateTextInputRect(this);
+            TextureValid = false;
+            Redraw();
+        }
+
         private void TextBox_NeedRedraw(object sender, EventArgs e)
         {
             TextureValid = false;
             Redraw();
+        }
+
+        private void UpdateHorizontalScroll()
+        {
+            if (TextBox == null || TextBox.IsDisposed || TextBox.Multiline || Size.Width <= 6)
+            {
+                _scrollX = 0;
+                return;
+            }
+
+            int caretX = GetCaretPosition().X;
+            int visibleW = Math.Max(4, Size.Width - 4);
+            if (caretX - _scrollX > visibleW)
+                _scrollX = caretX - visibleW;
+            else if (caretX - _scrollX < 0)
+                _scrollX = caretX;
+
+            if (_scrollX < 0) _scrollX = 0;
         }
 
         protected override void CreateTexture()
@@ -326,21 +398,39 @@ namespace Client.MirControls
                 TextureSize = Size;
             }
 
-            Point caret = GetCaretPosition();
+            UpdateHorizontalScroll();
 
             using (Graphics graphics = new Graphics(Size.Width, Size.Height, DXManager.DpiScale))
             {
                 graphics.Clear(BackColour);
 
-                var flags = TextBox.Multiline
-                    ? TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix
-                    : TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+                if (!TextBox.Multiline)
+                {
+                    if (TextBox.Focused && TextBox.SelectionLength > 0)
+                    {
+                        int selStartX = TextBox.GetPositionFromCharIndex(TextBox.SelectionStart).X - _scrollX + 1;
+                        int selEndX = TextBox.GetPositionFromCharIndex(TextBox.SelectionStart + TextBox.SelectionLength).X - _scrollX + 1;
+                        int sx = Math.Clamp(Math.Min(selStartX, selEndX), 0, Size.Width);
+                        int ex = Math.Clamp(Math.Max(selStartX, selEndX), 0, Size.Width);
+                        if (ex > sx)
+                        {
+                            TextRenderer.GetCaretVerticalMetrics(TextBox.Font, Size.Height, out int cy, out int ch);
+                            graphics.FillRectangle(Color.FromArgb(115, 196, 152, 62), sx, cy, ex - sx, ch);
+                        }
+                    }
 
-                TextRenderer.DrawText(graphics, TextBox.DisplayText, TextBox.Font,
-                    new Rectangle(1, 0, Size.Width, Size.Height), TextBox.ForeColor, flags);
-
-                if (TextBox.Focused)
-                    graphics.FillRectangle(ForeColour, caret.X + 1, caret.Y, 1, TextBox.Font.Height);
+                    if (!string.IsNullOrEmpty(TextBox.DisplayText))
+                    {
+                        float originY = TextRenderer.GetLineOriginY(TextBox.Font, Size.Height, out _);
+                        TextRenderer.DrawSpan(graphics, TextBox.DisplayText, TextBox.Font, 1f - _scrollX, originY, TextBox.ForeColor);
+                    }
+                }
+                else
+                {
+                    var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+                    TextRenderer.DrawText(graphics, TextBox.DisplayText, TextBox.Font,
+                        new Rectangle(1, 0, Size.Width, Size.Height), TextBox.ForeColor, flags);
+                }
 
                 ControlTexture?.Dispose();
                 ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice), graphics.Scale);
@@ -349,36 +439,71 @@ namespace Client.MirControls
             TextureValid = true;
         }
 
+        protected internal override void DrawControl()
+        {
+            base.DrawControl();
+            if (!Visible || TextBox == null || TextBox.IsDisposed || !TextBox.Focused)
+                return;
+
+            if (!IsCaretVisibleNow())
+                return;
+
+            UpdateHorizontalScroll();
+            var offset = GetCaretScreenOffset();
+            int caretH = GetCaretHeight();
+            int cx = DisplayLocation.X + Math.Clamp(offset.X, 1, Math.Max(1, Size.Width - 2));
+            int cy = DisplayLocation.Y + Math.Clamp(offset.Y, 0, Math.Max(0, Size.Height - 2));
+            int ch = Math.Min(caretH, Math.Max(1, Size.Height - (cy - DisplayLocation.Y)));
+            DXManager.FillRect(new Rectangle(cx, cy, 1, ch), Color.FromArgb(255, ForeColour.R, ForeColour.G, ForeColour.B));
+        }
+
         public override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
 
-            if (!Enabled || TextBox == null || TextBox.IsDisposed || !TextBox.Visible) return;
+            if (!Enabled || TextBox == null || TextBox.IsDisposed) return;
+            ApplyNativeTextBoxState();
 
             if (e.Button == MouseButtons.Left)
             {
-                Point localPoint = new Point(e.X - DisplayLocation.X, e.Y - DisplayLocation.Y);
+                Point localPoint = new Point(e.X - DisplayLocation.X + _scrollX, e.Y - DisplayLocation.Y);
                 int charIndex = TextBox.GetCharIndexFromPosition(localPoint);
                 TextBox.SelectionStart = Math.Max(0, Math.Min(charIndex, TextBox.TextLength));
                 TextBox.SelectionLength = 0;
             }
 
+            ResetCaretBlink();
             SetFocus();
         }
 
-        private Point GetCaretPosition()
+        public Point GetCaretPosition()
         {
-            Point result = TextBox.GetPositionFromCharIndex(TextBox.SelectionStart);
+            if (TextBox == null || TextBox.IsDisposed)
+                return Point.Empty;
 
-            if (result.X == 0 && TextBox.Text.Length > 0)
+            return TextBox.GetPositionFromCharIndex(TextBox.SelectionStart);
+        }
+
+        internal Point GetCaretScreenOffset()
+        {
+            Point caret = GetCaretPosition();
+            if (TextBox != null && !TextBox.Multiline)
             {
-                result = TextBox.GetPositionFromCharIndex(TextBox.Text.Length - 1);
-                int s = result.X / TextBox.Text.Length;
-                result.X = (int)(result.X + (s * 1.46));
-                result.Y = TextBox.GetLineFromCharIndex(TextBox.SelectionStart) * TextBox.Font.Height;
+                TextRenderer.GetCaretVerticalMetrics(TextBox.Font, Size.Height, out int cy, out _);
+                return new Point(Math.Max(1, caret.X + 1 - _scrollX), cy);
             }
+            return new Point(Math.Max(1, caret.X + 1), Math.Max(0, caret.Y));
+        }
 
-            return result;
+        internal int GetCaretHeight()
+        {
+            if (TextBox == null || TextBox.IsDisposed) return Math.Max(8, Size.Height - 2);
+            if (!TextBox.Multiline)
+            {
+                TextRenderer.GetCaretVerticalMetrics(TextBox.Font, Size.Height, out _, out int ch);
+                return ch;
+            }
+            return Math.Max(8, TextBox.Font?.Height ?? 12);
         }
 
         private void TextBoxOnKeyUp(object sender, KeyEventArgs e)
@@ -398,7 +523,8 @@ namespace Client.MirControls
 
             if (e.KeyChar == (char)Keys.Escape)
             {
-                Program.Form.ActiveControl = null;
+                if (Program.Form != null)
+                    Program.Form.ActiveControl = null;
                 e.Handled = true;
             }
         }
@@ -406,7 +532,6 @@ namespace Client.MirControls
 
         void MirTextBox_Shown(object sender, EventArgs e)
         {
-            TextBox.Parent = Program.Form;
             ApplyNativeTextBoxState();
             CMain.Ctrl = false;
             CMain.Shift = false;
@@ -414,37 +539,53 @@ namespace Client.MirControls
             CMain.Tilde = false;
 
             TextureValid = false;
-            SetFocus();
         }
 
         public void SetFocus()
         {
-            if (!TextBox.Visible)
-                TextBox.VisibleChanged += SetFocus;
-            else if (TextBox.Parent == null)
-                TextBox.ParentChanged += SetFocus;
-            else
-                TextBox.Focus();
+            if (TextBox == null || TextBox.IsDisposed) return;
+
+            ApplyNativeTextBoxState();
+            ResetCaretBlink();
+
+            if (!TextBox.Visible || TextBox.Parent == null)
+            {
+                _pendingFocus = true;
+                return;
+            }
+
+            _pendingFocus = false;
+            TextBox.Focus();
+            CMain.UpdateTextInputRect(this);
+            Redraw();
         }
 
         public void DialogChanged()
         {
-            MirMessageBox box1 = null;
-            MirInputBox box2 = null;
-            MirAmountBox box3 = null;
-
-            if (MirScene.ActiveScene != null && MirScene.ActiveScene.Controls.Count > 0)
+            if (_inDialogChanged || TextBox == null || TextBox.IsDisposed) return;
+            _inDialogChanged = true;
+            try
             {
-                box1 = (MirMessageBox) MirScene.ActiveScene.Controls.FirstOrDefault(ob => ob is MirMessageBox);
-                box2 = (MirInputBox) MirScene.ActiveScene.Controls.FirstOrDefault(O => O is MirInputBox);
-                box3 = (MirAmountBox) MirScene.ActiveScene.Controls.FirstOrDefault(ob => ob is MirAmountBox);
+                MirMessageBox box1 = null;
+                MirInputBox box2 = null;
+                MirAmountBox box3 = null;
+
+                if (MirScene.ActiveScene != null && MirScene.ActiveScene.Controls.Count > 0)
+                {
+                    box1 = (MirMessageBox)MirScene.ActiveScene.Controls.FirstOrDefault(ob => ob is MirMessageBox);
+                    box2 = (MirInputBox)MirScene.ActiveScene.Controls.FirstOrDefault(O => O is MirInputBox);
+                    box3 = (MirAmountBox)MirScene.ActiveScene.Controls.FirstOrDefault(ob => ob is MirAmountBox);
+                }
+
+                if ((box1 != null && !IsDescendantOf(box1)) || (box2 != null && !IsDescendantOf(box2)) || (box3 != null && !IsDescendantOf(box3)))
+                    TextBox.Visible = false;
+                else
+                    ApplyNativeTextBoxState();
             }
-
-
-            if ((box1 != null && box1 != Parent) || (box2 != null && box2 != Parent)  || (box3 != null && box3 != Parent))
-                TextBox.Visible = false;
-            else
-                ApplyNativeTextBoxState();
+            finally
+            {
+                _inDialogChanged = false;
+            }
         }
 
 
@@ -456,7 +597,8 @@ namespace Client.MirControls
 
             if (!disposing) return;
 
-            if (!TextBox.IsDisposed)
+            _pendingFocus = false;
+            if (TextBox != null && !TextBox.IsDisposed)
                 TextBox.Dispose();
         }
 

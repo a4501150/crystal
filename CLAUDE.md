@@ -205,7 +205,8 @@ Find the client window by owner PID via `CGWindowList`.
     on hero-less accounts via a fabricated UserHeroObject that is disposed after the
     draw. `GET /ui/components` — base-widget & full-game/mobile blueprint gallery
     showcasing `UiKit` (`component-uikit-ab961`, `component-uikit-windows`,
-    `component-uikit-controls`, `component-uikit-hud-chat`,
+    `component-uikit-controls`, `component-uikit-desktop-hud`,
+    `component-uikit-hud-chat`,
     `component-uikit-char-inv`, `component-uikit-skill-trade`,
     `component-uikit-login-select`, `component-uikit-npc-shop`,
     `component-uikit-quest-mail`, `component-uikit-guild-social`,
@@ -213,14 +214,27 @@ Find the client window by owner PID via `CGWindowList`.
     `component-uikit-tooltips`, `component-uikit-mobile-hud`,
     `component-uikit-mobile-skills`) in `OrnateBronze`, plus legacy slice/button/icon cards.
 
-- `Client.KNI/Ui/` + `AssetCompiler/UiKitCompiler.cs` — modular Mir2 UI
+- `Client.KNI/Ui/` + `AssetCompiler/UiKitCompiler.cs` — single-source modular Mir2 UI
   component system (namespace `Client.MirUi`). All scenes (`LoginScene`,
   `SelectScene`, `NewCharacterDialog`, `GameScene`), modal popups
   (`MirMessageBox`, `MirInputBox`, `MirAmountBox`), hover tooltips
-  (`UiKitTooltip`), and all 50+ game dialogs are migrated onto 2x Retina
-  `UiKit` chrome (`UiKitSkin.ApplyWindow`, `MirButton.UseUiKit`,
-  `MirItemCell.DrawUiKitSlot`, `MirCheckBox.UseUiKit`) with `DrawControlTexture = false`
-  so zero mid-Draw RT purple flashes occur.
+  (`UiKitTooltip`), and all 50+ game dialogs directly inherit `MirWindowFrame`
+  and compose `MirSkinButton`, `MirSkinCheckBox`, `MirSkinInput`, `MirItemSlot`,
+  `MirItemCell` (`DrawUiKitSlot`), etc. with `DrawControlTexture = false`
+  so zero mid-Draw RT purple flashes occur. `/ui/components` desktop blueprint
+  cards instantiate these live screen/dialog classes directly (no duplicate mocks).
+  `MirControl.FindMouseTarget` / `TryDispatchMouseMove` descend into `NotControl = true`
+  containers (`MirInsetBox`) so interactive children stay clickable without blocking
+  empty space. Text inputs use pure `input_normal`/`input_focus` chrome only (no
+  green/red validation borders) with a 500ms blinking caret aligned via
+  `TextRenderer.MeasureAdvance`. In-game desktop UI scales independently of the
+  1.0x world map via `Settings.UiScale` (default `0.60f`, presets `50%/60%/75%/85%/100%`
+  in `OptionDialog` & `[Graphics] UiScale`), keeping `CMain.MPoint` in screen space
+  (for `MapControl` world clicks/hovers) and `CMain.UiMPoint` in virtual UI space
+  (`Settings.UiScreenWidth × UiScreenHeight`), while `LoginScene`/`SelectScene`
+  remain at `1.0x`. Centered single-line `MirLabel` textures apply pixel-bounds
+  centering (`MirLabel.CenterRasterizedInk`) for <= 1 physical px symmetry across
+  all small buttons and fallback glyphs.
   - **Offline asset pipeline (`compile-uikit`)**: extracts & cleans authentic 2x
     UI parts directly from `Prguse`/`Prguse2`/`Title` into inspectable PNGs
     under `GameData/Assets/UiKit/bronze/` (manual edits in
@@ -261,4 +275,4 @@ Find the client window by owner PID via `CGWindowList`.
   Never enqueue a nested `TickQueue` action from inside a `TickQueue` action.
 - Trust physical `screencapture -l <wid>` over `/rt?which=screen`.
 - Test account: `mactest1`/`test1234` (`MacT5234`, `MacWar1` in BichonProvince).
-- Message-box buttons: Yes/OK = `MirButton[0]`, No/Cancel = `MirButton[1]`.
+- Message-box buttons: Yes/OK = `MirSkinButton[0]`, No/Cancel = `MirSkinButton[1]`.

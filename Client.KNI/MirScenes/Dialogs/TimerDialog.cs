@@ -52,7 +52,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(6, 72),
                 Size = new Size(112, 24),
                 Font = new Font(Settings.FontName, 12F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 NotControl = true,

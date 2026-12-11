@@ -125,18 +125,18 @@ namespace Client.MirControls
             if (info == null) return string.Empty;
 
             var parts = new List<string>(3);
-            if (info.Stats[Stat.MaxDC] > 0) parts.Add(UiKitSkin.L($"攻击 {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}", $"DC {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}"));
-            if (info.Stats[Stat.MaxMC] > 0) parts.Add(UiKitSkin.L($"魔法 {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}", $"MC {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}"));
-            if (info.Stats[Stat.MaxSC] > 0) parts.Add(UiKitSkin.L($"道术 {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}", $"SC {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}"));
-            if (info.Stats[Stat.MaxAC] > 0) parts.Add(UiKitSkin.L($"防御 {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}", $"AC {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}"));
-            if (info.Stats[Stat.MaxMAC] > 0) parts.Add(UiKitSkin.L($"魔御 {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}", $"MAC {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}"));
+            if (info.Stats[Stat.MaxDC] > 0) parts.Add(UiKit.L($"攻击 {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}", $"DC {info.Stats[Stat.MinDC]}-{info.Stats[Stat.MaxDC]}"));
+            if (info.Stats[Stat.MaxMC] > 0) parts.Add(UiKit.L($"魔法 {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}", $"MC {info.Stats[Stat.MinMC]}-{info.Stats[Stat.MaxMC]}"));
+            if (info.Stats[Stat.MaxSC] > 0) parts.Add(UiKit.L($"道术 {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}", $"SC {info.Stats[Stat.MinSC]}-{info.Stats[Stat.MaxSC]}"));
+            if (info.Stats[Stat.MaxAC] > 0) parts.Add(UiKit.L($"防御 {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}", $"AC {info.Stats[Stat.MinAC]}-{info.Stats[Stat.MaxAC]}"));
+            if (info.Stats[Stat.MaxMAC] > 0) parts.Add(UiKit.L($"魔御 {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}", $"MAC {info.Stats[Stat.MinMAC]}-{info.Stats[Stat.MaxMAC]}"));
             if (info.Stats[Stat.HP] > 0 && parts.Count < 2) parts.Add($"HP +{info.Stats[Stat.HP]}");
             if (info.Stats[Stat.MP] > 0 && parts.Count < 2) parts.Add($"MP +{info.Stats[Stat.MP]}");
 
             if (info.RequiredType == RequiredType.Level && info.RequiredAmount > 0 && parts.Count < 2)
-                parts.Add(UiKitSkin.L($"需要等级 {info.RequiredAmount}", $"Req Lv.{info.RequiredAmount}"));
+                parts.Add(UiKit.L($"需要等级 {info.RequiredAmount}", $"Req Lv.{info.RequiredAmount}"));
             if (parts.Count == 0 && info.Weight > 0)
-                parts.Add(UiKitSkin.L($"重量 {info.Weight}", $"Weight {info.Weight}"));
+                parts.Add(UiKit.L($"重量 {info.Weight}", $"Weight {info.Weight}"));
             if (parts.Count == 0)
                 parts.Add(info.Type.ToLocalizedString());
 
@@ -155,20 +155,21 @@ namespace Client.MirControls
 
             NewIcon.Visible = !Item.IsShopItem || MultipleAvailable;
 
+            float rate = GameScene.NPCRate > 0F ? GameScene.NPCRate : 1F;
             if (UsePearls)
             {
-                PriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.PricePearl), (uint)(Item.Price() * GameScene.NPCRate), Item.Price() > 1 ? "s" : "");
+                PriceLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.PricePearl), (uint)(Item.Price() * rate), Item.Price() > 1 ? "s" : "");
             }
             else if (Recipe)
             {
                 ClientRecipeInfo recipe = GameScene.RecipeInfoList.SingleOrDefault(x => x.Item.ItemIndex == Item.ItemIndex);
-                uint gold = recipe != null ? (uint)(recipe.Gold * GameScene.NPCRate) : 0;
-                PriceLabel.Text = UiKitSkin.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
+                uint gold = recipe != null ? (uint)(recipe.Gold * rate) : 0;
+                PriceLabel.Text = UiKit.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
             }
             else
             {
-                uint gold = (uint)(Item.Price() * GameScene.NPCRate);
-                PriceLabel.Text = UiKitSkin.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
+                uint gold = (uint)(Item.Price() * rate);
+                PriceLabel.Text = UiKit.L($"{gold:###,###,##0} 金币", $"{gold:###,###,##0} Gold");
             }
         }
 
@@ -178,13 +179,13 @@ namespace Client.MirControls
         {
             base.OnMouseEnter();
 
-            GameScene.Scene.CreateItemLabel(Item, hideAdded: GameScene.HideAddedStoreStats);
+            GameScene.Scene?.CreateItemLabel(Item, hideAdded: GameScene.HideAddedStoreStats);
         }
 
         protected override void OnMouseLeave()
         {
             base.OnMouseLeave();
-            GameScene.Scene.DisposeItemLabel();
+            GameScene.Scene?.DisposeItemLabel();
             GameScene.HoverItem = null;
         }
 

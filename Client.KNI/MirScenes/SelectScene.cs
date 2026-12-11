@@ -1,4 +1,4 @@
-﻿using Client.MirControls;
+using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirScenes.Dialogs;
@@ -6,197 +6,78 @@ using Client.MirSounds;
 using Client.MirUi;
 using C = ClientPackets;
 using S = ServerPackets;
+
 namespace Client.MirScenes
 {
     public class SelectScene : MirScene
     {
-        public MirImageControl Background, Title;
+        public MirImageControl Background;
         private NewCharacterDialog _character;
 
-        public MirLabel ServerLabel;
-        public MirAnimatedControl CharacterDisplay;
-        public MirButton StartGameButton, NewCharacterButton, DeleteCharacterButton, CreditsButton, ExitGame;
-        public CharacterButton[] CharacterButtons;
-        public MirLabel LastAccessLabel, LastAccessLabelLabel;
+        public SelectCharacterPanel SelectPanel;
+        public MirSkinButton StartGameButton => SelectPanel?.StartGameButton;
+        public MirSkinButton NewCharacterButton => SelectPanel?.NewCharacterButton;
+        public MirSkinButton DeleteCharacterButton => SelectPanel?.DeleteCharacterButton;
+        public MirSkinButton BackToLoginButton => SelectPanel?.BackToLoginButton;
+
         public List<SelectInfo> Characters = new List<SelectInfo>();
         private int _selected;
 
         public SelectScene(List<SelectInfo> characters)
         {
+            UiKit.Prewarm();
             SoundManager.PlayMusic(SoundList.SelectMusic, true);
             Disposing += (o, e) => SoundManager.StopMusic();
 
-            Characters = characters;
+            Characters = characters ?? new List<SelectInfo>();
             SortList();
 
             KeyPress += SelectScene_KeyPress;
 
             Background = new MirImageControl
             {
-                Index = 65,
-                Library = Libraries.Prguse,
+                Index = 18,
+                Library = Libraries.ChrSel,
                 Parent = this,
             };
 
-            Title = new MirImageControl
+            SelectPanel = new SelectCharacterPanel
             {
-                Index = 40,
-                Library = Libraries.Title,
-                Parent = this,
-                Location = new Point(468, 14),
-                Visible = false,
+                Parent = Background,
+                Location = new Point((Settings.ScreenWidth - 486) / 2, (Settings.ScreenHeight - 488) / 2),
             };
-
-            // Ornate top banner bar
-            var topBar = new MirWindowFrame
+            SelectPanel.CharacterSelected += idx =>
             {
-                Parent = Background, Location = new Point(262, 16), Size = new Size(500, 44),
-                FooterStyle = WindowFooterStyle.Slim, ShowHeader = false, ShowWatermark = false, Movable = false,
+                if (idx >= 0 && idx < Characters.Count)
+                {
+                    _selected = idx;
+                    UpdateInterface();
+                }
+                else
+                {
+                    OpenNewCharacterDialog();
+                }
             };
-            ServerLabel = new MirLabel
-            {
-                Location = new Point(16, 10),
-                Parent = topBar,
-                Size = new Size(468, 24),
-                Font = new Font(Settings.FontName, 11F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
-                OutLine = true,
-                Text = $"{GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameName)}  ·  {UiKitSkin.L("角色选择", "Character Select")}",
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                NotControl = true,
-            };
-
-            // Bottom UiKit action bar
-            var botBar = new MirWindowFrame
-            {
-                Parent = Background, Location = new Point(72, Settings.ScreenHeight - 66), Size = new Size(880, 54),
-                FooterStyle = WindowFooterStyle.Slim, ShowHeader = false, ShowWatermark = false, Movable = false,
-            };
-
-            StartGameButton = UiKitSkin.CreateButton(botBar, new Point(22, 10), new Size(192, 34), UiKitSkin.L("开 始 游 戏", "START GAME"), MirButtonVariant.Hero, StartGame);
-            StartGameButton.Enabled = false;
-
-            NewCharacterButton = UiKitSkin.CreateButton(botBar, new Point(234, 15), new Size(132, 24), UiKitSkin.L("创建角色", "Create"), MirButtonVariant.Standard, OpenNewCharacterDialog);
-            DeleteCharacterButton = UiKitSkin.CreateButton(botBar, new Point(378, 15), new Size(132, 24), UiKitSkin.L("删除角色", "Delete"), MirButtonVariant.Accent, DeleteCharacter);
-            CreditsButton = UiKitSkin.CreateButton(botBar, new Point(522, 15), new Size(132, 24), UiKitSkin.L("返回登录", "Back to Login"), MirButtonVariant.Standard, () =>
+            SelectPanel.StartGameButton.Click += (o, e) => StartGame();
+            SelectPanel.NewCharacterButton.Click += (o, e) => OpenNewCharacterDialog();
+            SelectPanel.DeleteCharacterButton.Click += (o, e) => DeleteCharacter();
+            SelectPanel.BackToLoginButton.Click += (o, e) =>
             {
                 LoginScene.SuppressAutoLoginOnce = true;
                 Dispose();
                 ActiveScene = new LoginScene();
-            });
-            ExitGame = UiKitSkin.CreateButton(botBar, new Point(726, 15), new Size(132, 24), UiKitSkin.L("退出游戏", "Exit Game"), MirButtonVariant.Standard, () => Program.Form.Close());
-
-            // Left spotlight pedestal frame around the animated character preview
-            var stageFrame = new MirWindowFrame
-            {
-                Parent = Background, Location = new Point(88, 92), Size = new Size(406, 560),
-                FooterStyle = WindowFooterStyle.HeavyBar, ShowWatermark = true,
-                Title = UiKitSkin.L("角色外观预览", "Character Preview"), ShowCloseButton = false, Movable = false,
-            };
-            var sc = stageFrame.ContentBounds;
-            var sf = stageFrame.FooterBounds;
-            var stageBox = new MirSpriteBox
-            {
-                Parent = stageFrame,
-                Location = new Point(sc.X + 6, sc.Y + 6),
-                Size = new Size(sc.Width - 12, sc.Height - 12),
-                DrawInsetBg = true,
-                DrawSpotlight = true,
             };
 
-            CharacterDisplay = new MirAnimatedControl
-            {
-                Animated = true,
-                AnimationCount = 16,
-                AnimationDelay = 250,
-                FadeIn = true,
-                FadeInDelay = 75,
-                FadeInRate = 0.1F,
-                Index = 220,
-                Library = Libraries.ChrSel,
-                Location = new Point(stageBox.Location.X + stageBox.Size.Width / 2, stageBox.Location.Y + stageBox.Size.Height / 2),
-                Parent = stageFrame,
-                UseOffSet = true,
-                Visible = false
-            };
-            CharacterDisplay.BeforeDraw += (o, e) =>
-            {
-                if (Libraries.ChrSel == null) return;
-                var sz = Libraries.ChrSel.GetTrueSize(CharacterDisplay.Index);
-                var off = Libraries.ChrSel.GetOffSet(CharacterDisplay.Index);
-                if (sz.Width > 0 && sz.Height > 0)
-                {
-                    int targetX = stageBox.Location.X + (stageBox.Size.Width - sz.Width) / 2 - off.X;
-                    int targetY = stageBox.Location.Y + (stageBox.Size.Height - sz.Height) / 2 - off.Y;
-                    if (CharacterDisplay.Location.X != targetX || CharacterDisplay.Location.Y != targetY)
-                        CharacterDisplay.Location = new Point(targetX, targetY);
-                }
-            };
-            CharacterDisplay.AfterDraw += (o, e) =>
-            {
-                Libraries.ChrSel.DrawBlend(CharacterDisplay.Index + 560, CharacterDisplay.DisplayLocationWithoutOffSet, Color.White, true);
-            };
-
-            // Right UiKit Character List panel (4 cards with class medallions)
-            var listFrame = new MirWindowFrame
-            {
-                Parent = Background, Location = new Point(520, 92), Size = new Size(416, 560),
-                FooterStyle = WindowFooterStyle.HeavyBar, ShowWatermark = true,
-                Title = UiKitSkin.L("角色列表 (最多 4 名)", "Characters (Max 4)"), ShowCloseButton = false, Movable = false,
-            };
-            var lc = listFrame.ContentBounds;
-
-            CharacterButtons = new CharacterButton[4];
-            for (int i = 0; i < 4; i++)
-            {
-                int slotIdx = i;
-                CharacterButtons[i] = new CharacterButton
-                {
-                    Location = new Point(lc.X + 8, lc.Y + 12 + i * 114),
-                    Size = new Size(lc.Width - 16, 104),
-                    Parent = listFrame,
-                    Sound = SoundList.ButtonA,
-                };
-                CharacterButtons[i].Click += (o, e) =>
-                {
-                    if (characters.Count <= slotIdx) return;
-                    _selected = slotIdx;
-                    UpdateInterface();
-                };
-            }
-
-            LastAccessLabelLabel = new MirLabel
-            {
-                Location = new Point(sf.X + 8, sf.Y + 1),
-                Parent = stageFrame,
-                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LastOnlineTitle),
-                Size = new Size(100, 22),
-                ForeColour = UiKitSkin.MutedLabelColour,
-                OutLine = true,
-                NotControl = true,
-                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-            };
-            LastAccessLabel = new MirLabel
-            {
-                Location = new Point(sf.X + 106, sf.Y + 1),
-                Parent = stageFrame,
-                Size = new Size(sf.Width - 114, 22),
-                ForeColour = UiKitSkin.GoldTitleColour,
-                OutLine = true,
-                NotControl = true,
-                DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
-            };
             UpdateInterface();
         }
 
         private void SelectScene_KeyPress(object sender, KeyPressEventArgs e)
         {
             if (e.KeyChar != (char)Keys.Enter) return;
-            if (StartGameButton.Enabled)
+            if (StartGameButton != null && StartGameButton.Enabled)
                 StartGame();
             e.Handled = true;
         }
-
 
         public void SortList()
         {
@@ -224,9 +105,10 @@ namespace Client.MirScenes
             _character.Show();
         }
 
-
         public void StartGame()
         {
+            if (_selected < 0 || _selected >= Characters.Count) return;
+
             if (!Libraries.Loaded)
             {
                 MirAnimatedControl loadProgress = new MirAnimatedControl
@@ -235,7 +117,7 @@ namespace Client.MirScenes
                     Index = 940,
                     Visible = true,
                     Parent = this,
-                    Location = new Point(470, 680),
+                    Location = new Point((Settings.ScreenWidth - 80) / 2, Settings.ScreenHeight - 88),
                     Animated = true,
                     AnimationCount = 9,
                     AnimationDelay = 100,
@@ -249,8 +131,8 @@ namespace Client.MirScenes
                 };
                 return;
             }
-            StartGameButton.Enabled = false;
 
+            StartGameButton.Enabled = false;
             Network.Enqueue(new C.StartGame
             {
                 CharacterIndex = Characters[_selected].Index
@@ -259,9 +141,8 @@ namespace Client.MirScenes
 
         public override void Process()
         {
-
-
         }
+
         public override void ProcessPacket(Packet p)
         {
             switch (p.Index)
@@ -323,6 +204,7 @@ namespace Client.MirScenes
                     break;
             }
         }
+
         private void NewCharacter(S.NewCharacterSuccess p)
         {
             _character.Dispose();
@@ -377,6 +259,7 @@ namespace Client.MirScenes
                     break;
             }
         }
+
         private void DeleteCharacter(S.DeleteCharacterSuccess p)
         {
             DeleteCharacterButton.Enabled = true;
@@ -389,6 +272,7 @@ namespace Client.MirScenes
                     break;
                 }
 
+            if (_selected >= Characters.Count) _selected = Math.Max(0, Characters.Count - 1);
             UpdateInterface();
         }
 
@@ -399,10 +283,7 @@ namespace Client.MirScenes
             long time = CMain.Time + p.Milliseconds;
 
             MirMessageBox message = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CannotLoginCharacterSeconds), Math.Ceiling(p.Milliseconds / 1000M)));
-
             message.BeforeDraw += (o, e) => message.Label.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CannotLoginCharacterSeconds), Math.Ceiling((time - CMain.Time) / 1000M));
-
-
             message.AfterDraw += (o, e) =>
             {
                 if (CMain.Time <= time) return;
@@ -412,14 +293,16 @@ namespace Client.MirScenes
 
             message.Show();
         }
+
         public void StartGame(S.StartGameBanned p)
         {
             StartGameButton.Enabled = true;
 
             TimeSpan d = p.ExpiryDate - CMain.Now;
             MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.AccountBannedReasonExpiryDuration), p.Reason,
-                                             p.ExpiryDate, Math.Floor(d.TotalHours), d.Minutes, d.Seconds));
+                p.ExpiryDate, Math.Floor(d.TotalHours), d.Minutes, d.Seconds));
         }
+
         public void StartGame(S.StartGame p)
         {
             StartGameButton.Enabled = true;
@@ -439,7 +322,6 @@ namespace Client.MirScenes
                     MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NoActiveMapOrStartPointFound));
                     break;
                 case 4:
-
                     if (p.Resolution < Settings.Resolution || Settings.Resolution == 0) Settings.Resolution = p.Resolution;
 
                     switch (Settings.Resolution)
@@ -465,178 +347,374 @@ namespace Client.MirScenes
                     break;
             }
         }
+
         private void UpdateInterface()
         {
-            for (int i = 0; i < CharacterButtons.Length; i++)
-            {
-                CharacterButtons[i].Selected = i == _selected;
-                CharacterButtons[i].Update(i >= Characters.Count ? null : Characters[i]);
-            }
-
-            if (_selected >= 0 && _selected < Characters.Count)
-            {
-                CharacterDisplay.Visible = true;
-                //CharacterDisplay.Index = ((byte)Characters[_selected].Class + 1) * 20 + (byte)Characters[_selected].Gender * 280; 
-
-                switch ((MirClass)Characters[_selected].Class)
-                {
-                    case MirClass.Warrior:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 20 : 300; //220 : 500;
-                        break;
-                    case MirClass.Wizard:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 40 : 320; //240 : 520;
-                        break;
-                    case MirClass.Taoist:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 60 : 340; //260 : 540;
-                        break;
-                    case MirClass.Assassin:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 80 : 360; //280 : 560;
-                        break;
-                    case MirClass.Archer:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 100 : 140; //160 : 180;
-                        break;
-                }
-
-                LastAccessLabel.Text = Characters[_selected].LastAccess == DateTime.MinValue ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Never) : Characters[_selected].LastAccess.ToString("yyyy/MM/dd HH:mm:ss");
-                LastAccessLabel.Visible = true;
-                LastAccessLabelLabel.Visible = true;
-                StartGameButton.Enabled = true;
-            }
-            else
-            {
-                CharacterDisplay.Visible = false;
-                LastAccessLabel.Visible = false;
-                LastAccessLabelLabel.Visible = false;
-                StartGameButton.Enabled = false;
-            }
+            SelectPanel?.UpdateCharacters(Characters, _selected, staticPreview: false);
         }
 
-
-        #region Disposable
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
                 Background = null;
                 _character = null;
-
-                ServerLabel = null;
-                CharacterDisplay = null;
-                StartGameButton = null;
-                NewCharacterButton = null;
-                DeleteCharacterButton = null;
-                CreditsButton = null;
-                ExitGame = null;
-                CharacterButtons = null;
-                LastAccessLabel = null; LastAccessLabelLabel = null;
+                SelectPanel = null;
                 Characters = null;
                 _selected = 0;
             }
 
             base.Dispose(disposing);
         }
-        #endregion        
-        public sealed class CharacterButton : MirImageControl
-        {
-            public MirLabel NameLabel, LevelLabel, ClassLabel;
-            private MirLabel _emptyLabel;
-            private string _classPart;
-            public bool Selected;
 
-            public CharacterButton()
+        /// <summary>
+        /// 486x488 single-source Character Select panel matching the <c>component-uikit-login-select</c>
+        /// blueprint 1:1 (left spotlight stage + animated character, vertical divider, right 4 character
+        /// cards with class medallions, heavy footer actions).
+        /// </summary>
+        public sealed class SelectCharacterPanel : MirWindowFrame
+        {
+            public readonly MirSpriteBox StageBox;
+            public readonly MirAnimatedControl CharacterDisplay;
+            public readonly MirSectionHeader ListHeader;
+            public readonly CharacterCard[] CharacterCards = new CharacterCard[4];
+            public readonly MirSkinButton StartGameButton, NewCharacterButton, DeleteCharacterButton, BackToLoginButton;
+
+            private readonly MirLabel _stageNameLabel;
+            private readonly MirLabel _stageMetaLabel;
+            private readonly MirLabel _stageLastOnlineLabel;
+
+            public event Action<int> CharacterSelected;
+
+            public SelectCharacterPanel()
             {
-                DrawImage = false;
-                DrawControlTexture = false;
-                BackColour = Color.Transparent;
-                Size = new Size(376, 104);
+                const int w = 486, h = 488;
+                FooterStyle = WindowFooterStyle.HeavyBar;
+                ShowWatermark = true;
+                ShowHeader = true;
+                ShowCloseButton = false;
+                Movable = false;
+                Size = new Size(w, h);
+
+                string srvName = string.IsNullOrWhiteSpace(Settings.P_ServerName) ? UiKit.L("一区 雷霆光芒", "Realm 1") : Settings.P_ServerName;
+                Title = UiKit.L($"选择角色 · {srvName}", $"Character Select · {srvName}");
+
+                var c = ContentBounds;
+                var f = FooterBounds;
+
+                int topY = c.Y + 6;
+                int bodyH = c.Height - 12;
+                int leftW = 218;
+
+                StageBox = new MirSpriteBox
+                {
+                    Parent = this,
+                    DrawInsetBg = true,
+                    DrawSpotlight = true,
+                    Location = new Point(c.X + 4, topY),
+                    Size = new Size(leftW, bodyH),
+                    Library = Libraries.ChrSel,
+                    Index = -1,
+                    ScaleToFit = true,
+                };
+
+                CharacterDisplay = new MirAnimatedControl
+                {
+                    Animated = true,
+                    AnimationCount = 16,
+                    AnimationDelay = 250,
+                    FadeIn = true,
+                    FadeInDelay = 75,
+                    FadeInRate = 0.1F,
+                    Index = 20,
+                    Library = Libraries.ChrSel,
+                    Location = new Point(leftW / 2, bodyH / 2),
+                    Parent = StageBox,
+                    UseOffSet = true,
+                    Visible = false,
+                };
+                CharacterDisplay.BeforeDraw += (o, e) =>
+                {
+                    if (Libraries.ChrSel == null) return;
+                    var sz = Libraries.ChrSel.GetTrueSize(CharacterDisplay.Index);
+                    var off = Libraries.ChrSel.GetOffSet(CharacterDisplay.Index);
+                    if (sz.Width > 0 && sz.Height > 0)
+                    {
+                        int targetX = (StageBox.Size.Width - sz.Width) / 2 - off.X;
+                        int targetY = (StageBox.Size.Height - sz.Height) / 2 - off.Y + 8;
+                        if (CharacterDisplay.Location.X != targetX || CharacterDisplay.Location.Y != targetY)
+                            CharacterDisplay.Location = new Point(targetX, targetY);
+                    }
+                };
+                CharacterDisplay.AfterDraw += (o, e) =>
+                {
+                    Libraries.ChrSel?.DrawBlend(CharacterDisplay.Index + 560, CharacterDisplay.DisplayLocationWithoutOffSet, Color.White, true);
+                };
+
+                _stageNameLabel = new MirLabel
+                {
+                    Parent = StageBox,
+                    AutoSize = false,
+                    Location = new Point(8, 10),
+                    Size = new Size(leftW - 16, 22),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 11F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(255, 228, 138),
+                    OutLine = true,
+                    NotControl = true,
+                };
+                _stageMetaLabel = new MirLabel
+                {
+                    Parent = StageBox,
+                    AutoSize = false,
+                    Location = new Point(8, 34),
+                    Size = new Size(leftW - 16, 18),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 8F),
+                    ForeColour = Color.FromArgb(212, 220, 232),
+                    OutLine = true,
+                    NotControl = true,
+                };
+                _stageLastOnlineLabel = new MirLabel
+                {
+                    Parent = StageBox,
+                    AutoSize = false,
+                    Location = new Point(8, bodyH - 24),
+                    Size = new Size(leftW - 16, 18),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 7.5F),
+                    ForeColour = Color.FromArgb(164, 170, 182),
+                    OutLine = true,
+                    NotControl = true,
+                };
+
+                int divX = c.X + leftW + 10;
+                _ = new MirDivider
+                {
+                    Parent = this,
+                    Orientation = DividerOrientation.Vertical,
+                    Location = new Point(divX, topY),
+                    Size = new Size(6, bodyH),
+                };
+
+                int rx = divX + 12;
+                int rw = c.Right - rx - 4;
+                ListHeader = new MirSectionHeader
+                {
+                    Parent = this,
+                    Location = new Point(rx, topY),
+                    Size = new Size(rw, 22),
+                    Text = UiKit.L("角色列表 (0 / 4)", "Characters (0 / 4)"),
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    int slotIdx = i;
+                    int cy = topY + 28 + i * 86;
+                    CharacterCards[i] = new CharacterCard
+                    {
+                        Parent = this,
+                        Location = new Point(rx, cy),
+                        Size = new Size(rw, 78),
+                    };
+                    CharacterCards[i].Click += (o, e) => CharacterSelected?.Invoke(slotIdx);
+                }
+
+                StartGameButton = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Accent,
+                    Location = new Point(f.X + 4, f.Y + 1),
+                    Size = new Size(124, 22),
+                    Text = UiKit.L("开始游戏", "Start Game"),
+                    Enabled = false,
+                };
+                NewCharacterButton = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Standard,
+                    Location = new Point(f.X + 134, f.Y + 1),
+                    Size = new Size(100, 22),
+                    Text = UiKit.L("创建角色", "Create"),
+                };
+                DeleteCharacterButton = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Standard,
+                    Location = new Point(f.X + 240, f.Y + 1),
+                    Size = new Size(100, 22),
+                    Text = UiKit.L("删除角色", "Delete"),
+                    Enabled = false,
+                };
+                BackToLoginButton = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Standard,
+                    Location = new Point(f.Right - 96, f.Y + 1),
+                    Size = new Size(92, 22),
+                    Text = UiKit.L("返回登录", "Back"),
+                };
+            }
+
+            public void UpdateCharacters(IList<SelectInfo> chars, int selectedIndex, bool staticPreview = false, string[] mapLabels = null)
+            {
+                int count = chars?.Count ?? 0;
+                ListHeader.Text = UiKit.L($"角色列表 ({count} / 4)", $"Characters ({count} / 4)");
+
+                for (int i = 0; i < CharacterCards.Length; i++)
+                {
+                    var info = (chars != null && i < chars.Count) ? chars[i] : null;
+                    string mapNote = (mapLabels != null && i < mapLabels.Length) ? mapLabels[i] : null;
+                    CharacterCards[i].Bind(info, selected: info != null && i == selectedIndex, mapNote: mapNote);
+                }
+
+                bool hasSelected = chars != null && selectedIndex >= 0 && selectedIndex < chars.Count;
+                StartGameButton.Enabled = hasSelected;
+                DeleteCharacterButton.Enabled = hasSelected;
+
+                if (hasSelected)
+                {
+                    var sel = chars[selectedIndex];
+                    string mapText = (mapLabels != null && selectedIndex < mapLabels.Length && !string.IsNullOrEmpty(mapLabels[selectedIndex]))
+                        ? mapLabels[selectedIndex]
+                        : (sel.Gender == MirGender.Female ? UiKit.L("女", "F") : UiKit.L("男", "M"));
+
+                    _stageNameLabel.Text = sel.Name;
+                    _stageMetaLabel.Text = $"Lv.{sel.Level}  {sel.Class.ToLocalizedString()}  ·  {mapText}";
+                    _stageLastOnlineLabel.Text = sel.LastAccess == DateTime.MinValue
+                        ? UiKit.L("最后在线：首次登录", "Last Online: Never")
+                        : UiKit.L($"最后在线：{sel.LastAccess:yyyy-MM-dd HH:mm}", $"Last Online: {sel.LastAccess:yyyy-MM-dd HH:mm}");
+
+                    int animIdx = sel.Class switch
+                    {
+                        MirClass.Warrior => (byte)sel.Gender == 0 ? 20 : 300,
+                        MirClass.Wizard => (byte)sel.Gender == 0 ? 40 : 320,
+                        MirClass.Taoist => (byte)sel.Gender == 0 ? 60 : 340,
+                        MirClass.Assassin => (byte)sel.Gender == 0 ? 80 : 360,
+                        MirClass.Archer => (byte)sel.Gender == 0 ? 100 : 140,
+                        _ => 20,
+                    };
+
+                    if (staticPreview)
+                    {
+                        CharacterDisplay.Visible = false;
+                        StageBox.Index = sel.Class == MirClass.Warrior && sel.Gender == MirGender.Male ? 220 : animIdx;
+                    }
+                    else
+                    {
+                        StageBox.Index = -1;
+                        CharacterDisplay.Index = animIdx;
+                        CharacterDisplay.Visible = true;
+                    }
+                }
+                else
+                {
+                    StageBox.Index = -1;
+                    CharacterDisplay.Visible = false;
+                    _stageNameLabel.Text = UiKit.L("暂无角色", "No Character");
+                    _stageMetaLabel.Text = UiKit.L("点击右侧空槽位创建角色", "Click an empty slot to create");
+                    _stageLastOnlineLabel.Text = string.Empty;
+                }
+            }
+        }
+
+        public sealed class CharacterCard : MirHighlightCard
+        {
+            private readonly MirLabel _nameLabel;
+            private readonly MirLabel _metaLabel;
+            private readonly MirLabel _subLabel;
+            private readonly MirLabel _emptyTitle;
+            private readonly MirLabel _emptySub;
+            private readonly MirUiKitPartBox _medallion;
+
+            public CharacterCard()
+            {
+                Size = new Size(220, 78);
                 Sound = SoundList.ButtonA;
 
-                NameLabel = new MirLabel
+                _nameLabel = new MirLabel
                 {
-                    Location = new Point(16, 14),
-                    Parent = this,
-                    NotControl = true,
-                    Size = new Size(276, 24),
-                    Font = new Font(Settings.FontName, 11F, FontStyle.Bold),
-                    ForeColour = UiKitSkin.GoldTitleColour,
-                    OutLine = true,
+                    Parent = this, AutoSize = false, Location = new Point(12, 10), Size = new Size(146, 20),
+                    Font = new Font(Settings.FontName, 10F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(234, 234, 238), OutLine = true, NotControl = true,
                 };
-
-                LevelLabel = new MirLabel
+                _metaLabel = new MirLabel
                 {
-                    Location = new Point(16, 46),
-                    Parent = this,
-                    NotControl = true,
-                    Size = new Size(92, 20),
-                    Font = new Font(Settings.FontName, 9F),
-                    ForeColour = Color.FromArgb(204, 212, 222),
-                    OutLine = true,
+                    Parent = this, AutoSize = false, Location = new Point(12, 34), Size = new Size(146, 16),
+                    Font = new Font(Settings.FontName, 8F),
+                    ForeColour = Color.FromArgb(204, 212, 222), OutLine = true, NotControl = true,
                 };
-
-                ClassLabel = new MirLabel
+                _subLabel = new MirLabel
                 {
-                    Location = new Point(112, 46),
-                    Parent = this,
-                    NotControl = true,
-                    Size = new Size(160, 20),
-                    Font = new Font(Settings.FontName, 9F),
-                    ForeColour = Color.FromArgb(164, 212, 248),
-                    OutLine = true,
+                    Parent = this, AutoSize = false, Location = new Point(12, 54), Size = new Size(146, 14),
+                    Font = new Font(Settings.FontName, 7.5F),
+                    ForeColour = Color.FromArgb(156, 164, 178), OutLine = true, NotControl = true,
                 };
-
-                _emptyLabel = new MirLabel
+                _medallion = new MirUiKitPartBox
                 {
-                    Location = new Point(16, 36),
                     Parent = this,
-                    NotControl = true,
-                    Size = new Size(344, 30),
+                    DrawMedallionBg = true,
+                    Location = new Point(160, 15),
+                    Size = new Size(48, 48),
+                    Visible = false,
+                };
+                _emptyTitle = new MirLabel
+                {
+                    Parent = this, AutoSize = false, Location = new Point(12, 18), Size = new Size(196, 20),
                     DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                    Font = new Font(Settings.FontName, 9.5F),
-                    ForeColour = Color.FromArgb(148, 152, 162),
-                    OutLine = true,
-                    Text = UiKitSkin.L("+ 空角色栏位（点击下方「创建角色」）", "+ Empty Slot (Click Create)"),
+                    Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(172, 182, 198), OutLine = true, NotControl = true,
+                    Text = UiKit.L("+ 创建新角色", "+ Create Character"),
+                };
+                _emptySub = new MirLabel
+                {
+                    Parent = this, AutoSize = false, Location = new Point(12, 42), Size = new Size(196, 16),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 7.5F),
+                    ForeColour = Color.FromArgb(132, 138, 150), OutLine = true, NotControl = true,
+                    Text = UiKit.L("点击创建新的传奇冒险者", "Click to create a new hero"),
                 };
             }
 
-            protected internal override void DrawControl()
+            protected override void OnSizeChanged()
             {
-                if (!Visible) return;
-                int x = DisplayLocation.X, y = DisplayLocation.Y;
-                UiKit.DrawNineSlice(UiKit.DefaultTheme, "inset", x, y, Size.Width, Size.Height);
-                if (Selected && !string.IsNullOrEmpty(_classPart))
-                {
-                    DXManager.FillRect(new Rectangle(x + 4, y + 4, Size.Width - 8, Size.Height - 8), Color.FromArgb(72, 186, 138, 42));
-                    DXManager.StrokeRect(new Rectangle(x + 3, y + 3, Size.Width - 6, Size.Height - 6), Color.FromArgb(245, 244, 210, 118), 1);
-                }
-                else if (MouseControl == this && !string.IsNullOrEmpty(_classPart))
-                {
-                    DXManager.FillRect(new Rectangle(x + 4, y + 4, Size.Width - 8, Size.Height - 8), Color.FromArgb(40, 146, 114, 52));
-                }
-
-                if (!string.IsNullOrEmpty(_classPart))
-                {
-                    int mx = x + Size.Width - 76, my = y + (Size.Height - 60) / 2;
-                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "slot_bg", mx, my, 60, 60);
-                    UiKit.DrawPart(UiKit.DefaultTheme, _classPart, mx + 6, my + 6, 48, 48, useLinear: true);
-                }
+                base.OnSizeChanged();
+                int rw = Size.Width;
+                if (_nameLabel != null) _nameLabel.Size = new Size(Math.Max(40, rw - 74), 20);
+                if (_metaLabel != null) _metaLabel.Size = new Size(Math.Max(40, rw - 74), 16);
+                if (_subLabel != null) _subLabel.Size = new Size(Math.Max(40, rw - 74), 14);
+                if (_medallion != null) _medallion.Location = new Point(rw - 60, 15);
+                if (_emptyTitle != null) _emptyTitle.Size = new Size(Math.Max(40, rw - 24), 20);
+                if (_emptySub != null) _emptySub.Size = new Size(Math.Max(40, rw - 24), 16);
             }
 
-            public void Update(SelectInfo info)
+            public void Bind(SelectInfo info, bool selected, string mapNote = null)
             {
+                Selected = selected;
+                Empty = info == null;
+
                 if (info == null)
                 {
-                    _classPart = null;
-                    NameLabel.Text = string.Empty;
-                    LevelLabel.Text = string.Empty;
-                    ClassLabel.Text = string.Empty;
-                    NameLabel.Visible = false;
-                    LevelLabel.Visible = false;
-                    ClassLabel.Visible = false;
-                    _emptyLabel.Visible = true;
+                    _nameLabel.Visible = false;
+                    _metaLabel.Visible = false;
+                    _subLabel.Visible = false;
+                    _medallion.Visible = false;
+                    _emptyTitle.Visible = true;
+                    _emptySub.Visible = true;
                     return;
                 }
 
-                _classPart = info.Class switch
+                string gender = info.Gender == MirGender.Female ? UiKit.L("女", "F") : UiKit.L("男", "M");
+                _nameLabel.Text = selected ? $"▶ {info.Name}" : info.Name;
+                _nameLabel.ForeColour = selected ? Color.FromArgb(255, 228, 134) : Color.FromArgb(234, 234, 238);
+                _metaLabel.Text = $"Lv.{info.Level} · {info.Class.ToLocalizedString()} ({gender})";
+                _subLabel.Text = !string.IsNullOrEmpty(mapNote)
+                    ? UiKit.L($"所在：{mapNote}", $"Area: {mapNote}")
+                    : (info.LastAccess == DateTime.MinValue
+                        ? UiKit.L("首次进入玛法大陆", "New Adventurer")
+                        : UiKit.L($"在线：{info.LastAccess:MM-dd HH:mm}", $"Seen: {info.LastAccess:MM-dd HH:mm}"));
+
+                _medallion.Part = info.Class switch
                 {
                     MirClass.Wizard => "cls_wizard",
                     MirClass.Taoist => "cls_taoist",
@@ -645,15 +723,12 @@ namespace Client.MirScenes
                     _ => "cls_warrior",
                 };
 
-                NameLabel.Text = Selected ? $"▶ {info.Name}" : info.Name;
-                NameLabel.ForeColour = Selected ? Color.FromArgb(255, 228, 134) : Color.FromArgb(234, 234, 238);
-                LevelLabel.Text = $"Lv.{info.Level}";
-                ClassLabel.Text = info.Class.ToLocalizedString();
-
-                NameLabel.Visible = true;
-                LevelLabel.Visible = true;
-                ClassLabel.Visible = true;
-                _emptyLabel.Visible = false;
+                _nameLabel.Visible = true;
+                _metaLabel.Visible = true;
+                _subLabel.Visible = true;
+                _medallion.Visible = true;
+                _emptyTitle.Visible = false;
+                _emptySub.Visible = false;
             }
         }
     }

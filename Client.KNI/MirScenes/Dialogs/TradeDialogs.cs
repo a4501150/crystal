@@ -9,17 +9,17 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class TradeDialog : MirImageControl
+    public sealed class TradeDialog : MirWindowFrame
     {
         public MirItemCell[] Grid;
         public MirItemCell[] PartnerGrid;
         public MirLabel NameLabel, GoldLabel;
-        public MirButton ConfirmButton, CloseButton;
+        public MirSkinButton ConfirmButton;
 
         private MirSectionHeader _partnerHeader, _myHeader;
         private MirLabel _partnerGoldLabel, _partnerStatusLabel, _myGoldStatusLabel;
         private MirSkinInput _goldInput;
-        private MirButton _lockButton, _putGoldButton;
+        private MirSkinButton _lockButton, _putGoldButton;
 
         public TradeDialog()
         {
@@ -27,18 +27,23 @@ namespace Client.MirScenes.Dialogs
             Movable = true;
             Sort = true;
             Visible = false;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("安全交易", "Secure Trade"), out NameLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = true;
+            ShowHeader = true;
+            ShowCloseButton = true;
+            Title = UiKit.L("安全交易", "Secure Trade");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2 - 20);
-            var c = layout.Content;
-            var f = layout.Footer;
-
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, () =>
+            CloseClicked += (o, e) =>
             {
                 Hide();
-                GameScene.Scene.GuestTradeDialog.Hide();
+                GameScene.Scene?.GuestTradeDialog?.Hide();
                 TradeCancel();
-            });
+            };
+
+            NameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             const int slotW = 38, slotH = 34;
 
@@ -49,7 +54,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 4, y),
                 Size = new Size(c.Width - 8, 22),
-                Text = UiKitSkin.L("对方物品", "Partner Offer"),
+                Text = UiKit.L("对方物品", "Partner Offer"),
             };
             y += 28;
 
@@ -86,20 +91,20 @@ namespace Client.MirScenes.Dialogs
             _ = new MirLabel
             {
                 Parent = topInfo, AutoSize = false, Location = new Point(10, 10), Size = new Size(topInfo.Size.Width - 20, 18),
-                Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("对方出价金币", "Partner Gold Offer"),
+                Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("对方出价金币", "Partner Gold Offer"),
             };
             _partnerGoldLabel = new MirLabel
             {
                 Parent = topInfo, AutoSize = false, Location = new Point(10, 32), Size = new Size(topInfo.Size.Width - 20, 22),
-                Font = new Font(Settings.FontName, 10F, FontStyle.Bold), ForeColour = UiKitSkin.GoldValueColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("0 金币", "0 Gold"),
+                Font = new Font(Settings.FontName, 10F, FontStyle.Bold), ForeColour = UiKit.GoldValueColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("0 金币", "0 Gold"),
             };
             _partnerStatusLabel = new MirLabel
             {
                 Parent = topInfo, AutoSize = false, Location = new Point(10, 64), Size = new Size(topInfo.Size.Width - 20, 18),
-                Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.PositiveColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("请仔细核对物品与金币", "Verify items & gold"),
+                Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.PositiveColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("请仔细核对物品与金币", "Verify items & gold"),
             };
 
             y += 108;
@@ -112,7 +117,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 4, y),
                 Size = new Size(c.Width - 8, 22),
-                Text = UiKitSkin.L("己方物品   [编辑中]", "Your Offer   [Editing]"),
+                Text = UiKit.L("己方物品   [编辑中]", "Your Offer   [Editing]"),
             };
             y += 28;
 
@@ -149,19 +154,26 @@ namespace Client.MirScenes.Dialogs
             _myGoldStatusLabel = new MirLabel
             {
                 Parent = botInfo, AutoSize = false, Location = new Point(10, 7), Size = new Size(botInfo.Size.Width - 20, 18),
-                Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.GoldValueColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("已放金币：0", "Offered: 0"),
+                Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.GoldValueColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("已放金币：0", "Offered: 0"),
             };
             _goldInput = new MirSkinInput
             {
                 Parent = botInfo,
                 Location = new Point(10, 28),
                 Size = new Size(botInfo.Size.Width - 20, 24),
-                Placeholder = UiKitSkin.L("输入金币金额...", "Gold amount..."),
+                Placeholder = UiKit.L("输入金币金额...", "Gold amount..."),
                 MaxLength = 12,
             };
-            _putGoldButton = UiKitSkin.CreateButton(botInfo, new Point(10, 60), new Size(botInfo.Size.Width - 20, 22),
-                UiKitSkin.L("放入金币", "Offer Gold"), MirButtonVariant.Slim, PutTradeGold);
+            _putGoldButton = new MirSkinButton
+            {
+                Parent = botInfo,
+                Location = new Point(10, 60),
+                Size = new Size(botInfo.Size.Width - 20, 22),
+                Text = UiKit.L("放入金币", "Offer Gold"),
+                Variant = MirButtonVariant.Slim,
+            };
+            _putGoldButton.Click += (o, e) => PutTradeGold();
 
             // Preserve GoldLabel public field (clicking opens MirAmountBox if needed)
             GoldLabel = new MirLabel
@@ -190,34 +202,76 @@ namespace Client.MirScenes.Dialogs
                 ForeColour = Color.FromArgb(218, 204, 166),
                 OutLine = true,
                 NotControl = true,
-                Text = UiKitSkin.L(
+                Text = UiKit.L(
                     "安全提示：双方锁定物品后才可点击“确认完成交易”，\n修改物品或金币将自动解除双方锁定状态。",
                     "Tip: Both players must lock before completing trade.\nModifying items or gold resets locks automatically."),
             };
 
             // Footer buttons
-            _lockButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(106, 22),
-                UiKitSkin.L("锁定物品", "Lock Items"), MirButtonVariant.Standard, () =>
-                {
-                    ChangeLockState(!GameScene.User.TradeLocked);
-                    Network.Enqueue(new C.TradeConfirm { Locked = GameScene.User.TradeLocked });
-                });
+            _lockButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.X + 4, f.Y + 1),
+                Size = new Size(106, 22),
+                Text = UiKit.L("锁定物品", "Lock Items"),
+                Variant = MirButtonVariant.Standard,
+            };
+            _lockButton.Click += (o, e) =>
+            {
+                if (GameScene.User == null) return;
+                ChangeLockState(!GameScene.User.TradeLocked);
+                Network.Enqueue(new C.TradeConfirm { Locked = GameScene.User.TradeLocked });
+            };
 
-            ConfirmButton = UiKitSkin.CreateButton(this, new Point(f.X + 118, f.Y + 1), new Size(134, 22),
-                UiKitSkin.L("确认完成交易", "Confirm Trade"), MirButtonVariant.Accent, () =>
-                {
-                    if (!GameScene.User.TradeLocked)
-                        ChangeLockState(true);
-                    Network.Enqueue(new C.TradeConfirm { Locked = true });
-                });
+            ConfirmButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.X + 118, f.Y + 1),
+                Size = new Size(134, 22),
+                Text = UiKit.L("确认完成交易", "Confirm Trade"),
+                Variant = MirButtonVariant.Accent,
+            };
+            ConfirmButton.Click += (o, e) =>
+            {
+                if (GameScene.User == null) return;
+                if (!GameScene.User.TradeLocked)
+                    ChangeLockState(true);
+                Network.Enqueue(new C.TradeConfirm { Locked = true });
+            };
 
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(92, 22),
-                UiKitSkin.L("取消交易", "Cancel"), MirButtonVariant.Standard, () =>
-                {
-                    Hide();
-                    GameScene.Scene.GuestTradeDialog.Hide();
-                    TradeCancel();
-                });
+            var cancelTradeBtn = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.Right - 96, f.Y + 1),
+                Size = new Size(92, 22),
+                Text = UiKit.L("取消交易", "Cancel"),
+                Variant = MirButtonVariant.Standard,
+            };
+            cancelTradeBtn.Click += (o, e) =>
+            {
+                Hide();
+                GameScene.Scene?.GuestTradeDialog?.Hide();
+                TradeCancel();
+            };
+        }
+
+        public void ApplyPreviewData(string partnerName, uint partnerGold, UserItem[] partnerItems, string myName, uint myGold, UserItem[] myItems, string typedGold = "80000")
+        {
+            for (int i = 0; i < PartnerGrid.Length; i++)
+                PartnerGrid[i].CustomItemArray = partnerItems;
+            for (int i = 0; i < Grid.Length; i++)
+                Grid[i].CustomItemArray = myItems;
+
+            Title = UiKit.L($"安全交易 · 与 {partnerName}", $"Secure Trade · {partnerName}");
+            _partnerHeader.Text = UiKit.L($"对方物品：{partnerName}   [✓ 对方已锁定]", $"Partner: {partnerName}   [✓ Locked]");
+            _partnerGoldLabel.Text = UiKit.L($"{partnerGold:###,###,##0} 金币", $"{partnerGold:###,###,##0} Gold");
+            _partnerStatusLabel.Text = UiKit.L("✓ 物品与金币已锁定", "✓ Items & gold locked");
+
+            _myHeader.Text = UiKit.L($"己方物品：{myName}   [编辑中]", $"You: {myName}   [Editing]");
+            _myGoldStatusLabel.Text = UiKit.L($"已放金币：{myGold:###,###,##0}", $"Offered: {myGold:###,###,##0}");
+            _goldInput.Text = typedGold;
+            _goldInput.ForceFocusedPreview = true;
+            _lockButton.Selected = true;
         }
 
         private void PutTradeGold()
@@ -254,11 +308,11 @@ namespace Client.MirScenes.Dialogs
         {
             if (GameScene.User != null)
                 GameScene.User.TradeLocked = lockState;
-            _lockButton.UiKitSelected = lockState;
+            _lockButton.Selected = lockState;
             _lockButton.Text = lockState
-                ? UiKitSkin.L("✓ 已锁定", "✓ Locked")
-                : UiKitSkin.L("锁定物品", "Lock Items");
-            ConfirmButton.UiKitActive = lockState;
+                ? UiKit.L("✓ 已锁定", "✓ Locked")
+                : UiKit.L("锁定物品", "Lock Items");
+            ConfirmButton.Active = lockState;
             UpdateHeaders();
         }
 
@@ -266,16 +320,17 @@ namespace Client.MirScenes.Dialogs
         {
             var guest = GameScene.Scene?.GuestTradeDialog;
             string partnerName = string.IsNullOrWhiteSpace(guest?.GuestName)
-                ? UiKitSkin.L("交易伙伴", "Partner")
+                ? UiKit.L("交易伙伴", "Partner")
                 : guest.GuestName;
-            string myName = GameScene.User?.Name ?? UiKitSkin.L("己方", "You");
+            string myName = GameScene.User?.Name ?? UiKit.L("己方", "You");
             bool locked = GameScene.User?.TradeLocked ?? false;
 
-            NameLabel.Text = UiKitSkin.L($"安全交易 · 与 {partnerName}", $"Secure Trade · {partnerName}");
-            _partnerHeader.Text = UiKitSkin.L($"对方物品：{partnerName}", $"Partner: {partnerName}");
+            Title = UiKit.L($"安全交易 · 与 {partnerName}", $"Secure Trade · {partnerName}");
+            NameLabel.Text = Title;
+            _partnerHeader.Text = UiKit.L($"对方物品：{partnerName}", $"Partner: {partnerName}");
             _myHeader.Text = locked
-                ? UiKitSkin.L($"己方物品：{myName}   [✓ 已锁定]", $"You: {myName}   [✓ Locked]")
-                : UiKitSkin.L($"己方物品：{myName}   [编辑中]", $"You: {myName}   [Editing]");
+                ? UiKit.L($"己方物品：{myName}   [✓ 已锁定]", $"You: {myName}   [✓ Locked]")
+                : UiKit.L($"己方物品：{myName}   [编辑中]", $"You: {myName}   [Editing]");
         }
 
         public void RefreshInterface()
@@ -283,13 +338,13 @@ namespace Client.MirScenes.Dialogs
             UpdateHeaders();
             var guest = GameScene.Scene?.GuestTradeDialog;
             uint partnerGold = guest?.GuestGold ?? 0;
-            _partnerGoldLabel.Text = UiKitSkin.L($"{partnerGold:###,###,##0} 金币", $"{partnerGold:###,###,##0} Gold");
+            _partnerGoldLabel.Text = UiKit.L($"{partnerGold:###,###,##0} 金币", $"{partnerGold:###,###,##0} Gold");
             _partnerStatusLabel.Text = partnerGold > 0 || HasGuestItems()
-                ? UiKitSkin.L("✓ 对方已放入交易物", "✓ Partner offer ready")
-                : UiKitSkin.L("等待对方放入物品...", "Waiting for partner...");
+                ? UiKit.L("✓ 对方已放入交易物", "✓ Partner offer ready")
+                : UiKit.L("等待对方放入物品...", "Waiting for partner...");
 
             uint myGold = GameScene.User?.TradeGoldAmount ?? 0;
-            _myGoldStatusLabel.Text = UiKitSkin.L($"已放金币：{myGold:###,###,##0}", $"Offered: {myGold:###,###,##0}");
+            _myGoldStatusLabel.Text = UiKit.L($"已放金币：{myGold:###,###,##0}", $"Offered: {myGold:###,###,##0}");
             GoldLabel.Text = myGold.ToString("###,###,##0");
 
             for (int i = 0; i < GuestTradeDialog.GuestItems.Length; i++)
@@ -353,7 +408,7 @@ namespace Client.MirScenes.Dialogs
         }
     }
 
-    public sealed class GuestTradeDialog : MirImageControl
+    public sealed class GuestTradeDialog : MirWindowFrame
     {
         public MirItemCell[] GuestGrid;
         public static UserItem[] GuestItems = new UserItem[10];
@@ -361,7 +416,7 @@ namespace Client.MirScenes.Dialogs
         public uint GuestGold;
 
         public MirLabel GuestNameLabel, GuestGoldLabel;
-        public MirButton ConfirmButton;
+        public MirSkinButton ConfirmButton;
 
         private MirStatBadge _goldBadge;
 
@@ -371,11 +426,16 @@ namespace Client.MirScenes.Dialogs
             Movable = true;
             Sort = true;
             Visible = false;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("对方交易栏", "Partner Offer"), out GuestNameLabel, WindowFooterStyle.HeavyBarClean, showWatermark: true, showHeader: true);
+            FooterStyle = WindowFooterStyle.HeavyBarClean;
+            ShowWatermark = true;
+            ShowHeader = true;
+            ShowCloseButton = false;
+            Title = UiKit.L("对方交易栏", "Partner Offer");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth / 2) + 10, Settings.ScreenHeight / 2 - h / 2 - 40);
-            var c = layout.Content;
-            var f = layout.Footer;
+            GuestNameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             var gridBox = new MirInsetBox
             {
@@ -411,7 +471,7 @@ namespace Client.MirScenes.Dialogs
                 Kind = MirStatBadgeKind.Gold,
                 Location = new Point(c.X + 6, c.Y + 102),
                 Size = new Size(c.Width - 12, 22),
-                PrimaryColour = UiKitSkin.GoldValueColour,
+                PrimaryColour = UiKit.GoldValueColour,
                 Bold = true,
                 Text = "0",
             };
@@ -436,19 +496,20 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(f.Width - 12, 18),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
-                Text = UiKitSkin.L("请仔细核对对方物品与金币金额", "Verify partner items & gold carefully"),
+                Text = UiKit.L("请仔细核对对方物品与金币金额", "Verify partner items & gold carefully"),
             };
         }
 
         public void RefreshInterface()
         {
-            GuestNameLabel.Text = string.IsNullOrEmpty(GuestName)
-                ? UiKitSkin.L("对方交易栏", "Partner Offer")
-                : UiKitSkin.L($"对方：{GuestName}", $"Partner: {GuestName}");
-            _goldBadge.Text = UiKitSkin.L($"对方出价  {GuestGold:###,###,##0}", $"Offer  {GuestGold:###,###,##0}");
+            Title = string.IsNullOrEmpty(GuestName)
+                ? UiKit.L("对方交易栏", "Partner Offer")
+                : UiKit.L($"对方：{GuestName}", $"Partner: {GuestName}");
+            GuestNameLabel.Text = Title;
+            _goldBadge.Text = UiKit.L($"对方出价  {GuestGold:###,###,##0}", $"Offer  {GuestGold:###,###,##0}");
             GuestGoldLabel.Text = string.Empty;
 
             for (int i = 0; i < GuestItems.Length; i++)

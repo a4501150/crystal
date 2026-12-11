@@ -8,12 +8,12 @@ using System.Diagnostics;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class NoticeDialog : MirImageControl
+    public sealed class NoticeDialog : MirWindowFrame
     {
         public static Regex C = new Regex(@"{((.*?)\/(.*?))}");
         public static Regex L = new Regex(@"\(((.*?)\/(.*?))\)");
 
-        public MirButton CloseButton, UpButton, DownButton, PositionBar, OkButton;
+        public MirSkinButton CloseButton, UpButton, DownButton, PositionBar, OkButton;
         public List<MirRichTextLine> RichLines;
         public MirImageControl TitleLabel;
         public MirLabel NameLabel;
@@ -30,19 +30,26 @@ namespace Client.MirScenes.Dialogs
         public NoticeDialog()
         {
             const int w = 420, h = 474;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("系统公告", "Notice"), out NameLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("系统公告", "Notice");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 3);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
             RichLines = new List<MirRichTextLine>();
 
             MouseWheel += LoginNoticeDialog_MouseWheel;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            NameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox
             {
@@ -59,30 +66,28 @@ namespace Client.MirScenes.Dialogs
             _sbMinY = c.Y + 22;
             _sbMaxY = c.Bottom - 38;
 
-            OkButton = UiKitSkin.CreateButton(this, new Point((w - 110) / 2, f.Y + 1), new Size(110, 22), UiKitSkin.L("我知道了", "OK"), MirButtonVariant.Accent, Hide);
+            OkButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point((w - 110) / 2, f.Y + 1), Size = new Size(110, 22), Text = UiKit.L("我知道了", "OK") };
+            OkButton.Click += (o, e) => Hide();
 
-            UpButton = UiKitSkin.CreateButton(this, new Point(_sbX, c.Y + 4), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
+            UpButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_sbX, c.Y + 4), Size = new Size(16, 16), Text = "▲", Visible = false };
+            UpButton.Click += (o, e) =>
             {
                 if (_index <= 0) return;
                 _index--;
                 NewText(CurrentLines, false);
                 UpdatePositionBar();
-            });
-            UpButton.Visible = false;
+            };
 
-            DownButton = UiKitSkin.CreateButton(this, new Point(_sbX, c.Bottom - 20), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
+            DownButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_sbX, c.Bottom - 20), Size = new Size(16, 16), Text = "▼", Visible = false };
+            DownButton.Click += (o, e) =>
             {
                 if (_index + MaximumLines >= CurrentLines.Count) return;
                 _index++;
                 NewText(CurrentLines, false);
                 UpdatePositionBar();
-            });
-            DownButton.Visible = false;
+            };
 
-            PositionBar = UiKitSkin.CreateButton(this, new Point(_sbX, _sbMinY), new Size(16, 18), "", MirButtonVariant.Slim);
-            PositionBar.Movable = true;
-            PositionBar.Sound = SoundList.None;
-            PositionBar.Visible = false;
+            PositionBar = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_sbX, _sbMinY), Size = new Size(16, 18), Text = "", Movable = true, Sound = SoundList.None, Visible = false };
             PositionBar.OnMoving += PositionBar_OnMoving;
         }
 
@@ -177,6 +182,7 @@ namespace Client.MirScenes.Dialogs
 
             if (!string.IsNullOrEmpty(Notice.Title))
             {
+                Title = Notice.Title;
                 NameLabel.Text = Notice.Title;
             }
 

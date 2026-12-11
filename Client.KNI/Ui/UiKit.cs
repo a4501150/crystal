@@ -55,6 +55,33 @@ namespace Client.MirUi
 
         public static UiThemeKind DefaultTheme { get; set; } = UiThemeKind.OrnateBronze;
 
+        public static readonly Color GoldTitleColour = Color.FromArgb(245, 224, 174);
+        public static readonly Color WarmBodyColour = Color.FromArgb(232, 228, 218);
+        public static readonly Color MutedLabelColour = Color.FromArgb(176, 178, 186);
+        public static readonly Color GoldValueColour = Color.FromArgb(255, 224, 118);
+        public static readonly Color CreditValueColour = Color.FromArgb(166, 226, 255);
+        public static readonly Color PositiveColour = Color.FromArgb(132, 236, 152);
+        public static readonly Color DangerColour = Color.FromArgb(255, 118, 108);
+
+        public static bool IsChinese() =>
+            string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+
+        public static string L(string zh, string en) => IsChinese() ? zh : en;
+
+        public static void DrawListRow(Rectangle rect, bool selected, bool hovered)
+        {
+            if (selected)
+            {
+                DXManager.FillRect(rect, Color.FromArgb(148, 86, 62, 24));
+                DXManager.StrokeRect(rect, Color.FromArgb(230, 218, 178, 92), 1);
+            }
+            else if (hovered)
+            {
+                DXManager.FillRect(rect, Color.FromArgb(92, 54, 42, 22));
+                DXManager.StrokeRect(rect, Color.FromArgb(160, 146, 118, 66), 1);
+            }
+        }
+
         public static string ThemeKey(UiThemeKind theme) => "bronze";
 
         private static void EnsureLoaded()

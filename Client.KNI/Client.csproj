@@ -19,6 +19,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Crystal.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- point the implicit WinForms surface at the KNI compat layer -->
     <Using Include="System.Windows.Forms" />
     <Using Include="System.Drawing" />

@@ -223,12 +223,77 @@ namespace Client.MirControls
                 else
                     TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, 0, Math.Max(1, Size.Width - 1), Size.Height), ForeColour, DrawFormat);
 
+                bool centerH = (DrawFormat & TextFormatFlags.HorizontalCenter) != 0;
+                bool centerV = (DrawFormat & TextFormatFlags.VerticalCenter) != 0;
+                if ((centerH || centerV) && BackColour.A == 0 && !Text.Contains('\n') && (DrawFormat & TextFormatFlags.WordBreak) == 0)
+                    CenterRasterizedInk(graphics.Image, centerH, centerV);
+
                 ControlTexture?.Dispose();
                 ControlTexture = new Texture(graphics.ToTexture(DXManager.GraphicsDevice), graphics.Scale);
             }
 
             DXManager.Sprite.Flush();
             TextureValid = true;
+        }
+
+        /// <summary>
+        /// Optically centers single-line rasterized text (including 8-direction outline and fallback
+        /// font glyphs) inside its cached label texture using the actual non-transparent pixel bounds.
+        /// Guarantees &lt;= 1 physical px horizontal/vertical symmetry on every small button and label.
+        /// </summary>
+        internal static void CenterRasterizedInk(SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> img, bool centerH, bool centerV)
+        {
+            if (img == null || (!centerH && !centerV)) return;
+            int w = img.Width, h = img.Height;
+            int minX = w, maxX = -1, minY = h, maxY = -1;
+
+            img.ProcessPixelRows(accessor =>
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    var row = accessor.GetRowSpan(y);
+                    for (int x = 0; x < w; x++)
+                    {
+                        if (row[x].A > 12)
+                        {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+            });
+
+            if (maxX < minX || maxY < minY) return;
+
+            int inkW = maxX - minX + 1;
+            int inkH = maxY - minY + 1;
+            int dx = centerH ? ((w - inkW) / 2 - minX) : 0;
+            int dy = centerV ? ((h - inkH) / 2 - minY) : 0;
+            if (dx == 0 && dy == 0) return;
+
+            var src = new SixLabors.ImageSharp.PixelFormats.Rgba32[w * h];
+            img.CopyPixelDataTo(src);
+            img.ProcessPixelRows(accessor =>
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    var dstRow = accessor.GetRowSpan(y);
+                    int sy = y - dy;
+                    if (sy < 0 || sy >= h)
+                    {
+                        dstRow.Clear();
+                        continue;
+                    }
+                    int srcRowOffset = sy * w;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int sx = x - dx;
+                        dstRow[x] = (sx >= 0 && sx < w) ? src[srcRowOffset + sx] : default;
+                    }
+                }
+            });
         }
 
         #region Disposable

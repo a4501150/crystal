@@ -425,6 +425,124 @@ namespace Client.MirScenes
 
             if (MapInfoList.Count > 0)
                 RecreateBigMapButtons();
+
+            ApplyUiScaleLayout();
+        }
+
+        /// <summary>
+        /// Resizes the virtual UI viewport to match <see cref="Settings.UiScale"/> and re-anchors
+        /// all edge-docked HUD panels and open floating dialogs cleanly without overlaps.
+        /// </summary>
+        public void ApplyUiScaleLayout()
+        {
+            float scale = Math.Clamp(Settings.UiScale, Settings.MinUiScale, Settings.MaxUiScale);
+            int uiW = Math.Max(Settings.ScreenWidth, (int)MathF.Round(Settings.ScreenWidth / scale));
+            int uiH = Math.Max(Settings.ScreenHeight, (int)MathF.Round(Settings.ScreenHeight / scale));
+
+            Size = new Size(uiW, uiH);
+
+            if (MainDialog != null && !MainDialog.IsDisposed)
+                MainDialog.Location = new Point((uiW - MainDialog.Size.Width) / 2, uiH - MainDialog.Size.Height);
+
+            if (ChatDialog != null && !ChatDialog.IsDisposed)
+            {
+                int mainY = MainDialog != null && !MainDialog.IsDisposed ? MainDialog.Location.Y : (uiH - 192);
+                ChatDialog.Location = new Point(6, Math.Max(4, mainY - ChatDialog.Size.Height - 4));
+            }
+
+            if (QuestTrackingDialog != null && !QuestTrackingDialog.IsDisposed)
+                QuestTrackingDialog.Location = new Point(6, 10);
+
+            if (TargetPortraitDialog != null && !TargetPortraitDialog.IsDisposed)
+                TargetPortraitDialog.Location = new Point((uiW - TargetPortraitDialog.Size.Width) / 2, 6);
+
+            if (AutoPathBanner != null && !AutoPathBanner.IsDisposed)
+                AutoPathBanner.Location = new Point((uiW - AutoPathBanner.Size.Width) / 2, 144);
+
+            if (MiniMapDialog != null && !MiniMapDialog.IsDisposed)
+                MiniMapDialog.Location = new Point(uiW - MiniMapDialog.Size.Width - 4, 4);
+
+            if (TargetSelectorDialog != null && !TargetSelectorDialog.IsDisposed)
+            {
+                int miniBottom = MiniMapDialog != null && !MiniMapDialog.IsDisposed
+                    ? MiniMapDialog.Location.Y + MiniMapDialog.Size.Height : 372;
+                int mainTop = MainDialog != null && !MainDialog.IsDisposed
+                    ? MainDialog.Location.Y : (uiH - 192);
+                int dockedY = Math.Max(4, Math.Min(miniBottom + 4, mainTop - TargetSelectorDialog.Size.Height - 4));
+                TargetSelectorDialog.Location = new Point(uiW - TargetSelectorDialog.Size.Width - 4, dockedY);
+            }
+
+            if (MenuDialog != null && !MenuDialog.IsDisposed)
+            {
+                int mainY = MainDialog != null && !MainDialog.IsDisposed ? MainDialog.Location.Y : (uiH - 192);
+                MenuDialog.Location = new Point(uiW - MenuDialog.Size.Width - 8, Math.Max(4, mainY - MenuDialog.Size.Height + 14));
+            }
+
+            DockRightInnerHud();
+
+            // Clamp any other floating child windows inside the new virtual UI viewport
+            if (Controls != null)
+            {
+                for (int i = 0; i < Controls.Count; i++)
+                {
+                    var ctrl = Controls[i];
+                    if (ctrl == null || ctrl.IsDisposed || ctrl is MapControl) continue;
+                    if (ctrl == MainDialog || ctrl == ChatDialog || ctrl == MiniMapDialog ||
+                        ctrl == TargetSelectorDialog || ctrl == TargetPortraitDialog || ctrl == AutoPathBanner ||
+                        ctrl == QuestTrackingDialog || ctrl == BuffsDialog || ctrl == DuraStatusPanel ||
+                        ctrl == CharacterDuraPanel || ctrl == MenuDialog)
+                        continue;
+
+                    if (ctrl == OptionDialog && OptionDialog.Visible)
+                    {
+                        OptionDialog.Location = new Point(
+                            Math.Max(0, (uiW - OptionDialog.Size.Width) / 2),
+                            Math.Max(0, (uiH - OptionDialog.Size.Height) / 2));
+                        continue;
+                    }
+
+                    int maxX = Math.Max(0, uiW - ctrl.Size.Width);
+                    int maxY = Math.Max(0, uiH - ctrl.Size.Height);
+                    int cx = Math.Clamp(ctrl.Location.X, 0, maxX);
+                    int cy = Math.Clamp(ctrl.Location.Y, 0, maxY);
+                    if (cx != ctrl.Location.X || cy != ctrl.Location.Y)
+                        ctrl.Location = new Point(cx, cy);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stacks BuffDialog, DuraStatusPanel (耐久), and CharacterDuraPanel flush-right
+        /// 6px left of MiniMapDialog with zero unwanted vertical gaps.
+        /// </summary>
+        public void DockRightInnerHud()
+        {
+            float scale = Math.Clamp(Settings.UiScale, Settings.MinUiScale, Settings.MaxUiScale);
+            int uiW = Math.Max(Settings.ScreenWidth, (int)MathF.Round(Settings.ScreenWidth / scale));
+            int miniX = MiniMapDialog != null && !MiniMapDialog.IsDisposed
+                ? MiniMapDialog.Location.X
+                : (uiW - 232);
+            int rightEdge = Math.Max(80, miniX - 6);
+
+            int nextY = 6;
+            if (BuffsDialog != null && !BuffsDialog.IsDisposed)
+            {
+                BuffsDialog.Location = new Point(Math.Max(4, rightEdge - BuffsDialog.Size.Width), 6);
+                if (BuffsDialog.Visible && BuffsDialog.Buffs != null && BuffsDialog.Buffs.Count > 0)
+                    nextY = BuffsDialog.Location.Y + BuffsDialog.Size.Height + 4;
+            }
+
+            if (DuraStatusPanel != null && !DuraStatusPanel.IsDisposed)
+            {
+                DuraStatusPanel.Location = new Point(Math.Max(4, rightEdge - DuraStatusPanel.Size.Width), nextY);
+                if (DuraStatusPanel.Visible)
+                    nextY = DuraStatusPanel.Location.Y + DuraStatusPanel.Size.Height + 4;
+            }
+
+            if (CharacterDuraPanel != null && !CharacterDuraPanel.IsDisposed)
+            {
+                CharacterDuraPanel.Location = new Point(Math.Max(4, rightEdge - CharacterDuraPanel.Size.Width), nextY);
+            }
         }
 
         private void UpdateMouseCursor()
@@ -867,8 +985,6 @@ namespace Client.MirScenes
                         {
                             MainDialog.Show();
                             ChatDialog.Show();
-                            BeltDialog.Show();
-                            ChatControl.Show();
                             MiniMapDialog.Show();
                             CharacterDuraPanel.Show();
                             DuraStatusPanel.Show();
@@ -1183,29 +1299,41 @@ namespace Client.MirScenes
             if (MapControl != null && !MapControl.IsDisposed)
                 MapControl.DrawControl();
             base.DrawControl();
-            // MirScene.Draw never calls DrawChildControls itself (children were
-            // drawn inside the scene-texture composite), so draw them explicitly
-            // now that the scene texture is bypassed
-            DrawChildControls();
 
-
-            if (PickedUpGold || (SelectedCell != null && SelectedCell.Item != null))
+            // Render all in-game HUD panels, dialogs, dragged item, and output lines
+            // in the virtual UI coordinate space (default 60% of 1024x768) while world
+            // rendering stays at native 1.0x zoom.
+            float uiScale = Settings.ActiveUiScale;
+            DXManager.SetUiDrawScale(uiScale);
+            try
             {
-                int image = PickedUpGold ? 116 : SelectedCell.Item.Image;
-                Size imgSize = Libraries.Items.GetTrueSize(image);
-                Point p = CMain.MPoint.Add(-imgSize.Width / 2, -imgSize.Height / 2);
+                // MirScene.Draw never calls DrawChildControls itself (children were
+                // drawn inside the scene-texture composite), so draw them explicitly
+                // now that the scene texture is bypassed
+                DrawChildControls();
 
-                if (p.X + imgSize.Width >= Settings.ScreenWidth)
-                    p.X = Settings.ScreenWidth - imgSize.Width;
+                if (PickedUpGold || (SelectedCell != null && SelectedCell.Item != null))
+                {
+                    int image = PickedUpGold ? 116 : SelectedCell.Item.Image;
+                    Size imgSize = Libraries.Items.GetTrueSize(image);
+                    Point p = CMain.UiMPoint.Add(-imgSize.Width / 2, -imgSize.Height / 2);
 
-                if (p.Y + imgSize.Height >= Settings.ScreenHeight)
-                    p.Y = Settings.ScreenHeight - imgSize.Height;
+                    if (p.X + imgSize.Width >= Settings.UiScreenWidth)
+                        p.X = Settings.UiScreenWidth - imgSize.Width;
 
-                Libraries.Items.Draw(image, p.X, p.Y);
+                    if (p.Y + imgSize.Height >= Settings.UiScreenHeight)
+                        p.Y = Settings.UiScreenHeight - imgSize.Height;
+
+                    Libraries.Items.Draw(image, p.X, p.Y);
+                }
+
+                for (int i = 0; i < OutputLines.Length; i++)
+                    OutputLines[i].Draw();
             }
-
-            for (int i = 0; i < OutputLines.Length; i++)
-                OutputLines[i].Draw();
+            finally
+            {
+                DXManager.SetUiDrawScale(1.0f);
+            }
         }
         public override void Process()
         {
@@ -1245,12 +1373,12 @@ namespace Client.MirScenes
             {
                 ItemLabel.BringToFront();
 
-                int x = CMain.MPoint.X + 28, y = CMain.MPoint.Y + 28;
-                if (x + ItemLabel.Size.Width > Settings.ScreenWidth)
-                    x = Settings.ScreenWidth - ItemLabel.Size.Width;
+                int x = CMain.UiMPoint.X + 28, y = CMain.UiMPoint.Y + 28;
+                if (x + ItemLabel.Size.Width > Settings.UiScreenWidth)
+                    x = Settings.UiScreenWidth - ItemLabel.Size.Width;
 
-                if (y + ItemLabel.Size.Height > Settings.ScreenHeight)
-                    y = Settings.ScreenHeight - ItemLabel.Size.Height;
+                if (y + ItemLabel.Size.Height > Settings.UiScreenHeight)
+                    y = Settings.UiScreenHeight - ItemLabel.Size.Height;
                 ItemLabel.Location = new Point(x, y);
             }
 
@@ -1258,12 +1386,12 @@ namespace Client.MirScenes
             {
                 MailLabel.BringToFront();
 
-                int x = CMain.MPoint.X + 15, y = CMain.MPoint.Y;
-                if (x + MailLabel.Size.Width > Settings.ScreenWidth)
-                    x = Settings.ScreenWidth - MailLabel.Size.Width;
+                int x = CMain.UiMPoint.X + 15, y = CMain.UiMPoint.Y;
+                if (x + MailLabel.Size.Width > Settings.UiScreenWidth)
+                    x = Settings.UiScreenWidth - MailLabel.Size.Width;
 
-                if (y + MailLabel.Size.Height > Settings.ScreenHeight)
-                    y = Settings.ScreenHeight - MailLabel.Size.Height;
+                if (y + MailLabel.Size.Height > Settings.UiScreenHeight)
+                    y = Settings.UiScreenHeight - MailLabel.Size.Height;
                 MailLabel.Location = new Point(x, y);
             }
 
@@ -1271,12 +1399,12 @@ namespace Client.MirScenes
             {
                 MemoLabel.BringToFront();
 
-                int x = CMain.MPoint.X + 15, y = CMain.MPoint.Y;
-                if (x + MemoLabel.Size.Width > Settings.ScreenWidth)
-                    x = Settings.ScreenWidth - MemoLabel.Size.Width;
+                int x = CMain.UiMPoint.X + 15, y = CMain.UiMPoint.Y;
+                if (x + MemoLabel.Size.Width > Settings.UiScreenWidth)
+                    x = Settings.UiScreenWidth - MemoLabel.Size.Width;
 
-                if (y + MemoLabel.Size.Height > Settings.ScreenHeight)
-                    y = Settings.ScreenHeight - MemoLabel.Size.Height;
+                if (y + MemoLabel.Size.Height > Settings.UiScreenHeight)
+                    y = Settings.UiScreenHeight - MemoLabel.Size.Height;
                 MemoLabel.Location = new Point(x, y);
             }
 
@@ -1284,12 +1412,12 @@ namespace Client.MirScenes
             {
                 GuildBuffLabel.BringToFront();
 
-                int x = CMain.MPoint.X + 15, y = CMain.MPoint.Y;
-                if (x + GuildBuffLabel.Size.Width > Settings.ScreenWidth)
-                    x = Settings.ScreenWidth - GuildBuffLabel.Size.Width;
+                int x = CMain.UiMPoint.X + 15, y = CMain.UiMPoint.Y;
+                if (x + GuildBuffLabel.Size.Width > Settings.UiScreenWidth)
+                    x = Settings.UiScreenWidth - GuildBuffLabel.Size.Width;
 
-                if (y + GuildBuffLabel.Size.Height > Settings.ScreenHeight)
-                    y = Settings.ScreenHeight - GuildBuffLabel.Size.Height;
+                if (y + GuildBuffLabel.Size.Height > Settings.UiScreenHeight)
+                    y = Settings.UiScreenHeight - GuildBuffLabel.Size.Height;
                 GuildBuffLabel.Location = new Point(x, y);
             }
 
@@ -2350,6 +2478,24 @@ namespace Client.MirScenes
             {
                 _nextAutoCastTime = CMain.Time + 1200;
                 TryAutoCastBuffOrCharge();
+            }
+
+            if (Settings.AutoLoot && CMain.Time >= PickUpTime)
+            {
+                bool lootAtFeet = false;
+                foreach (var ob in MapControl.Objects.Values)
+                {
+                    if (ob.Race == ObjectType.Item && ob.CurrentLocation == User.CurrentLocation)
+                    {
+                        lootAtFeet = true;
+                        break;
+                    }
+                }
+                if (lootAtFeet)
+                {
+                    PickUpTime = CMain.Time + 250;
+                    Network.Enqueue(new C.PickUp());
+                }
             }
 
             if (Settings.ComboEnabled && TargetSelectorDialog != null && TargetSelectorDialog.AutoAttackActive && CMain.Time >= _nextComboTime)
@@ -3756,6 +3902,12 @@ namespace Client.MirScenes
             Bind(p.Item);
             AddItem(p.Item);
             User.RefreshStats();
+
+            if (NPCGoodsDialog != null && NPCGoodsDialog.ConsumePendingAutoEquip(p.Item))
+            {
+                var cell = InventoryDialog?.GetCell(p.Item.UniqueID);
+                cell?.UseItem();
+            }
 
             OutputMessage(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.YouGainedItem), p.Item.FriendlyName));
         }
@@ -10373,7 +10525,7 @@ namespace Client.MirScenes
             UserItem equipped = MapObject.User.Equipment[eqSlot];
             if (equipped == null || equipped == item || equipped.UniqueID == item.UniqueID) return null;
 
-            string label = Client.MirUi.UiKitSkin.IsChinese()
+            string label = Client.MirUi.UiKit.IsChinese()
                 ? $"当前已装备：{equipped.FriendlyName}"
                 : $"Equipped: {equipped.FriendlyName}";
 
@@ -11084,6 +11236,12 @@ namespace Client.MirScenes
         {
             Objects.TryGetValue(targetID, out var ob);
             return ob;
+        }
+
+        public override bool IsMouseOver(Point p)
+        {
+            return Visible && p.X >= 0 && p.Y >= 0 &&
+                   p.X < Settings.UiScreenWidth && p.Y < Settings.UiScreenHeight;
         }
 
         public override void Draw()

@@ -5,12 +5,12 @@ using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
-    public class RankingDialog : MirImageControl
+    public class RankingDialog : MirWindowFrame
     {
-        public MirButton AllButton, WarButton, WizButton, TaoButton, SinButton, ArchButton, Tab7, NextButton, PrevButton, ScrollBar;
-        public MirButton CloseButton;
+        public MirSkinButton AllButton, WarButton, WizButton, TaoButton, SinButton, ArchButton, Tab7, NextButton, PrevButton, ScrollBar;
+        public MirSkinButton CloseButton;
         public MirLabel MyRank;
-        public MirCheckBox OnlineOnlyButton;
+        public MirSkinCheckBox OnlineOnlyButton;
 
         public byte RankType = 0;
         private int rowOffset;
@@ -45,37 +45,43 @@ namespace Client.MirScenes.Dialogs
         public RankingDialog()
         {
             const int w = 368, h = 472;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("玛法排行榜", "Rankings"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("玛法排行榜", "Rankings");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             // Class tabs row
             int tx = c.X + 4, ty = c.Y + 4;
-            AllButton = UiKitSkin.CreateButton(this, new Point(tx, ty), new Size(52, 22), UiKitSkin.L("总榜", "All"), MirButtonVariant.Slim, () => SelectRank(0));
-            AllButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OverallTop20);
-            WarButton = UiKitSkin.CreateButton(this, new Point(tx + 56, ty), new Size(52, 22), UiKitSkin.L("战士", "War"), MirButtonVariant.Slim, () => SelectRank(1));
-            WarButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Warriors);
-            WizButton = UiKitSkin.CreateButton(this, new Point(tx + 112, ty), new Size(52, 22), UiKitSkin.L("法师", "Wiz"), MirButtonVariant.Slim, () => SelectRank(2));
-            WizButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Wizards);
-            TaoButton = UiKitSkin.CreateButton(this, new Point(tx + 168, ty), new Size(52, 22), UiKitSkin.L("道士", "Tao"), MirButtonVariant.Slim, () => SelectRank(3));
-            TaoButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Taoists);
-            SinButton = UiKitSkin.CreateButton(this, new Point(tx + 224, ty), new Size(52, 22), UiKitSkin.L("刺客", "Sin"), MirButtonVariant.Slim, () => SelectRank(4));
-            SinButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Assasins);
-            ArchButton = UiKitSkin.CreateButton(this, new Point(tx + 280, ty), new Size(52, 22), UiKitSkin.L("弓手", "Arch"), MirButtonVariant.Slim, () => SelectRank(5));
-            ArchButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Archers);
+            MirSkinButton MakeRankTab(int ox, string text, string hint, byte rankIdx)
+            {
+                var btn = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(tx + ox, ty), Size = new Size(52, 22), Text = text, Hint = hint };
+                btn.Click += (o, e) => SelectRank(rankIdx);
+                return btn;
+            }
+            AllButton = MakeRankTab(0, UiKit.L("总榜", "All"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OverallTop20), 0);
+            WarButton = MakeRankTab(56, UiKit.L("战士", "War"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Warriors), 1);
+            WizButton = MakeRankTab(112, UiKit.L("法师", "Wiz"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Wizards), 2);
+            TaoButton = MakeRankTab(168, UiKit.L("道士", "Tao"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Taoists), 3);
+            SinButton = MakeRankTab(224, UiKit.L("刺客", "Sin"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Assasins), 4);
+            ArchButton = MakeRankTab(280, UiKit.L("弓手", "Arch"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Top20Archers), 5);
 
             // Column headers
             int hdrY = c.Y + 30;
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 10, hdrY), Size = new Size(44, 18), Text = UiKitSkin.L("排名", "Rank"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 60, hdrY), Size = new Size(120, 18), Text = UiKitSkin.L("角色名称", "Name"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 186, hdrY), Size = new Size(64, 18), Text = UiKitSkin.L("职业", "Class"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 256, hdrY), Size = new Size(54, 18), Text = UiKitSkin.L("等级", "Level"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 10, hdrY), Size = new Size(44, 18), Text = UiKit.L("排名", "Rank"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 60, hdrY), Size = new Size(120, 18), Text = UiKit.L("角色名称", "Name"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 186, hdrY), Size = new Size(64, 18), Text = UiKit.L("职业", "Class"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 256, hdrY), Size = new Size(54, 18), Text = UiKit.L("等级", "Level"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, NotControl = true };
 
             // List inset
             int listY = c.Y + 50;
@@ -89,15 +95,16 @@ namespace Client.MirScenes.Dialogs
             };
 
             int sbX = c.Right - 18;
-            PrevButton = UiKitSkin.CreateButton(this, new Point(sbX, listY), new Size(16, 16), "▲", MirButtonVariant.Slim, () => Move(-1));
-            NextButton = UiKitSkin.CreateButton(this, new Point(sbX, listY + listH - 16), new Size(16, 16), "▼", MirButtonVariant.Slim, () => Move(1));
+            PrevButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(sbX, listY), Size = new Size(16, 16), Text = "▲" };
+            PrevButton.Click += (o, e) => Move(-1);
+            NextButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(sbX, listY + listH - 16), Size = new Size(16, 16), Text = "▼" };
+            NextButton.Click += (o, e) => Move(1);
 
             _scrollMinY = listY + 18;
             _scrollMaxY = listY + listH - 36;
             ScrollHeight = Math.Max(1, _scrollMaxY - _scrollMinY);
 
-            ScrollBar = UiKitSkin.CreateButton(this, new Point(sbX, _scrollMinY), new Size(16, 18), "", MirButtonVariant.Slim);
-            ScrollBar.Movable = true;
+            ScrollBar = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(sbX, _scrollMinY), Size = new Size(16, 18), Text = "", Movable = true };
             ScrollBar.OnMoving += (o, e) =>
             {
                 var y = Math.Clamp(ScrollBar.Location.Y, _scrollMinY, _scrollMaxY);
@@ -116,7 +123,7 @@ namespace Client.MirScenes.Dialogs
                 Text = "",
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Location = new Point(f.X + 8, f.Y + 2),
                 Size = new Size(160, 20),
@@ -124,9 +131,15 @@ namespace Client.MirScenes.Dialogs
             };
             MyRank.Click += (o, e) => GoToMyRank();
 
-            OnlineOnlyButton = UiKitSkin.CreateCheckBox(this, new Point(f.Right - 118, f.Y + 3), new Size(112, 18),
-                GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OnlineOnly), false);
-            OnlineOnlyButton.Click += (o, e) =>
+            OnlineOnlyButton = new MirSkinCheckBox
+            {
+                Parent = this,
+                Location = new Point(f.Right - 118, f.Y + 3),
+                Size = new Size(112, 18),
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OnlineOnly),
+                Checked = false,
+            };
+            OnlineOnlyButton.CheckedChanged += (o, e) =>
             {
                 OnlineOnly = OnlineOnlyButton.Checked;
                 RowOffset = 0;
@@ -153,12 +166,12 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdateTabSelection()
         {
-            AllButton.UiKitSelected = RankType == 0;
-            WarButton.UiKitSelected = RankType == 1;
-            WizButton.UiKitSelected = RankType == 2;
-            TaoButton.UiKitSelected = RankType == 3;
-            SinButton.UiKitSelected = RankType == 4;
-            ArchButton.UiKitSelected = RankType == 5;
+            AllButton.Selected = RankType == 0;
+            WarButton.Selected = RankType == 1;
+            WizButton.Selected = RankType == 2;
+            TaoButton.Selected = RankType == 3;
+            SinButton.Selected = RankType == 4;
+            ArchButton.Selected = RankType == 5;
         }
 
         public void Process()
@@ -318,8 +331,13 @@ namespace Client.MirScenes.Dialogs
 
             protected internal override void DrawControl()
             {
+                if (!Visible) return;
                 if (MouseControl == this)
-                    UiKitSkin.DrawListRow(DisplayRectangle, false, true);
+                {
+                    DXManager.FillRect(DisplayRectangle, Color.FromArgb(92, 54, 42, 22));
+                    DXManager.StrokeRect(DisplayRectangle, Color.FromArgb(160, 146, 118, 66), 1);
+                }
+                base.DrawControl();
             }
 
             public void Inspect()

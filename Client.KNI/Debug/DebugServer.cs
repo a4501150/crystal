@@ -306,10 +306,13 @@ namespace Client.Debug
                     text += " links=[" + string.Join(",", links.Select(l => $"{l.Index}:{Quote(l.Text)}@({l.Bounds.X},{l.Bounds.Width})")) + "]";
             }
             else if (control is MirTextBox box) text = " text=" + Quote(box.Text ?? "") + (box.TextBox.Focused ? " FOCUSED" : "");
+            else if (control is Client.MirUi.MirSkinInput sinp) text = " text=" + Quote(sinp.Text ?? "") + (sinp.InnerTextBox.TextBox.Focused ? " FOCUSED" : "");
+            else if (control is Client.MirUi.MirSkinButton sbtn) text = " text=" + Quote(sbtn.Text ?? "") + (sbtn.Selected ? " SELECTED" : "") + (sbtn.Active ? " ACTIVE" : "");
+            else if (control is Client.MirUi.MirSkinCheckBox schk) text = " text=" + Quote(schk.Text ?? "") + (schk.Checked ? " CHECKED" : " UNCHECKED");
 
             string extra = "";
             if (control is MirImageControl image) extra = $" index={image.Index}";
-            if (control is MirButton button && !button.Enabled) extra += " DISABLED";
+            if ((control is MirButton || control is Client.MirUi.MirSkinButton || control is Client.MirUi.MirSkinCheckBox) && !control.Enabled) extra += " DISABLED";
 
             sb.AppendLine($"{id} {path} loc=({abs.X},{abs.Y}) size={control.Size.Width}x{control.Size.Height}" +
                           $"{(control.Visible ? "" : " HIDDEN")}{extra}{text}");
@@ -341,6 +344,7 @@ namespace Client.Debug
             var mo = Client.MirObjects.MapObject.MouseObject;
             var mc = MirControl.MouseControl;
             return $"scene={(scene == null ? "none" : scene.GetType().Name)} " +
+                   $"uiScale={Settings.ActiveUiScale:0.00} " +
                    $"mouse=({CMain.MPoint.X},{CMain.MPoint.Y}) " +
                    $"over={(mo == null ? "none" : mo.Name)} " +
                    $"ctrl={(mc == null ? "none" : mc.GetType().Name + (string.IsNullOrEmpty(mc.Hint) ? "" : " hint=\"" + mc.Hint + "\""))} " +
@@ -680,6 +684,11 @@ namespace Client.Debug
                         box.SetFocus();
                         return;
                     }
+                    if (control is Client.MirUi.MirSkinInput skinInput)
+                    {
+                        skinInput.SetFocus();
+                        return;
+                    }
                     if (control is MirRichTextLine rich)
                     {
                         var links = rich.GetInteractiveSpans();
@@ -707,7 +716,7 @@ namespace Client.Debug
             if (value.StartsWith("value=")) value = value.Substring(6);
             MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
             if (control == null) return "unknown target";
-            var box = control as MirTextBox;
+            var box = control as MirTextBox ?? (control as Client.MirUi.MirSkinInput)?.InnerTextBox;
             if (box == null) return "not a textbox";
 
             TickQueue.Enqueue(() =>
@@ -748,7 +757,7 @@ namespace Client.Debug
         static string HandleFocus(string path)
         {
             MirControl control = Resolve(GetQuery(path, "path"), GetQuery(path, "id"));
-            var box = control as MirTextBox;
+            var box = control as MirTextBox ?? (control as Client.MirUi.MirSkinInput)?.InnerTextBox;
             if (box == null) return "not a textbox";
             TickQueue.Enqueue(() => box.SetFocus());
             return "queued focus";
@@ -1077,25 +1086,26 @@ namespace Client.Debug
         {
             error = null;
             var done = new System.Threading.ManualResetEventSlim(false);
-            byte[] png = null;
+            byte[] rawRgba = null;
+            int rawW = 0, rawH = 0;
             string err = null;
             TickQueue.Enqueue(() =>
             {
                 Action undoHero = null;
                 try
                 {
-                    var scene = GameScene.Scene;
-                    if (scene == null) { err = "no game scene"; return; }
-
-                    // Component gallery renders synthetic canvases, not dialogs.
+                    // Component gallery renders synthetic/blueprint canvases (works on LoginScene & in-game).
                     if (name.StartsWith("component", StringComparison.OrdinalIgnoreCase))
                     {
                         var canvas = BuildComponentCanvas(name, out string cerr);
                         if (canvas == null) { err = cerr; return; }
-                        try { png = DrawControlToPng(canvas, scale, out err); }
+                        try { rawRgba = DrawControlToRgba(canvas, scale, out rawW, out rawH, out err); }
                         finally { canvas.Dispose(); }
                         return;
                     }
+
+                    var scene = GameScene.Scene;
+                    if (scene == null) { err = "no game scene"; return; }
 
                     // Synthesize a demo hero (and hero dialogs) before resolving
                     // so hero-only dialogs can be reviewed on a hero-less account.
@@ -1127,7 +1137,7 @@ namespace Client.Debug
                         if (dialog is BigMapDialog bigMap2 && name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
                             bigMap2.SetTargetMap(GameScene.Scene.MapControl.Index);
 
-                        png = DrawControlToPng(dialog, scale, out err);
+                        rawRgba = DrawControlToRgba(dialog, scale, out rawW, out rawH, out err);
                     }
                     finally
                     {
@@ -1138,41 +1148,76 @@ namespace Client.Debug
                 finally { undoHero?.Invoke(); done.Set(); }
             });
             done.Wait(30000);
-            error = err;
-            return png;
+            if (rawRgba == null || rawW <= 0 || rawH <= 0)
+            {
+                error = err ?? "timeout";
+                return null;
+            }
+
+            // Encode PNG off the game thread so parallel /ui/components requests never stall Network.Process() / KeepAlive.
+            try
+            {
+                using var img = SixLabors.ImageSharp.Image.LoadPixelData<SixLabors.ImageSharp.PixelFormats.Rgba32>(rawRgba, rawW, rawH);
+                using var ms = new System.IO.MemoryStream();
+                SixLabors.ImageSharp.ImageExtensions.SaveAsPng(img, ms);
+                error = err;
+                return ms.ToArray();
+            }
+            catch (Exception ex)
+            {
+                error = UiErrorText(ex);
+                return null;
+            }
         }
 
-        // Offscreen render of a single control tree into a PNG at the given
-        // scale; moves the control to (40,40), forces it visible and restores
-        // both afterwards. Runs on the game thread.
-        static byte[] DrawControlToPng(MirControl dialog, int scale, out string error)
+        // Offscreen render of a single control tree into raw RGBA bytes at the given
+        // scale; moves the control to (pad,pad), forces it visible and restores
+        // both afterwards. Runs on the game thread; PNG compression happens off-thread.
+        static byte[] DrawControlToRgba(MirControl dialog, int scale, out int width, out int height, out string error)
         {
-            byte[] png = null;
+            byte[] rawRgba = null;
+            width = 0;
+            height = 0;
             string err = null;
             Point savedLocation = dialog.Location;
             bool savedVisible = dialog.Visible;
 
             var gd = DXManager.GraphicsDevice;
+            int pad = (dialog is ComponentCanvas || dialog.Size.Width >= 900) ? 12 : 40;
+            int logicalW = Math.Max(Settings.ScreenWidth, dialog.Size.Width + pad * 2);
+            int logicalH = Math.Max(Settings.ScreenHeight, dialog.Size.Height + pad * 2);
+            float effectiveScale = scale;
+            const int maxTexDim = 4096;
+            if (logicalW * effectiveScale > maxTexDim)
+                effectiveScale = Math.Min(effectiveScale, (float)maxTexDim / logicalW);
+            if (logicalH * effectiveScale > maxTexDim)
+                effectiveScale = Math.Min(effectiveScale, (float)maxTexDim / logicalH);
+            int rtW = Math.Max(1, (int)MathF.Floor(logicalW * effectiveScale));
+            int rtH = Math.Max(1, (int)MathF.Floor(logicalH * effectiveScale));
+
+            int savedSW = Settings.ScreenWidth;
+            int savedSH = Settings.ScreenHeight;
             var rt = new Microsoft.Xna.Framework.Graphics.RenderTarget2D(
-                gd, Settings.ScreenWidth * scale, Settings.ScreenHeight * scale,
+                gd, rtW, rtH,
                 false, Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color,
                 Microsoft.Xna.Framework.Graphics.DepthFormat.None, 0,
                 Microsoft.Xna.Framework.Graphics.RenderTargetUsage.PreserveContents);
             try
             {
-                dialog.Location = (dialog is ComponentCanvas || dialog.Size.Width >= 900) ? new Point(12, 12) : new Point(40, 40);
+                Settings.ScreenWidth = Math.Max(savedSW, logicalW);
+                Settings.ScreenHeight = Math.Max(savedSH, logicalH);
+                dialog.Location = new Point(pad, pad);
                 dialog.Visible = true;
-                var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, scale);
+                var uiSurface = new global::SlimDX.Direct3D9.Surface(rt, true, effectiveScale);
                 DXManager.SetSurface(uiSurface);
                 gd.Clear(new Microsoft.Xna.Framework.Color(13, 15, 21));
                 dialog.Draw();
                 DXManager.SetSurface(DXManager.MainSurface);
 
-                using (var fs = new System.IO.MemoryStream())
-                {
-                    rt.SaveAsPng(fs, rt.Width, rt.Height);
-                    png = fs.ToArray();
-                }
+                rawRgba = new byte[rt.Width * rt.Height * 4];
+                rt.GetData(rawRgba);
+                width = rt.Width;
+                height = rt.Height;
             }
             catch (Exception ex)
             {
@@ -1181,12 +1226,14 @@ namespace Client.Debug
             }
             finally
             {
+                Settings.ScreenWidth = savedSW;
+                Settings.ScreenHeight = savedSH;
                 rt.Dispose();
                 dialog.Location = savedLocation;
                 dialog.Visible = savedVisible;
             }
             error = err;
-            return png;
+            return rawRgba;
         }
 
         // WYSIWYG preview page: every dialog rendered by the real renderer,
@@ -1954,6 +2001,7 @@ renderScales(); renderAll();
                 "component-uikit-windows",
                 "component-uikit-controls",
                 "component-uikit-tooltips",
+                "component-uikit-desktop-hud",
                 "component-uikit-hud-chat",
                 "component-uikit-char-inv",
                 "component-uikit-skill-trade",

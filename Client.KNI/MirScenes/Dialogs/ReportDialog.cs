@@ -5,31 +5,37 @@ using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class ReportDialog : MirImageControl
+    public sealed class ReportDialog : MirWindowFrame
     {
         MirDropDownBox ReportType;
-        MirButton SendButton, CloseButton;
+        MirSkinButton SendButton, CloseButton;
         MirTextBox MessageArea;
 
         public ReportDialog()
         {
             const int w = 368, h = 272;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("问题与举报反馈", "Report"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("问题与举报反馈", "Report");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             ReportType = new MirDropDownBox()
             {
                 Parent = this,
                 Location = new Point(c.X + 8, c.Y + 6),
                 Size = new Size(192, 22),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Visible = true,
                 Enabled = true,
             };
@@ -50,14 +56,14 @@ namespace Client.MirScenes.Dialogs
             {
                 Parent = this,
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Location = new Point(c.X + 14, c.Y + 40),
                 Size = new Size(c.Width - 28, c.Height - 52),
                 Font = new Font(Settings.FontName, 8.5F),
             };
             MessageArea.MultiLine();
 
-            SendButton = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(88, 22), UiKitSkin.L("提交反馈", "Send"), MirButtonVariant.Accent);
+            SendButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 96, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("提交反馈", "Send") };
             SendButton.Click += SendButton_Click;
         }
 
@@ -65,7 +71,7 @@ namespace Client.MirScenes.Dialogs
         {
             MessageArea.Text = string.Empty;
             Hide();
-            new MirMessageBox(UiKitSkin.L("感谢您的反馈，已记录到本地日志。", "Thank you for your report."), MirMessageBoxButtons.OK).Show();
+            new MirMessageBox(UiKit.L("感谢您的反馈，已记录到本地日志。", "Thank you for your report."), MirMessageBoxButtons.OK).Show();
         }
     }
 }

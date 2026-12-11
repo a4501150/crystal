@@ -7,15 +7,15 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public class MailListDialog : MirImageControl
+    public class MailListDialog : MirWindowFrame
     {
         MirImageControl TitleLabel;
-        MirButton HelpButton, CloseButton;
+        MirSkinButton HelpButton, CloseButton;
         MirLabel TitleTypeLabel, TitleSenderLabel, TitleMessageLabel;
 
         MirLabel PageLabel;
-        MirButton PreviousButton, NextButton;
-        MirButton SendButton, ReplyButton, ReadButton, DeleteButton, BlockListButton, BugReportButton, CollectAllButton, DeleteReadButton;
+        MirSkinButton PreviousButton, NextButton;
+        MirSkinButton SendButton, ReplyButton, ReadButton, DeleteButton, BlockListButton, BugReportButton, CollectAllButton, DeleteReadButton;
 
         public MailItemRow[] Rows = new MailItemRow[3];
 
@@ -30,40 +30,48 @@ namespace Client.MirScenes.Dialogs
         private MirStatBadge _attachGoldBadge;
         private MirItemSlot[] _attachSlots = new MirItemSlot[5];
         private UserItem[] _attachItems = new UserItem[5];
-        private MirButton _collectOneButton;
+        private MirSkinButton _collectOneButton;
 
         private int _filterTab; // 0 = Inbox, 2 = Parcels/Auctions
         private int StartIndex = 0;
         private List<ClientMail> _filteredMails = new List<ClientMail>();
+        private bool _previewMode;
         private const int VisibleRows = 3;
 
         public MailListDialog()
         {
             const int w = 486, h = 520;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("玛法驿站 · 邮件与包裹", "Mailbox & Parcels");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, 36);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("玛法驿站 · 邮件与包裹", "Mailbox & Parcels"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             TitleTypeLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
             TitleSenderLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
             TitleMessageLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
             PageLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
-            PreviousButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            NextButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            SendButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            ReadButton = new MirButton { Parent = this, Visible = false, NotControl = true };
-            BlockListButton = new MirButton { Parent = this, Visible = false, Enabled = false };
-            BugReportButton = new MirButton { Parent = this, Visible = false, Enabled = false };
+            PreviousButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            NextButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            SendButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            ReadButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            BlockListButton = new MirSkinButton { Parent = this, Visible = false, Enabled = false };
+            BugReportButton = new MirSkinButton { Parent = this, Visible = false, Enabled = false };
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
-            HelpButton = UiKitSkin.CreateButton(this, new Point(w - 54, 7), new Size(22, 20), "?", MirButtonVariant.Slim, () => GameScene.Scene.HelpDialog.DisplayPage(""));
+            HelpButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(w - 54, 7), Size = new Size(20, 19), Text = "?" };
+            HelpButton.Click += (o, e) => GameScene.Scene?.HelpDialog?.DisplayPage("");
 
-            // Top MirSkinTabBar (exact BuildMailDialogBlueprint parity)
+            // Top MirSkinTabBar (1:1 BuildMailDialogBlueprint)
             _tabBar = new MirSkinTabBar
             {
                 Parent = this,
@@ -71,18 +79,19 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(c.Width - 8, 23),
             };
             _tabBar.SetTabs(
-                UiKitSkin.L("收件箱 (0 未读)", "Inbox (0 Unread)"),
-                UiKitSkin.L("发送邮件 / 寄件", "Compose Mail"),
-                UiKitSkin.L("附件与回款", "Parcels & Gold"));
+                UiKit.L("收件箱 (0 未读)", "Inbox (0 Unread)"),
+                UiKit.L("发送邮件 / 寄件", "Compose Mail"),
+                UiKit.L("拍卖行回款", "Auction & Parcels"));
             _tabBar.SelectedChanged += (o, idx) =>
             {
+                if (_previewMode) return;
                 if (idx == 1)
                 {
                     _tabBar.SelectedIndex = _filterTab;
                     MirInputBox inputBox = new MirInputBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterMailToName));
                     inputBox.OKButton.Click += (o1, e1) =>
                     {
-                        GameScene.Scene.MailComposeLetterDialog.ComposeMail(inputBox.InputTextBox.Text);
+                        GameScene.Scene?.MailComposeLetterDialog?.ComposeMail(inputBox.InputTextBox.Text);
                         inputBox.Dispose();
                     };
                     inputBox.Show();
@@ -95,7 +104,7 @@ namespace Client.MirScenes.Dialogs
 
             // Top Inbox list (3 highlight rows + scrollbar)
             int listY = c.Y + 33;
-            int listH = 148;
+            const int listH = 148;
             _inboxBox = new MirInsetBox
             {
                 Parent = this,
@@ -113,12 +122,13 @@ namespace Client.MirScenes.Dialogs
             };
             _scrollBar.ValueChanged += (o, val) =>
             {
-                if (StartIndex == val) return;
+                if (_previewMode || StartIndex == val) return;
                 StartIndex = val;
                 UpdateInterface();
             };
             MouseWheel += (o, e) =>
             {
+                if (_previewMode) return;
                 int delta = e.Delta < 0 ? 1 : -1;
                 _scrollBar.Value = Math.Clamp(_scrollBar.Value + delta, 0, _scrollBar.Maximum);
             };
@@ -130,7 +140,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 4, ry),
                 Size = new Size(c.Width - 8, 22),
-                Text = UiKitSkin.L("邮件正文", "Mail Content"),
+                Text = UiKit.L("邮件正文", "Mail Content"),
             };
             var reader = new MirInsetBox
             {
@@ -142,12 +152,12 @@ namespace Client.MirScenes.Dialogs
             _readerBodyLabel = new MirLabel
             {
                 Parent = reader, AutoSize = false, Location = new Point(10, 8), Size = new Size(reader.Size.Width - 20, 84),
-                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.WarmBodyColour,
+                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.WarmBodyColour,
                 OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("收件箱为空，或点击上方邮件查看正文与附件。", "Select a mail above to read its message and collect attachments."),
+                Text = UiKit.L("收件箱为空，或点击上方邮件查看正文与附件。", "Select a mail above to read its message and collect attachments."),
             };
 
-            // Bottom Attachment & Gold strip (exact BuildMailDialogBlueprint layout)
+            // Bottom Attachment & Gold strip (1:1 BuildMailDialogBlueprint)
             int ay = ry + 134;
             var attach = new MirInsetBox
             {
@@ -161,7 +171,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = attach, AutoSize = false, Location = new Point(10, 6), Size = new Size(200, 18),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold), ForeColour = Color.FromArgb(242, 220, 152),
                 OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("附件包裹与随附金币：", "Attached Parcel & Gold:"),
+                Text = UiKit.L("附件包裹与随附金币：", "Attached Parcel & Gold:"),
             };
             _attachGoldBadge = new MirStatBadge
             {
@@ -169,7 +179,7 @@ namespace Client.MirScenes.Dialogs
                 Kind = MirStatBadgeKind.Gold,
                 Location = new Point(attach.Size.Width - 154, 5),
                 Size = new Size(144, 20),
-                PrimaryColour = UiKitSkin.GoldValueColour,
+                PrimaryColour = UiKit.GoldValueColour,
                 Bold = true,
                 Text = "0",
             };
@@ -196,51 +206,100 @@ namespace Client.MirScenes.Dialogs
                 _attachSlots[i] = slot;
             }
 
-            _collectOneButton = UiKitSkin.CreateButton(attach, new Point(attach.Size.Width - 122, 42), new Size(110, 24),
-                UiKitSkin.L("提取全部附件", "Collect Parcel"), MirButtonVariant.Accent, () =>
+            _collectOneButton = new MirSkinButton
+            {
+                Parent = attach,
+                Variant = MirButtonVariant.Accent,
+                Location = new Point(attach.Size.Width - 122, 42),
+                Size = new Size(110, 24),
+                Text = UiKit.L("提取全部附件", "Collect Parcel"),
+            };
+            _collectOneButton.Click += (o, e) =>
+            {
+                if (_previewMode || SelectedMail == null) return;
+                if (SelectedMail.Gold > 0 || SelectedMail.Items.Count > 0)
+                    Network.Enqueue(new C.CollectParcel { MailID = SelectedMail.MailID });
+            };
+
+            // Footer buttons (1:1 BuildMailDialogBlueprint)
+            CollectAllButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(106, 22), Text = UiKit.L("一键收取全部", "Collect All") };
+            CollectAllButton.Click += (o, e) => { if (!_previewMode) Network.Enqueue(new C.CollectAllMail()); };
+
+            DeleteReadButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 116, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("删除已读", "Del Read") };
+            DeleteReadButton.Click += (o, e) => { if (!_previewMode) Network.Enqueue(new C.DeleteReadMail()); };
+
+            ReplyButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 210, f.Y + 1), Size = new Size(64, 22), Text = UiKit.L("回 复", "Reply") };
+            ReplyButton.Click += (o, e) =>
+            {
+                if (_previewMode || SelectedMail == null) return;
+                GameScene.Scene?.MailComposeLetterDialog?.ComposeMail(SelectedMail.SenderName);
+            };
+
+            DeleteButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 280, f.Y + 1), Size = new Size(64, 22), Text = UiKit.L("删 除", "Delete") };
+            DeleteButton.Click += (o, e) =>
+            {
+                if (_previewMode || SelectedMail == null || SelectedMail.Locked) return;
+                if (SelectedMail.Items.Count > 0 || SelectedMail.Gold > 0)
                 {
-                    if (SelectedMail == null) return;
-                    if (SelectedMail.Gold > 0 || SelectedMail.Items.Count > 0)
-                        Network.Enqueue(new C.CollectParcel { MailID = SelectedMail.MailID });
-                });
-
-            // Footer buttons
-            CollectAllButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(106, 22),
-                UiKitSkin.L("一键收取全部", "Collect All"), MirButtonVariant.Standard, () => Network.Enqueue(new C.CollectAllMail()));
-
-            DeleteReadButton = UiKitSkin.CreateButton(this, new Point(f.X + 116, f.Y + 1), new Size(84, 22),
-                UiKitSkin.L("删除已读", "Del Read"), MirButtonVariant.Standard, () => Network.Enqueue(new C.DeleteReadMail()));
-
-            ReplyButton = UiKitSkin.CreateButton(this, new Point(f.X + 206, f.Y + 1), new Size(68, 22),
-                UiKitSkin.L("回 复", "Reply"), MirButtonVariant.Slim, () =>
-                {
-                    if (SelectedMail == null) return;
-                    GameScene.Scene.MailComposeLetterDialog.ComposeMail(SelectedMail.SenderName);
-                });
-
-            DeleteButton = UiKitSkin.CreateButton(this, new Point(f.X + 280, f.Y + 1), new Size(68, 22),
-                UiKitSkin.L("删 除", "Delete"), MirButtonVariant.Slim, () =>
-                {
-                    if (SelectedMail == null || SelectedMail.Locked) return;
-                    if (SelectedMail.Items.Count > 0 || SelectedMail.Gold > 0)
-                    {
-                        MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ParcelContainsItemsOrGoldDeleteConfirm), MirMessageBoxButtons.YesNo);
-                        messageBox.YesButton.Click += (o1, e1) =>
-                        {
-                            Network.Enqueue(new C.DeleteMail { MailID = SelectedMail.MailID });
-                            SelectedMail = null;
-                        };
-                        messageBox.Show();
-                    }
-                    else
+                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ParcelContainsItemsOrGoldDeleteConfirm), MirMessageBoxButtons.YesNo);
+                    messageBox.YesButton.Click += (o1, e1) =>
                     {
                         Network.Enqueue(new C.DeleteMail { MailID = SelectedMail.MailID });
                         SelectedMail = null;
-                    }
-                });
+                    };
+                    messageBox.Show();
+                }
+                else
+                {
+                    Network.Enqueue(new C.DeleteMail { MailID = SelectedMail.MailID });
+                    SelectedMail = null;
+                }
+            };
 
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 86, f.Y + 1), new Size(82, 22),
-                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+            var closeBtn = new MirSkinButton { Parent = this, Location = new Point(f.Right - 86, f.Y + 1), Size = new Size(82, 22), Text = UiKit.L("关 闭", "Close") };
+            closeBtn.Click += (o, e) => Hide();
+        }
+
+        public void ApplyPreviewData(List<ClientMail> demoMails, string[] dateLabels = null, int[] attachImages = null, int[] attachCounts = null)
+        {
+            _previewMode = true;
+            Visible = true;
+            HelpButton.Visible = false;
+            ReplyButton.Visible = false;
+            DeleteButton.Visible = false;
+            Reset();
+
+            _filteredMails = demoMails ?? new List<ClientMail>();
+            int unread = _filteredMails.Count(m => !m.Opened);
+            _tabBar.SetTabText(0, UiKit.L($"收件箱 ({unread} 未读)", $"Inbox ({unread} Unread)"));
+            _tabBar.SelectedIndex = 0;
+            _scrollBar.Maximum = 10;
+            _scrollBar.Value = 0;
+
+            SelectedMail = _filteredMails.Count > 0 ? _filteredMails[0] : null;
+            for (int i = 0; i < VisibleRows && i < _filteredMails.Count; i++)
+            {
+                Rows[i] = new MailItemRow
+                {
+                    Mail = _filteredMails[i],
+                    DateOverride = (dateLabels != null && i < dateLabels.Length) ? dateLabels[i] : null,
+                    Location = new Point(_inboxBox.Location.X + 6, _inboxBox.Location.Y + 6 + i * 44),
+                    Size = new Size(_inboxBox.Size.Width - 12, 40),
+                    Parent = this,
+                };
+            }
+            UpdateRows();
+
+            if (attachImages != null)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    _attachSlots[i].ItemImageIndex = i < attachImages.Length ? attachImages[i] : -1;
+                    _attachSlots[i].Count = (attachCounts != null && i < attachCounts.Length) ? attachCounts[i] : 0;
+                    _attachSlots[i].Selected = (i == 0);
+                }
+                _collectOneButton.Enabled = true;
+            }
         }
 
         public void Reset()
@@ -254,12 +313,13 @@ namespace Client.MirScenes.Dialogs
 
         public void UpdateInterface()
         {
+            if (_previewMode) return;
             Reset();
             if (GameScene.User == null) return;
 
             var all = GameScene.User.Mail ?? new List<ClientMail>();
             int unread = all.Count(m => !m.Opened);
-            _tabBar?.SetTabText(0, UiKitSkin.L($"收件箱 ({unread} 未读)", $"Inbox ({unread} Unread)"));
+            _tabBar?.SetTabText(0, UiKit.L($"收件箱 ({unread} 未读)", $"Inbox ({unread} Unread)"));
 
             _filteredMails = _filterTab == 2
                 ? all.Where(m => m.Gold > 0 || (m.Items != null && m.Items.Count > 0)).ToList()
@@ -336,9 +396,9 @@ namespace Client.MirScenes.Dialogs
 
             if (SelectedMail != null)
             {
-                _readerHeader.Text = UiKitSkin.L($"邮件正文 · 发件人：{SelectedMail.SenderName}", $"Message · From: {SelectedMail.SenderName}");
+                _readerHeader.Text = UiKit.L($"邮件正文 · 发件人：{SelectedMail.SenderName}", $"Message · From: {SelectedMail.SenderName}");
                 _readerBodyLabel.Text = string.IsNullOrWhiteSpace(SelectedMail.Message)
-                    ? UiKitSkin.L("(无正文内容)", "(No message text)")
+                    ? UiKit.L("(无正文内容)", "(No message text)")
                     : SelectedMail.Message;
                 _attachGoldBadge.Text = SelectedMail.Gold.ToString("###,###,##0");
 
@@ -347,7 +407,7 @@ namespace Client.MirScenes.Dialogs
                 {
                     if (hasItems && i < SelectedMail.Items.Count && SelectedMail.Items[i] != null)
                     {
-                        GameScene.Bind(SelectedMail.Items[i]);
+                        if (SelectedMail.Items[i].Info == null) GameScene.Bind(SelectedMail.Items[i]);
                         _attachItems[i] = SelectedMail.Items[i];
                         _attachSlots[i].ItemImageIndex = SelectedMail.Items[i].Image;
                         _attachSlots[i].Count = SelectedMail.Items[i].Count;
@@ -368,8 +428,8 @@ namespace Client.MirScenes.Dialogs
             }
             else
             {
-                _readerHeader.Text = UiKitSkin.L("邮件正文", "Mail Content");
-                _readerBodyLabel.Text = UiKitSkin.L("当前收件箱暂无邮件。", "Your mailbox is currently empty.");
+                _readerHeader.Text = UiKit.L("邮件正文", "Mail Content");
+                _readerBodyLabel.Text = UiKit.L("当前收件箱暂无邮件。", "Your mailbox is currently empty.");
                 _attachGoldBadge.Text = "0";
                 for (int i = 0; i < 5; i++)
                 {
@@ -409,6 +469,7 @@ namespace Client.MirScenes.Dialogs
     public class MailItemRow : MirControl
     {
         public ClientMail Mail = null;
+        public string DateOverride;
 
         public MirLabel SenderLabel, MessageLabel, DateLabel;
         public MirImageControl IconImage, UnreadImage, ParcelImage, LockedImage, SelectedImage;
@@ -438,7 +499,7 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(310, 17),
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
@@ -495,26 +556,34 @@ namespace Client.MirScenes.Dialogs
         {
             if (Mail == null) return;
 
-            string snippet = (Mail.Message ?? string.Empty).Replace("\r\n", " ").Replace("\n", " ").Trim();
-            if (string.IsNullOrEmpty(snippet)) snippet = UiKitSkin.L("（包裹附件邮件）", "(Parcel Mail)");
+            string snippet = (Mail.Message ?? string.Empty).Split('\n')[0].Replace("\r", "").Trim();
+            if (string.IsNullOrEmpty(snippet)) snippet = UiKit.L("（包裹附件邮件）", "(Parcel Mail)");
             if (snippet.Length > 26) snippet = snippet.Substring(0, 26) + "…";
 
             string prefix = !Mail.Opened ? "● " : (Mail.Locked ? "★ " : "  ");
             MessageLabel.Text = prefix + snippet;
             MessageLabel.ForeColour = Selected ? Color.FromArgb(255, 228, 134) : (!Mail.Opened ? Color.FromArgb(248, 242, 220) : Color.FromArgb(212, 214, 220));
 
-            SenderLabel.Text = UiKitSkin.L($"发件人：{Mail.SenderName}", $"From: {Mail.SenderName}");
+            SenderLabel.Text = UiKit.L($"发件人：{Mail.SenderName}", $"From: {Mail.SenderName}");
 
-            bool hasAttach = !Mail.Collected && (Mail.Gold > 0 || (Mail.Items != null && Mail.Items.Count > 0));
-            if (hasAttach)
+            if (!string.IsNullOrEmpty(DateOverride))
             {
-                DateLabel.Text = UiKitSkin.L("[含附件]", "[Parcel]");
-                DateLabel.ForeColour = UiKitSkin.GoldValueColour;
+                DateLabel.Text = DateOverride;
+                DateLabel.ForeColour = Color.FromArgb(154, 160, 174);
             }
             else
             {
-                DateLabel.Text = Mail.DateSent != DateTime.MinValue ? Mail.DateSent.ToString("MM-dd HH:mm") : UiKitSkin.L("已读", "Read");
-                DateLabel.ForeColour = Color.FromArgb(154, 160, 174);
+                bool hasAttach = !Mail.Collected && (Mail.Gold > 0 || (Mail.Items != null && Mail.Items.Count > 0));
+                if (hasAttach)
+                {
+                    DateLabel.Text = UiKit.L("[含附件]", "[Parcel]");
+                    DateLabel.ForeColour = UiKit.GoldValueColour;
+                }
+                else
+                {
+                    DateLabel.Text = Mail.DateSent != DateTime.MinValue ? Mail.DateSent.ToString("MM-dd HH:mm") : UiKit.L("已读", "Read");
+                    DateLabel.ForeColour = Color.FromArgb(154, 160, 174);
+                }
             }
         }
 
@@ -533,41 +602,47 @@ namespace Client.MirScenes.Dialogs
         protected override void OnMouseEnter()
         {
             base.OnMouseEnter();
-            GameScene.Scene.CreateMailLabel(Mail);
+            GameScene.Scene?.CreateMailLabel(Mail);
         }
 
         protected override void OnMouseLeave()
         {
             base.OnMouseLeave();
-            GameScene.Scene.DisposeMailLabel();
+            GameScene.Scene?.DisposeMailLabel();
         }
     }
 
-    public class MailComposeLetterDialog : MirImageControl
+    public class MailComposeLetterDialog : MirWindowFrame
     {
         MirLabel RecipientNameLabel;
         MirTextBox MessageTextBox;
-        MirButton SendButton, CancelButton, CloseButton;
+        MirSkinButton SendButton, CancelButton, CloseButton;
 
         public MailComposeLetterDialog()
         {
             const int w = 288, h = 336;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("撰写书信", "Compose Letter");
+            Size = new Size(w, h);
             Location = new Point(120, 100);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("撰写书信", "Compose Letter"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(56, 18), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("收件人：", "To:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(56, 18), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("收件人：", "To:") };
             RecipientNameLabel = new MirLabel
             {
                 Text = "",
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 6),
                 Size = new Size(c.Width - 74, 18),
@@ -578,7 +653,7 @@ namespace Client.MirScenes.Dialogs
             MessageTextBox = new MirTextBox
             {
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F),
                 Location = new Point(c.X + 12, c.Y + 36),
@@ -586,13 +661,15 @@ namespace Client.MirScenes.Dialogs
             };
             MessageTextBox.MultiLine();
 
-            SendButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 102, f.Y + 1), new Size(96, 22), UiKitSkin.L("发 送", "Send"), MirButtonVariant.Accent, () =>
+            SendButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(w / 2 - 102, f.Y + 1), Size = new Size(96, 22), Text = UiKit.L("发 送", "Send") };
+            SendButton.Click += (o, e) =>
             {
                 Network.Enqueue(new C.SendMail { Name = RecipientNameLabel.Text, Message = MessageTextBox.Text });
                 Hide();
-            });
+            };
 
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(96, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Hide);
+            CancelButton = new MirSkinButton { Parent = this, Location = new Point(w / 2 + 6, f.Y + 1), Size = new Size(96, 22), Text = UiKit.L("取 消", "Cancel") };
+            CancelButton.Click += (o, e) => Hide();
         }
 
         public void ComposeMail(string recipientName, string message = "")
@@ -607,11 +684,11 @@ namespace Client.MirScenes.Dialogs
             Visible = true;
         }
     }
-    public class MailComposeParcelDialog : MirImageControl
+    public class MailComposeParcelDialog : MirWindowFrame
     {
         public MirLabel RecipientNameLabel, ParcelCostLabel, GoldSendLabel;
         MirTextBox MessageTextBox;
-        MirButton StampButton, SendButton, CancelButton, CloseButton;
+        MirSkinButton StampButton, SendButton, CancelButton, CloseButton;
         MirImageControl ItemCover;
 
         private const uint _cellCount = 5;
@@ -627,35 +704,42 @@ namespace Client.MirScenes.Dialogs
         public MailComposeParcelDialog()
         {
             const int w = 296, h = 428;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("寄送包裹附件", "Send Parcel");
+            Size = new Size(w, h);
             Location = new Point(Math.Min(Settings.ScreenWidth - w - 12, 480), 40);
+            CloseClicked += (o, e) => { ResetLockedCells(); Hide(); };
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("寄送包裹附件", "Send Parcel"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, () => { ResetLockedCells(); Hide(); });
+            var c = ContentBounds;
+            var f = FooterBounds;
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(56, 18), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("收件人：", "To:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(56, 18), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("收件人：", "To:") };
             RecipientNameLabel = new MirLabel
             {
                 Text = "",
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 6),
                 Size = new Size(134, 18),
                 NotControl = true,
             };
 
-            StampButton = UiKitSkin.CreateButton(this, new Point(c.Right - 72, c.Y + 4), new Size(66, 20), UiKitSkin.L("贴邮票", "Stamp"), MirButtonVariant.Slim, StampParcel);
+            StampButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 72, c.Y + 4), Size = new Size(66, 20), Text = UiKit.L("贴邮票", "Stamp") };
+            StampButton.Click += (o, e) => StampParcel();
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 30), Size = new Size(c.Width - 12, 168), NotControl = true };
             MessageTextBox = new MirTextBox
             {
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F),
                 Location = new Point(c.X + 12, c.Y + 36),
@@ -663,12 +747,12 @@ namespace Client.MirScenes.Dialogs
             };
             MessageTextBox.MultiLine();
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 206), Size = new Size(66, 18), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("邮费：", "Postage:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 206), Size = new Size(66, 18), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("邮费：", "Postage:") };
             ParcelCostLabel = new MirLabel
             {
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 Location = new Point(c.X + 76, c.Y + 206),
                 Parent = this,
@@ -676,19 +760,19 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true,
             };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 228), Size = new Size(66, 18), ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("附赠金币：", "Gold:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 228), Size = new Size(66, 18), ForeColour = UiKit.GoldTitleColour, OutLine = true, NotControl = true, Text = UiKit.L("附赠金币：", "Gold:") };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 74, c.Y + 226), Size = new Size(c.Width - 80, 22), NotControl = true };
             GoldSendLabel = new MirLabel
             {
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 Location = new Point(c.X + 80, c.Y + 227),
                 Parent = this,
                 Size = new Size(c.Width - 92, 20),
                 Sound = SoundList.Gold,
-                Hint = UiKitSkin.L("点击输入附赠金币金额", "Click to enter gold amount"),
+                Hint = UiKit.L("点击输入附赠金币金额", "Click to enter gold amount"),
             };
             GoldSendLabel.Click += (o, e) =>
             {
@@ -741,11 +825,11 @@ namespace Client.MirScenes.Dialogs
                 DXManager.FillRect(new Rectangle(ItemCover.DisplayLocation, ItemCover.Size), Color.FromArgb(165, 16, 14, 12));
             };
 
-            SendButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 104, f.Y + 1), new Size(98, 22), UiKitSkin.L("寄出包裹", "Send"), MirButtonVariant.Accent,
-                () => Network.Enqueue(new C.SendMail { Name = RecipientNameLabel.Text, Message = MessageTextBox.Text, Gold = GiftGoldAmount, ItemsIdx = ItemsIdx, Stamped = Stamped }));
+            SendButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(w / 2 - 104, f.Y + 1), Size = new Size(98, 22), Text = UiKit.L("寄出包裹", "Send") };
+            SendButton.Click += (o, e) => Network.Enqueue(new C.SendMail { Name = RecipientNameLabel.Text, Message = MessageTextBox.Text, Gold = GiftGoldAmount, ItemsIdx = ItemsIdx, Stamped = Stamped });
 
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(98, 22), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard,
-                () => { ResetLockedCells(); Hide(); });
+            CancelButton = new MirSkinButton { Parent = this, Location = new Point(w / 2 + 6, f.Y + 1), Size = new Size(98, 22), Text = UiKit.L("取 消", "Cancel") };
+            CancelButton.Click += (o, e) => { ResetLockedCells(); Hide(); };
         }
 
         public override void Hide()
@@ -806,27 +890,21 @@ namespace Client.MirScenes.Dialogs
         {
             if (Stamped)
             {
-                StampButton.Index = 204;
-                StampButton.HoverIndex = 204;
-                StampButton.PressedIndex = 204;
+                StampButton.Selected = true;
+                StampButton.Text = UiKit.L("已贴邮票", "Stamped");
 
                 for (int i = 1; i < Cells.Length; i++)
-                {
                     Cells[i].Enabled = true;
-                }
 
                 ItemCover.Visible = false;
             }
             else
             {
-                StampButton.Index = 203;
-                StampButton.HoverIndex = 203;
-                StampButton.PressedIndex = 203;
+                StampButton.Selected = false;
+                StampButton.Text = UiKit.L("贴邮票", "Stamp");
 
                 for (int i = 1; i < Cells.Length; i++)
-                {
                     Cells[i].Enabled = false;
-                }
 
                 ItemCover.Visible = true;
             }
@@ -863,44 +941,50 @@ namespace Client.MirScenes.Dialogs
         }
     }
 
-    public class MailReadLetterDialog : MirImageControl
+    public class MailReadLetterDialog : MirWindowFrame
     {
         MirLabel SenderNameLabel, DateSentLabel, MessageLabel;
 
-        MirButton DeleteButton, LockButton, CancelButton, CloseButton;
+        MirSkinButton DeleteButton, LockButton, CancelButton, CloseButton;
 
         public ClientMail Mail;
 
         public MailReadLetterDialog()
         {
             const int w = 288, h = 336;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("阅读邮件", "Read Letter");
+            Size = new Size(w, h);
             Location = new Point(120, 100);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("阅读邮件", "Read Letter"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 4), Size = new Size(56, 17), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("发件人：", "From:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 4), Size = new Size(56, 17), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("发件人：", "From:") };
             SenderNameLabel = new MirLabel
             {
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 4),
                 Size = new Size(c.Width - 74, 17),
                 NotControl = true,
             };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 23), Size = new Size(56, 17), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("时  间：", "Date:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 23), Size = new Size(56, 17), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("时  间：", "Date:") };
             DateSentLabel = new MirLabel
             {
                 Parent = this,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 23),
                 Size = new Size(c.Width - 74, 17),
@@ -910,7 +994,7 @@ namespace Client.MirScenes.Dialogs
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 44), Size = new Size(c.Width - 12, c.Height - 50), NotControl = true };
             MessageLabel = new MirLabel
             {
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.WordBreak,
                 Parent = this,
@@ -921,23 +1005,26 @@ namespace Client.MirScenes.Dialogs
             };
 
             int bw = (f.Width - 16) / 3;
-            DeleteButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(bw, 22), UiKitSkin.L("删 除", "Delete"), MirButtonVariant.Standard, () =>
+            DeleteButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("删 除", "Delete") };
+            DeleteButton.Click += (o, e) =>
             {
                 if (Mail == null || Mail.Locked) return;
                 Network.Enqueue(new C.DeleteMail { MailID = Mail.MailID });
                 Mail = null;
                 Hide();
-            });
+            };
 
-            LockButton = UiKitSkin.CreateButton(this, new Point(f.X + 8 + bw, f.Y + 1), new Size(bw, 22), UiKitSkin.L("锁 定", "Lock"), MirButtonVariant.Standard, () =>
+            LockButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 8 + bw, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("锁 定", "Lock") };
+            LockButton.Click += (o, e) =>
             {
                 if (Mail == null) return;
                 Mail.Locked = !Mail.Locked;
-                LockButton.UiKitActive = Mail.Locked;
+                LockButton.Active = Mail.Locked;
                 Network.Enqueue(new C.LockMail { MailID = Mail.MailID, Lock = Mail.Locked });
-            });
+            };
 
-            CancelButton = UiKitSkin.CreateButton(this, new Point(f.X + 12 + bw * 2, f.Y + 1), new Size(f.Width - 16 - bw * 2, 22), UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+            CancelButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 12 + bw * 2, f.Y + 1), Size = new Size(f.Width - 16 - bw * 2, 22), Text = UiKit.L("关 闭", "Close") };
+            CancelButton.Click += (o, e) => Hide();
         }
 
         public void ReadMail(ClientMail mail)
@@ -958,11 +1045,11 @@ namespace Client.MirScenes.Dialogs
             Visible = true;
         }
     }
-    public class MailReadParcelDialog : MirImageControl
+    public class MailReadParcelDialog : MirWindowFrame
     {
         MirLabel SenderNameLabel, DateSentLabel, MessageLabel, GoldSendLabel;
 
-        MirButton CollectButton, CancelButton, CloseButton;
+        MirSkinButton CollectButton, CancelButton, CloseButton;
 
         public MirItemCell[] Cells = new MirItemCell[5];
 
@@ -973,33 +1060,39 @@ namespace Client.MirScenes.Dialogs
         public MailReadParcelDialog()
         {
             const int w = 296, h = 416;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("包裹与附件详情", "Read Parcel");
+            Size = new Size(w, h);
             Location = new Point(120, 100);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("包裹与附件详情", "Read Parcel"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 4), Size = new Size(56, 17), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("发件人：", "From:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 4), Size = new Size(56, 17), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("发件人：", "From:") };
             SenderNameLabel = new MirLabel
             {
                 Parent = this,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 4),
                 Size = new Size(c.Width - 74, 17),
                 NotControl = true,
             };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 23), Size = new Size(56, 17), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("时  间：", "Date:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 23), Size = new Size(56, 17), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true, Text = UiKit.L("时  间：", "Date:") };
             DateSentLabel = new MirLabel
             {
                 Parent = this,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 Location = new Point(c.X + 66, c.Y + 23),
                 Size = new Size(c.Width - 74, 17),
@@ -1009,7 +1102,7 @@ namespace Client.MirScenes.Dialogs
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 6, c.Y + 44), Size = new Size(c.Width - 12, 166), NotControl = true };
             MessageLabel = new MirLabel
             {
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.WordBreak,
                 Parent = this,
@@ -1019,12 +1112,12 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true,
             };
 
-            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 218), Size = new Size(66, 20), ForeColour = UiKitSkin.GoldTitleColour, OutLine = true, NotControl = true, Text = UiKitSkin.L("附赠金币：", "Gold:") };
+            _ = new MirLabel { Parent = this, AutoSize = false, Location = new Point(c.X + 8, c.Y + 218), Size = new Size(66, 20), ForeColour = UiKit.GoldTitleColour, OutLine = true, NotControl = true, Text = UiKit.L("附赠金币：", "Gold:") };
             GoldSendLabel = new MirLabel
             {
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 Location = new Point(c.X + 76, c.Y + 218),
                 Parent = this,
@@ -1036,10 +1129,11 @@ namespace Client.MirScenes.Dialogs
             _parcelSlotsStartX = slotBox.Location.X + (slotBox.Size.Width - 5 * 44) / 2 + 2;
             _parcelSlotsY = slotBox.Location.Y + 10;
 
-            CollectButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 104, f.Y + 1), new Size(98, 22), UiKitSkin.L("收取附件", "Collect"), MirButtonVariant.Accent,
-                () => Network.Enqueue(new C.CollectParcel { MailID = Mail.MailID }));
+            CollectButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(w / 2 - 104, f.Y + 1), Size = new Size(98, 22), Text = UiKit.L("收取附件", "Collect") };
+            CollectButton.Click += (o, e) => Network.Enqueue(new C.CollectParcel { MailID = Mail.MailID });
 
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 6, f.Y + 1), new Size(98, 22), UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+            CancelButton = new MirSkinButton { Parent = this, Location = new Point(w / 2 + 6, f.Y + 1), Size = new Size(98, 22), Text = UiKit.L("关 闭", "Close") };
+            CancelButton.Click += (o, e) => Hide();
         }
 
         public void ReadMail(ClientMail mail)
@@ -1080,20 +1174,9 @@ namespace Client.MirScenes.Dialogs
                 }
             }
 
-            if (!Mail.Collected)
-            {
-                CollectButton.Index = 683;
-                CollectButton.HoverIndex = 684;
-                CollectButton.PressedIndex = 685;
-                CollectButton.Enabled = false;
-            }
-            else
-            {
-                CollectButton.Index = 680;
-                CollectButton.HoverIndex = 681;
-                CollectButton.PressedIndex = 682;
-                CollectButton.Enabled = true;
-            }
+            bool canCollect = !Mail.Collected && (Mail.Gold > 0 || Mail.Items.Count > 0);
+            CollectButton.Enabled = canCollect;
+            CollectButton.Text = canCollect ? UiKit.L("收取附件", "Collect") : UiKit.L("已收取", "Collected");
 
             Visible = true;
         }

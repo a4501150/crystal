@@ -352,8 +352,10 @@ public sealed class UiKitCompiler
         parts.Add(new PartSpec($"{T}/sb_thumb", reader.ExtractFrame("Prguse2", 205), 0, 0, 4, 4));
         parts.Add(new PartSpec($"{T}/sb_track", BuildScrollTrack(12, 32), 0, 0, 4, 4));
 
-        parts.Add(new PartSpec($"{T}/chk_off", reader.ExtractFrame("Prguse", 2086)));
-        parts.Add(new PartSpec($"{T}/chk_on", reader.ExtractFrame("Prguse", 2087)));
+        var chkOff = BuildCheckboxOff(reader.ExtractFrame("Prguse", 2086));
+        var chkOn = BuildCheckboxOn(chkOff, reader.ExtractFrame("Prguse", 2087));
+        parts.Add(new PartSpec($"{T}/chk_off", chkOff));
+        parts.Add(new PartSpec($"{T}/chk_on", chkOn));
 
         parts.Add(new PartSpec($"{T}/slot_bg", BuildSymmetricItemSlotBg(CropLogical(f196, 9, 37, 38, 34)), 4, 4, 4, 4));
         parts.Add(new PartSpec($"{T}/slot_hover", reader.ExtractFrame("Prguse", 1121), 4, 4, 4, 4));
@@ -1189,6 +1191,129 @@ public sealed class UiKitCompiler
                 }
             }
         }
+        return new RgbaImage(w, h, dst);
+    }
+
+    /// <summary>
+    /// Extracts the clean square bronze checkbox frame from <c>Prguse#2086</c> (trimming the
+    /// trailing transparent columns and expanding the dark center well by 1 logical pixel to
+    /// an exact <c>28x28</c> physical / <c>14x14</c> logical square with crisp 4-sided rims).
+    /// </summary>
+    private static RgbaImage BuildCheckboxOff(RgbaImage src)
+    {
+        const int targetLogical = 14;
+        int w = targetLogical * Scale; // 28
+        int h = targetLogical * Scale; // 28
+        int boxW = Math.Min(26, src.Width);
+        int boxH = Math.Min(26, src.Height);
+        byte[] dst = new byte[w * h * 4];
+
+        for (int y = 0; y < h; y++)
+        {
+            int sy = y < 13 ? y : (y >= h - 13 ? boxH - (h - y) : 12);
+            sy = Math.Clamp(sy, 0, src.Height - 1);
+            for (int x = 0; x < w; x++)
+            {
+                int sx = x < 13 ? x : (x >= w - 13 ? boxW - (w - x) : 12);
+                sx = Math.Clamp(sx, 0, src.Width - 1);
+
+                int sOff = (sy * src.Width + sx) * 4;
+                int dOff = (y * w + x) * 4;
+                byte r = src.Pixels[sOff + 0];
+                byte g = src.Pixels[sOff + 1];
+                byte b = src.Pixels[sOff + 2];
+                byte a = src.Pixels[sOff + 3];
+
+                // Restore crisp full opacity along the right rim (Prguse#2086's x=25 had soft alpha from upscaling)
+                bool isOuterCorner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
+                if (!isOuterCorner && x >= w - Scale)
+                {
+                    int mirrorOff = (sy * src.Width + (w - 1 - x)) * 4;
+                    a = Math.Max(a, src.Pixels[mirrorOff + 3]);
+                }
+
+                dst[dOff + 0] = r;
+                dst[dOff + 1] = g;
+                dst[dOff + 2] = b;
+                dst[dOff + 3] = a;
+            }
+        }
+        return new RgbaImage(w, h, dst);
+    }
+
+    /// <summary>
+    /// Composites the authentic golden checkmark (<c>Prguse#2087</c>) centered over <paramref name="chkOff"/>
+    /// so checked checkboxes always keep their bronze box frame.
+    /// </summary>
+    private static RgbaImage BuildCheckboxOn(RgbaImage chkOff, RgbaImage tickRaw)
+    {
+        int w = chkOff.Width, h = chkOff.Height;
+        byte[] dst = (byte[])chkOff.Pixels.Clone();
+
+        // Tight opaque bounds of the raw checkmark glyph
+        int minX = tickRaw.Width, maxX = -1, minY = tickRaw.Height, maxY = -1;
+        for (int y = 0; y < tickRaw.Height; y++)
+        for (int x = 0; x < tickRaw.Width; x++)
+        {
+            if (tickRaw.Pixels[(y * tickRaw.Width + x) * 4 + 3] > 16)
+            {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (maxX <= minX || maxY <= minY)
+            return new RgbaImage(w, h, dst);
+
+        float srcW = maxX - minX + 1;
+        float srcH = maxY - minY + 1;
+        // Fit snugly inside the 22x22 inner well of the 28x28 bronze frame (2px rim preserved on all 4 sides)
+        float maxFit = w - 6f;
+        float fit = MathF.Min(maxFit / srcW, maxFit / srcH);
+        float dstW = srcW * fit;
+        float dstH = srcH * fit;
+        float left = (w - dstW) * 0.5f;
+        float top = (h - dstH) * 0.5f;
+
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            float u = (x + 0.5f - left) / dstW;
+            float v = (y + 0.5f - top) / dstH;
+            if (u < 0f || u > 1f || v < 0f || v > 1f) continue;
+
+            float sx = minX + u * (srcW - 1f);
+            float sy = minY + v * (srcH - 1f);
+            int x0 = Math.Clamp((int)MathF.Floor(sx), 0, tickRaw.Width - 1);
+            int y0 = Math.Clamp((int)MathF.Floor(sy), 0, tickRaw.Height - 1);
+            int x1 = Math.Clamp(x0 + 1, 0, tickRaw.Width - 1);
+            int y1 = Math.Clamp(y0 + 1, 0, tickRaw.Height - 1);
+            float fx = sx - x0, fy = sy - y0;
+
+            int o00 = (y0 * tickRaw.Width + x0) * 4;
+            int o10 = (y0 * tickRaw.Width + x1) * 4;
+            int o01 = (y1 * tickRaw.Width + x0) * 4;
+            int o11 = (y1 * tickRaw.Width + x1) * 4;
+            float w00 = (1f - fx) * (1f - fy), w10 = fx * (1f - fy), w01 = (1f - fx) * fy, w11 = fx * fy;
+
+            float sr = tickRaw.Pixels[o00 + 0] * w00 + tickRaw.Pixels[o10 + 0] * w10 + tickRaw.Pixels[o01 + 0] * w01 + tickRaw.Pixels[o11 + 0] * w11;
+            float sg = tickRaw.Pixels[o00 + 1] * w00 + tickRaw.Pixels[o10 + 1] * w10 + tickRaw.Pixels[o01 + 1] * w01 + tickRaw.Pixels[o11 + 1] * w11;
+            float sb = tickRaw.Pixels[o00 + 2] * w00 + tickRaw.Pixels[o10 + 2] * w10 + tickRaw.Pixels[o01 + 2] * w01 + tickRaw.Pixels[o11 + 2] * w11;
+            float sa = (tickRaw.Pixels[o00 + 3] * w00 + tickRaw.Pixels[o10 + 3] * w10 + tickRaw.Pixels[o01 + 3] * w01 + tickRaw.Pixels[o11 + 3] * w11) / 255f;
+            if (sa <= 0.01f) continue;
+
+            int dOff = (y * w + x) * 4;
+            float da = dst[dOff + 3] / 255f;
+            float outA = sa + da * (1f - sa);
+            if (outA <= 0.001f) continue;
+
+            dst[dOff + 0] = ClampByte((sr * sa + dst[dOff + 0] * da * (1f - sa)) / outA);
+            dst[dOff + 1] = ClampByte((sg * sa + dst[dOff + 1] * da * (1f - sa)) / outA);
+            dst[dOff + 2] = ClampByte((sb * sa + dst[dOff + 2] * da * (1f - sa)) / outA);
+            dst[dOff + 3] = ClampByte(outA * 255f);
+        }
+
         return new RgbaImage(w, h, dst);
     }
 

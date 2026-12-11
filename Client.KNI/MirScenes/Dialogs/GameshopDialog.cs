@@ -5,15 +5,15 @@ using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class GameShopDialog : MirImageControl
+    public sealed class GameShopDialog : MirWindowFrame
     {
         public GameShopViewer Viewer;
         public MirLabel PageNumberLabel, totalGold, totalCredits;
-        public MirButton ALL, War, Sin, Tao, Wiz, Arch;
-        public MirButton allItems, topItems, Deals, New;
-        public MirButton CloseButton, PreviousButton, NextButton;
-        public MirButton UpButton, DownButton, PositionBar;
-        public MirCheckBox PaymentTypeGold, PaymentTypeCredit;
+        public MirSkinButton ALL, War, Sin, Tao, Wiz, Arch;
+        public MirSkinButton allItems, topItems, Deals, New;
+        public MirSkinButton CloseButton, PreviousButton, NextButton;
+        public MirSkinButton UpButton, DownButton, PositionBar;
+        public MirSkinCheckBox PaymentTypeGold, PaymentTypeCredit;
 
 
         public GameShopCell[] Grid;
@@ -21,7 +21,8 @@ namespace Client.MirScenes.Dialogs
         List<String> CategoryList = new List<String>();
         List<GameShopItem> filteredShop = new List<GameShopItem>();
         List<GameShopItem> SearchResult = new List<GameShopItem>();
-        public MirTextBox Search;
+        private MirSkinInput _searchInput;
+        public MirTextBox Search => _searchInput?.InnerTextBox;
         public MirImageControl TitleLabel, FilterBackground;
 
         public string ClassFilter = "Show All";
@@ -41,42 +42,32 @@ namespace Client.MirScenes.Dialogs
         {
             GameScene.GameShopInfoList.Clear();
             const int w = 708, h = 492;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("元宝商城", "Game Shop"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("元宝商城", "Game Shop");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             // Section filter tabs (row 1 left)
-            allItems = UiKitSkin.CreateButton(this, new Point(c.X + 4, c.Y + 4), new Size(74, 24), UiKitSkin.L("全部商品", "All Items"), MirButtonVariant.Slim, () =>
-            {
-                SectionFilter = "Show All";
-                ResetTabs();
-                GetCategories();
-            });
-            topItems = UiKitSkin.CreateButton(this, new Point(c.X + 82, c.Y + 4), new Size(74, 24), UiKitSkin.L("热销推荐", "Top"), MirButtonVariant.Slim, () =>
-            {
-                SectionFilter = "TopItems";
-                ResetTabs();
-                GetCategories();
-            });
-            Deals = UiKitSkin.CreateButton(this, new Point(c.X + 160, c.Y + 4), new Size(74, 24), UiKitSkin.L("限时特惠", "Deals"), MirButtonVariant.Slim, () =>
-            {
-                SectionFilter = "DealItems";
-                ResetTabs();
-                GetCategories();
-            });
-            New = UiKitSkin.CreateButton(this, new Point(c.X + 238, c.Y + 4), new Size(74, 24), UiKitSkin.L("新品上架", "New"), MirButtonVariant.Slim, () =>
-            {
-                SectionFilter = "NewItems";
-                ResetTabs();
-                GetCategories();
-            });
+            allItems = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(74, 24), Text = UiKit.L("全部商品", "All Items") };
+            allItems.Click += (o, e) => { SectionFilter = "Show All"; ResetTabs(); GetCategories(); };
+            topItems = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 82, c.Y + 4), Size = new Size(74, 24), Text = UiKit.L("热销推荐", "Top") };
+            topItems.Click += (o, e) => { SectionFilter = "TopItems"; ResetTabs(); GetCategories(); };
+            Deals = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 160, c.Y + 4), Size = new Size(74, 24), Text = UiKit.L("限时特惠", "Deals") };
+            Deals.Click += (o, e) => { SectionFilter = "DealItems"; ResetTabs(); GetCategories(); };
+            New = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 238, c.Y + 4), Size = new Size(74, 24), Text = UiKit.L("新品上架", "New") };
+            New.Click += (o, e) => { SectionFilter = "NewItems"; ResetTabs(); GetCategories(); };
 
             // Search box (row 1 right)
             _ = new MirLabel
@@ -84,31 +75,21 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.Right - 224, c.Y + 7),
                 Size = new Size(42, 18),
-                Text = UiKitSkin.L("搜索:", "Find:"),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                Text = UiKit.L("搜索:", "Find:"),
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
                 DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter
             };
-            _ = new MirInsetBox
+            _searchInput = new MirSkinInput
             {
                 Parent = this,
-                Location = new Point(c.Right - 178, c.Y + 5),
-                Size = new Size(174, 22),
-                NotControl = true
-            };
-            Search = new MirTextBox
-            {
-                BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
-                Parent = this,
-                Size = new Size(164, 18),
-                Location = new Point(c.Right - 173, c.Y + 7),
-                Font = new Font(Settings.FontName, 8.5F),
+                Location = new Point(c.Right - 178, c.Y + 4),
+                Size = new Size(174, 24),
                 MaxLength = 23,
-                CanLoseFocus = true,
+                Placeholder = UiKit.L("搜索商品...", "Search items..."),
             };
-            Search.TextBox.KeyUp += (o, e) => GetCategories();
+            _searchInput.TextChanged += (o, e) => GetCategories();
 
             // Row 2: Category heading + Class filter tabs
             _ = new MirLabel
@@ -116,8 +97,8 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(c.X + 8, c.Y + 34),
                 Size = new Size(124, 18),
-                Text = UiKitSkin.L("商品分类", "Categories"),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                Text = UiKit.L("商品分类", "Categories"),
+                ForeColour = UiKit.GoldTitleColour,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
                 OutLine = true,
                 NotControl = true,
@@ -126,76 +107,48 @@ namespace Client.MirScenes.Dialogs
 
             int cx = c.X + 142;
             int cy = c.Y + 32;
-            ALL = UiKitSkin.CreateButton(this, new Point(cx, cy), new Size(56, 22), UiKitSkin.L("全职业", "All"), MirButtonVariant.Slim, () =>
+            MirSkinButton MakeClassBtn(int ox, int bw, string text, string cls)
             {
-                ClassFilter = "Show All";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
-            War = UiKitSkin.CreateButton(this, new Point(cx + 60, cy), new Size(52, 22), UiKitSkin.L("战士", "War"), MirButtonVariant.Slim, () =>
-            {
-                ClassFilter = "Warrior";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
-            Wiz = UiKitSkin.CreateButton(this, new Point(cx + 116, cy), new Size(52, 22), UiKitSkin.L("法师", "Wiz"), MirButtonVariant.Slim, () =>
-            {
-                ClassFilter = "Wizard";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
-            Tao = UiKitSkin.CreateButton(this, new Point(cx + 172, cy), new Size(52, 22), UiKitSkin.L("道士", "Tao"), MirButtonVariant.Slim, () =>
-            {
-                ClassFilter = "Taoist";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
-            Sin = UiKitSkin.CreateButton(this, new Point(cx + 228, cy), new Size(52, 22), UiKitSkin.L("刺客", "Sin"), MirButtonVariant.Slim, () =>
-            {
-                ClassFilter = "Assassin";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
-            Arch = UiKitSkin.CreateButton(this, new Point(cx + 284, cy), new Size(52, 22), UiKitSkin.L("弓手", "Arch"), MirButtonVariant.Slim, () =>
-            {
-                ClassFilter = "Archer";
-                TypeFilter = "Show All";
-                GetCategories();
-                ResetClass();
-            });
+                var btn = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(cx + ox, cy), Size = new Size(bw, 22), Text = text };
+                btn.Click += (o, e) => { ClassFilter = cls; TypeFilter = "Show All"; GetCategories(); ResetClass(); };
+                return btn;
+            }
+            ALL = MakeClassBtn(0, 56, UiKit.L("全职业", "All"), "Show All");
+            War = MakeClassBtn(60, 52, UiKit.L("战士", "War"), "Warrior");
+            Wiz = MakeClassBtn(116, 52, UiKit.L("法师", "Wiz"), "Wizard");
+            Tao = MakeClassBtn(172, 52, UiKit.L("道士", "Tao"), "Taoist");
+            Sin = MakeClassBtn(228, 52, UiKit.L("刺客", "Sin"), "Assassin");
+            Arch = MakeClassBtn(284, 52, UiKit.L("弓手", "Arch"), "Archer");
 
             // Pagination controls on Row 2 right
-            PreviousButton = UiKitSkin.CreateButton(this, new Point(c.Right - 134, cy), new Size(28, 22), "◀", MirButtonVariant.Slim, () =>
+            PreviousButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 134, cy), Size = new Size(28, 22), Text = "◀" };
+            PreviousButton.Click += (o, e) =>
             {
                 Page--;
                 if (Page < 0) Page = 0;
                 StartIndex = Grid.Length * Page;
                 UpdateShop();
-            });
+            };
             PageNumberLabel = new MirLabel
             {
                 Text = "1 / 1",
                 Parent = this,
                 Size = new Size(70, 22),
                 Location = new Point(c.Right - 104, cy),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
             };
-            NextButton = UiKitSkin.CreateButton(this, new Point(c.Right - 32, cy), new Size(28, 22), "▶", MirButtonVariant.Slim, () =>
+            NextButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 32, cy), Size = new Size(28, 22), Text = "▶" };
+            NextButton.Click += (o, e) =>
             {
                 Page++;
                 if ((Page + 1) > maxPage) Page--;
                 StartIndex = Grid.Length * Page;
                 UpdateShop();
-            });
+            };
 
             // Left category list inset + scrollbar
             int bodyY = c.Y + 58;
@@ -220,23 +173,23 @@ namespace Client.MirScenes.Dialogs
             _catPosMinY = bodyY + 20;
             _catPosMaxY = bodyY + bodyH - 36;
 
-            UpButton = UiKitSkin.CreateButton(this, new Point(_catPosX, bodyY + 2), new Size(16, 16), "▲", MirButtonVariant.Slim, () =>
+            UpButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_catPosX, bodyY + 2), Size = new Size(16, 16), Text = "▲" };
+            UpButton.Click += (o, e) =>
             {
                 if (CStartIndex <= 0) return;
                 CStartIndex--;
                 SetCategories();
                 UpdatePositionBar();
-            });
-            DownButton = UiKitSkin.CreateButton(this, new Point(_catPosX, bodyY + bodyH - 18), new Size(16, 16), "▼", MirButtonVariant.Slim, () =>
+            };
+            DownButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_catPosX, bodyY + bodyH - 18), Size = new Size(16, 16), Text = "▼" };
+            DownButton.Click += (o, e) =>
             {
                 if (CStartIndex + 22 >= CategoryList.Count) return;
                 CStartIndex++;
                 SetCategories();
                 UpdatePositionBar();
-            });
-            PositionBar = UiKitSkin.CreateButton(this, new Point(_catPosX, _catPosMinY), new Size(16, 18), "", MirButtonVariant.Slim);
-            PositionBar.Movable = true;
-            PositionBar.Sound = SoundList.None;
+            };
+            PositionBar = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(_catPosX, _catPosMinY), Size = new Size(16, 18), Text = "", Movable = true, Sound = SoundList.None };
             PositionBar.OnMoving += PositionBar_OnMoving;
 
             // Right product grid container
@@ -275,7 +228,7 @@ namespace Client.MirScenes.Dialogs
                     Size = new Size(108, 16),
                     Location = new Point(c.X + 10, bodyY + 6 + (15 * i)),
                     Text = "",
-                    ForeColour = UiKitSkin.MutedLabelColour,
+                    ForeColour = UiKit.MutedLabelColour,
                     OutLine = true,
                     Font = new Font(Settings.FontName, 7.5F),
                 };
@@ -289,7 +242,7 @@ namespace Client.MirScenes.Dialogs
                     UpdateShop();
                     for (int p = 0; p < Filters.Length; p++)
                     {
-                        Filters[p].ForeColour = Filters[p].Text == lab.Text ? UiKitSkin.GoldTitleColour : UiKitSkin.MutedLabelColour;
+                        Filters[p].ForeColour = Filters[p].Text == lab.Text ? UiKit.GoldTitleColour : UiKit.MutedLabelColour;
                     }
                 };
                 Filters[i].MouseEnter += (o, e) =>
@@ -297,8 +250,8 @@ namespace Client.MirScenes.Dialogs
                     MirLabel lab = (MirLabel)o;
                     for (int p = 0; p < Filters.Length; p++)
                     {
-                        if (Filters[p].Text == lab.Text && Filters[p].ForeColour != UiKitSkin.GoldTitleColour)
-                            Filters[p].ForeColour = UiKitSkin.WarmBodyColour;
+                        if (Filters[p].Text == lab.Text && Filters[p].ForeColour != UiKit.GoldTitleColour)
+                            Filters[p].ForeColour = UiKit.WarmBodyColour;
                     }
                 };
                 Filters[i].MouseLeave += (o, e) =>
@@ -306,22 +259,34 @@ namespace Client.MirScenes.Dialogs
                     MirLabel lab = (MirLabel)o;
                     for (int p = 0; p < Filters.Length; p++)
                     {
-                        if (Filters[p].Text == lab.Text && Filters[p].ForeColour != UiKitSkin.GoldTitleColour)
-                            Filters[p].ForeColour = UiKitSkin.MutedLabelColour;
+                        if (Filters[p].Text == lab.Text && Filters[p].ForeColour != UiKit.GoldTitleColour)
+                            Filters[p].ForeColour = UiKit.MutedLabelColour;
                     }
                 };
                 Filters[i].MouseWheel += FilterScrolling;
             }
 
             // Footer: Payment toggles on left, Gold + 元宝 (account-bound Credit) badges in bottom-right
-            PaymentTypeGold = UiKitSkin.CreateCheckBox(this, new Point(f.X + 8, f.Y + 3), new Size(108, 18),
-                GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyWithGold), true);
-            PaymentTypeGold.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyItemsWithGold);
+            PaymentTypeGold = new MirSkinCheckBox
+            {
+                Parent = this,
+                Location = new Point(f.X + 8, f.Y + 3),
+                Size = new Size(108, 18),
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyWithGold),
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyItemsWithGold),
+                Checked = true,
+            };
             PaymentTypeGold.Click += PType_Clicked;
 
-            PaymentTypeCredit = UiKitSkin.CreateCheckBox(this, new Point(f.X + 124, f.Y + 3), new Size(108, 18),
-                GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyWithCredits), false);
-            PaymentTypeCredit.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyItemsWithCredits);
+            PaymentTypeCredit = new MirSkinCheckBox
+            {
+                Parent = this,
+                Location = new Point(f.X + 124, f.Y + 3),
+                Size = new Size(108, 18),
+                Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyWithCredits),
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BuyItemsWithCredits),
+                Checked = false,
+            };
             PaymentTypeCredit.Click += PType_Clicked;
 
             _goldBadge = new MirStatBadge
@@ -330,7 +295,7 @@ namespace Client.MirScenes.Dialogs
                 Kind = MirStatBadgeKind.Gold,
                 Location = new Point(f.Right - 300, f.Y + 2),
                 Size = new Size(144, 20),
-                Text = UiKitSkin.L("金币  0", "Gold  0")
+                Text = UiKit.L("金币  0", "Gold  0")
             };
             _creditBadge = new MirStatBadge
             {
@@ -338,7 +303,7 @@ namespace Client.MirScenes.Dialogs
                 Kind = MirStatBadgeKind.Credit,
                 Location = new Point(f.Right - 150, f.Y + 2),
                 Size = new Size(144, 20),
-                Text = UiKitSkin.L("元宝  0", "Credits  0")
+                Text = UiKit.L("元宝  0", "Credits  0")
             };
 
             // Hidden legacy label fields kept for compatibility
@@ -393,8 +358,8 @@ namespace Client.MirScenes.Dialogs
         {
             base.Dispose(disposing);
 
-            Search.Dispose();
-            Search = null;
+            _searchInput?.Dispose();
+            _searchInput = null;
 
             PageNumberLabel = null;
             totalGold = null;
@@ -435,8 +400,8 @@ namespace Client.MirScenes.Dialogs
             string goldStr = GameScene.Gold.ToString("###,###,##0");
             totalCredits.Text = credStr;
             totalGold.Text = goldStr;
-            if (_creditBadge != null) _creditBadge.Text = UiKitSkin.L($"元宝  {credStr}", $"Credits  {credStr}");
-            if (_goldBadge != null) _goldBadge.Text = UiKitSkin.L($"金币  {goldStr}", $"Gold  {goldStr}");
+            if (_creditBadge != null) _creditBadge.Text = UiKit.L($"元宝  {credStr}", $"Credits  {credStr}");
+            if (_goldBadge != null) _goldBadge.Text = UiKit.L($"金币  {goldStr}", $"Gold  {goldStr}");
         }
 
 
@@ -496,20 +461,20 @@ namespace Client.MirScenes.Dialogs
 
         public void ResetTabs()
         {
-            allItems.UiKitSelected = SectionFilter == "Show All";
-            topItems.UiKitSelected = SectionFilter == "TopItems";
-            Deals.UiKitSelected = SectionFilter == "DealItems";
-            New.UiKitSelected = SectionFilter == "NewItems";
+            allItems.Selected = SectionFilter == "Show All";
+            topItems.Selected = SectionFilter == "TopItems";
+            Deals.Selected = SectionFilter == "DealItems";
+            New.Selected = SectionFilter == "NewItems";
         }
 
         public void ResetClass()
         {
-            ALL.UiKitSelected = ClassFilter == "Show All";
-            War.UiKitSelected = ClassFilter == "Warrior";
-            Sin.UiKitSelected = ClassFilter == "Assassin";
-            Tao.UiKitSelected = ClassFilter == "Taoist";
-            Wiz.UiKitSelected = ClassFilter == "Wizard";
-            Arch.UiKitSelected = ClassFilter == "Archer";
+            ALL.Selected = ClassFilter == "Show All";
+            War.Selected = ClassFilter == "Warrior";
+            Sin.Selected = ClassFilter == "Assassin";
+            Tao.Selected = ClassFilter == "Taoist";
+            Wiz.Selected = ClassFilter == "Wizard";
+            Arch.Selected = ClassFilter == "Archer";
         }
 
         public void GetCategories()

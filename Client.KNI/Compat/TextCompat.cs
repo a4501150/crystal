@@ -366,7 +366,7 @@ namespace System.Drawing
 
         /// <summary>
         /// Exact typographic advance width of a span (preserving leading and trailing spaces)
-        /// for single-pass inline rich-text layout.
+        /// for single-pass inline rich-text layout and accurate text-input caret positioning.
         /// </summary>
         public static float MeasureAdvance(string text, Font font)
         {
@@ -374,13 +374,47 @@ namespace System.Drawing
 
             var sixFont = GetFont(font);
             var options = new TextOptions(sixFont) { Dpi = 96f, FallbackFontFamilies = _fallbacks };
+
+            // SixLabors may trim trailing whitespace in MeasureAdvance; bracket with '|' when
+            // whitespace is present at the start/end so trailing spaces keep full advance width.
+            if (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[text.Length - 1]))
+            {
+                float withProbes = TextMeasurer.MeasureAdvance("|" + text + "|", options).Width;
+                float probes = TextMeasurer.MeasureAdvance("||", options).Width;
+                return MathF.Max(0f, withProbes - probes);
+            }
+
             float adv = TextMeasurer.MeasureAdvance(text, options).Width;
             if (adv > 0f) return adv;
 
-            // Fallback for whitespace-only spans if font advance reports 0.
-            float withProbes = TextMeasurer.MeasureAdvance("|" + text + "|", options).Width;
-            float probes = TextMeasurer.MeasureAdvance("||", options).Width;
-            return MathF.Max(0f, withProbes - probes);
+            float fbProbes = TextMeasurer.MeasureAdvance("|" + text + "|", options).Width;
+            float fbEmpty = TextMeasurer.MeasureAdvance("||", options).Width;
+            return MathF.Max(0f, fbProbes - fbEmpty);
+        }
+
+        /// <summary>
+        /// Returns the vertically centered caret top Y and height matching <see cref="GetLineOriginY"/>
+        /// so single-line text inputs draw a steady, optically centered caret regardless of glyph height.
+        /// </summary>
+        public static void GetCaretVerticalMetrics(Font font, int boundsHeight, out int caretY, out int caretHeight)
+        {
+            var sixFont = GetFont(font);
+            var options = new TextOptions(sixFont) { Dpi = 96f, FallbackFontFamilies = _fallbacks };
+            FontRectangle probe = TextMeasurer.MeasureBounds("Ag传", options);
+            float originY = GetLineOriginY(font, boundsHeight, out _);
+
+            if (probe.Height > 0f)
+            {
+                int top = Math.Max(0, (int)MathF.Floor(originY + probe.Y) - 1);
+                int bot = Math.Min(boundsHeight, (int)MathF.Ceiling(originY + probe.Bottom) + 1);
+                caretY = top;
+                caretHeight = Math.Max(8, Math.Min(boundsHeight - top, bot - top));
+            }
+            else
+            {
+                caretHeight = Math.Max(8, Math.Min(boundsHeight, font?.Height ?? 12));
+                caretY = Math.Max(0, (boundsHeight - caretHeight) / 2);
+            }
         }
 
         /// <summary>
@@ -467,8 +501,15 @@ namespace System.Drawing
             var origin = new SixLabors.ImageSharp.PointF(bounds.X, bounds.Y);
             if ((flags & TextFormatFlags.HorizontalCenter) != 0)
             {
-                float inkW = ink.Width > 0f ? ink.Width : textSize.Width;
-                origin.X = bounds.X + Math.Max(0f, (bounds.Width - inkW) / 2f) - Math.Min(0f, ink.X);
+                if (ink.Width > 0f)
+                {
+                    float padX = Math.Max(0f, (bounds.Width - ink.Width) / 2f);
+                    origin.X = bounds.X + padX - ink.X;
+                }
+                else
+                {
+                    origin.X = bounds.X + Math.Max(0f, (bounds.Width - textSize.Width) / 2f);
+                }
             }
             else if ((flags & TextFormatFlags.Right) != 0)
             {

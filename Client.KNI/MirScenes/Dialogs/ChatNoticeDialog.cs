@@ -41,7 +41,7 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true,
                 Location = new Point(12, 2),
                 Size = new Size(w - 24, h - 4),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 OutLineColour = Color.Black,
             };
@@ -55,7 +55,7 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true,
                 Location = new Point(12, 2),
                 Size = new Size(w - 24, h - 4),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 OutLineColour = Color.Black,
             };

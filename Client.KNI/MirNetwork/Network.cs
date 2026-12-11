@@ -203,7 +203,7 @@ namespace Client.MirNetwork
                     Disconnect();
                     return;
                 }
-                else if (CMain.Time >= RetryTime)
+                else if (CMain.Time >= RetryTime && MirScene.ActiveScene is MirScenes.LoginScene)
                 {
                     RetryTime = CMain.Time + 5000;
                     Connect();

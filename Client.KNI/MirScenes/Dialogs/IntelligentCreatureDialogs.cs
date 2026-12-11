@@ -8,13 +8,13 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class IntelligentCreatureDialog : MirImageControl
+    public sealed class IntelligentCreatureDialog : MirWindowFrame
     {
         public MirImageControl FullnessBG, FullnessFG, FullnessMin, FullnessNow;
         public MirImageControl PearlImage, BlackStoneImageBG, BlackStoneImageFG;
         public MirLabel CreatureName, CreatureDeadline, CreaturePearls, CreatureInfo, CreatureInfo1, CreatureInfo2, CreatureMaintainFoodBuff, HoverLabel;
-        public MirButton CloseButton, HelpPetButton, CreatureRenameButton, SummonButton, DismissButton, ReleaseButton;
-        public MirButton AutomaticModeButton, SemiAutoModeButton, OptionsMenuButton;
+        public MirSkinButton CloseButton, HelpPetButton, CreatureRenameButton, SummonButton, DismissButton, ReleaseButton;
+        public MirSkinButton AutomaticModeButton, SemiAutoModeButton, OptionsMenuButton;
         public CreatureButton[] CreatureButtons;
         public int SelectedCreatureSlot = -1;
         public MirControl HoverLabelParent = null;
@@ -34,18 +34,24 @@ namespace Client.MirScenes.Dialogs
         public IntelligentCreatureDialog()
         {
             const int w = 478, h = 414;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("灵兽伙伴", "Intelligent Creature"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("灵兽伙伴", "Intelligent Creature");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
             BeforeDraw += IntelligentCreatureDialog_BeforeDraw;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            HelpPetButton = UiKitSkin.CreateButton(this, new Point(w - 54, 7), new Size(22, 20), "?", MirButtonVariant.Slim);
+            HelpPetButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(w - 54, 7), Size = new Size(22, 20), Text = "?" };
 
             // Top-left animated stage
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(124, 134), NotControl = true };
@@ -55,29 +61,26 @@ namespace Client.MirScenes.Dialogs
             int gridY = c.Y + 210;
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, gridY), Size = new Size(c.Width - 8, 96), NotControl = true };
 
-            CreatureRenameButton = UiKitSkin.CreateButton(this, new Point(c.Right - 72, c.Y + 10), new Size(62, 20), UiKitSkin.L("改名", "Rename"), MirButtonVariant.Slim);
-            CreatureRenameButton.Visible = false;
+            CreatureRenameButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 72, c.Y + 10), Size = new Size(62, 20), Text = UiKit.L("改名", "Rename"), Visible = false };
             CreatureRenameButton.Click += ButtonClick;
 
             int actY = c.Y + 144;
-            SummonButton = UiKitSkin.CreateButton(this, new Point(c.X + 6, actY), new Size(88, 22), UiKitSkin.L("召唤出战", "Summon"), MirButtonVariant.Accent);
+            SummonButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(c.X + 6, actY), Size = new Size(88, 22), Text = UiKit.L("召唤出战", "Summon") };
             SummonButton.Click += ButtonClick;
 
-            DismissButton = UiKitSkin.CreateButton(this, new Point(c.X + 6, actY), new Size(88, 22), UiKitSkin.L("召回休息", "Dismiss"), MirButtonVariant.Standard);
-            DismissButton.Visible = false;
+            DismissButton = new MirSkinButton { Parent = this, Location = new Point(c.X + 6, actY), Size = new Size(88, 22), Text = UiKit.L("召回休息", "Dismiss"), Visible = false };
             DismissButton.Click += ButtonClick;
 
-            ReleaseButton = UiKitSkin.CreateButton(this, new Point(c.X + 98, actY), new Size(76, 22), UiKitSkin.L("放生", "Release"), MirButtonVariant.Slim);
+            ReleaseButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 98, actY), Size = new Size(76, 22), Text = UiKit.L("放生", "Release") };
             ReleaseButton.Click += ButtonClick;
 
-            OptionsMenuButton = UiKitSkin.CreateButton(this, new Point(c.Right - 188, actY), new Size(88, 22), UiKitSkin.L("拾取过滤", "Filter"), MirButtonVariant.Standard);
+            OptionsMenuButton = new MirSkinButton { Parent = this, Location = new Point(c.Right - 188, actY), Size = new Size(88, 22), Text = UiKit.L("拾取过滤", "Filter") };
             OptionsMenuButton.Click += ButtonClick;
 
-            AutomaticModeButton = UiKitSkin.CreateButton(this, new Point(c.Right - 96, actY), new Size(90, 22), UiKitSkin.L("自动拾取", "Auto Pickup"), MirButtonVariant.Slim);
-            AutomaticModeButton.UiKitActive = true;
+            AutomaticModeButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 96, actY), Size = new Size(90, 22), Text = UiKit.L("自动拾取", "Auto Pickup"), Active = true };
             AutomaticModeButton.Click += ButtonClick;
 
-            SemiAutoModeButton = UiKitSkin.CreateButton(this, new Point(c.Right - 96, actY), new Size(90, 22), UiKitSkin.L("半自动拾取", "Semi-Auto"), MirButtonVariant.Slim);
+            SemiAutoModeButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 96, actY), Size = new Size(90, 22), Text = UiKit.L("半自动拾取", "Semi-Auto") };
             SemiAutoModeButton.Click += ButtonClick;
 
             CreatureButtons = new CreatureButton[10];
@@ -136,7 +139,7 @@ namespace Client.MirScenes.Dialogs
                 AutoSize = true,
                 Parent = this,
                 Location = new Point(f.X + 34, f.Y + 3),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Text = "0",
@@ -162,7 +165,7 @@ namespace Client.MirScenes.Dialogs
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
                 Size = new Size(200, 20),
                 Font = new Font(Settings.FontName, 9.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -173,7 +176,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 142, c.Y + 34),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Size = new Size(c.Width - 156, 18),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -184,7 +187,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 142, c.Y + 82),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Size = new Size(c.Width - 156, 16),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -195,7 +198,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 142, c.Y + 99),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Size = new Size(c.Width - 156, 16),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -206,7 +209,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 142, c.Y + 116),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Size = new Size(c.Width - 156, 16),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -217,7 +220,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 10, c.Y + 174),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
                 Size = new Size(c.Width - 20, 18),
-                ForeColour = UiKitSkin.PositiveColour,
+                ForeColour = UiKit.PositiveColour,
                 OutLine = true,
                 NotControl = true,
                 Visible = false
@@ -243,12 +246,12 @@ namespace Client.MirScenes.Dialogs
                 var pet = GameScene.User.IntelligentCreatures[selectedCreature];
                 float fullPct = Math.Clamp(pet.Fullness / 10000f, 0f, 1f);
                 _fullnessBar.Ratio = fullPct;
-                _fullnessBar.LabelText = UiKitSkin.L($"饱食度 {pet.Fullness} / 10000", $"Fullness {pet.Fullness} / 10000");
+                _fullnessBar.LabelText = UiKit.L($"饱食度 {pet.Fullness} / 10000", $"Fullness {pet.Fullness} / 10000");
 
                 float bsPct = Math.Clamp((float)(pet.BlackstoneTime / (double)blackstoneProduceTime), 0f, 1f);
                 _blackstoneBar.Ratio = bsPct;
                 _blackstoneBar.LabelText = pet.CreatureRules.CanProduceBlackStone
-                    ? UiKitSkin.L("黑石: ", "Blackstone: ") + Functions.PrintTimeSpanFromSeconds(Math.Max(0, blackstoneProduceTime - pet.BlackstoneTime))
+                    ? UiKit.L("黑石: ", "Blackstone: ") + Functions.PrintTimeSpanFromSeconds(Math.Max(0, blackstoneProduceTime - pet.BlackstoneTime))
                     : GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NoProduction);
             }
             else
@@ -820,7 +823,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(-20, -14),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Size = new Size(80, 15),
                 NotControl = true,
@@ -1042,7 +1045,7 @@ namespace Client.MirScenes.Dialogs
             }
         }
     }
-    public sealed class IntelligentCreatureOptionsDialog : MirImageControl
+    public sealed class IntelligentCreatureOptionsDialog : MirWindowFrame
     {
         public readonly string[] OptionNames =
         {
@@ -1059,34 +1062,39 @@ namespace Client.MirScenes.Dialogs
         public IntelligentCreatureItemFilter Filter;
         public Point locationOffset = new Point(484, 46);
 
-        public MirButton OptionsSaveButton, OptionsCancelButton;
-        public MirCheckBox[] CreatureOptions;
+        public MirSkinButton OptionsSaveButton, OptionsCancelButton;
+        public MirSkinCheckBox[] CreatureOptions;
 
         public IntelligentCreatureOptionsDialog()
         {
             const int w = 176, h = 328;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = false;
             Movable = false;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("拾取过滤", "Pickup Filter"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Title = UiKit.L("拾取过滤", "Pickup Filter");
+            Size = new Size(w, h);
             Location = new Point(GameScene.Scene.IntelligentCreatureDialog.Location.X + locationOffset.X, GameScene.Scene.IntelligentCreatureDialog.Location.Y + locationOffset.Y);
-            var c = layout.Content;
-            var f = layout.Footer;
+
+            var c = ContentBounds;
+            var f = FooterBounds;
             BeforeDraw += IntelligentCreatureOptionsDialog_BeforeDraw;
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 8, c.Height - 8), NotControl = true };
 
-            CreatureOptions = new MirCheckBox[9];
+            CreatureOptions = new MirSkinCheckBox[9];
             for (int i = 0; i < CreatureOptions.Length; i++)
             {
-                CreatureOptions[i] = UiKitSkin.CreateCheckBox(this, new Point(c.X + 12, c.Y + 10 + i * 26), new Size(c.Width - 24, 20), OptionNames[i], false);
+                CreatureOptions[i] = new MirSkinCheckBox { Parent = this, Location = new Point(c.X + 12, c.Y + 10 + i * 26), Size = new Size(c.Width - 24, 20), Text = OptionNames[i], Checked = false };
                 CreatureOptions[i].Click += CheckBoxClick;
             }
 
-            OptionsSaveButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(74, 22), UiKitSkin.L("保存", "Save"), MirButtonVariant.Accent);
+            OptionsSaveButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(74, 22), Text = UiKit.L("保存", "Save") };
             OptionsSaveButton.Click += ButtonClick;
 
-            OptionsCancelButton = UiKitSkin.CreateButton(this, new Point(f.Right - 78, f.Y + 1), new Size(74, 22), UiKitSkin.L("取消", "Cancel"), MirButtonVariant.Slim);
+            OptionsCancelButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.Right - 78, f.Y + 1), Size = new Size(74, 22), Text = UiKit.L("取消", "Cancel") };
             OptionsCancelButton.Click += ButtonClick;
         }
 
@@ -1187,7 +1195,7 @@ namespace Client.MirScenes.Dialogs
             GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Heroic)
         };
 
-        public MirButton NextButton, PrevButton;
+        public MirSkinButton NextButton, PrevButton;
         public MirLabel GradeLabel;
         public int SelectedGrade = 0;
         public ItemGrade GradeType;
@@ -1204,10 +1212,10 @@ namespace Client.MirScenes.Dialogs
             Location = new Point(GameScene.Scene.IntelligentCreatureDialog.Location.X + locationOffset.X, GameScene.Scene.IntelligentCreatureDialog.Location.Y + locationOffset.Y);
             BeforeDraw += IntelligentCreatureOptionsGradeDialog_BeforeDraw;
 
-            PrevButton = UiKitSkin.CreateButton(this, new Point(116, 8), new Size(24, 22), "◀", MirButtonVariant.Slim);
+            PrevButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(116, 8), Size = new Size(24, 22), Text = "◀" };
             PrevButton.Click += Button_Click;
 
-            NextButton = UiKitSkin.CreateButton(this, new Point(144, 8), new Size(24, 22), "▶", MirButtonVariant.Slim);
+            NextButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(144, 8), Size = new Size(24, 22), Text = "▶" };
             NextButton.Click += Button_Click;
 
             GradeLabel = new MirLabel()

@@ -11,7 +11,7 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class MainDialog : MirImageControl
+    public sealed class MainDialog : MirWindowFrame
     {
         public static UserObject User
         {
@@ -20,53 +20,67 @@ namespace Client.MirScenes.Dialogs
         }
 
         public MirImageControl ExperienceBar, WeightBar, LeftCap, RightCap;
-        public MirButton GameShopButton, MenuButton, InventoryButton, CharacterButton, SkillButton, QuestButton, OptionButton;
+        public MirHudIconButton GameShopButton, MenuButton, InventoryButton, CharacterButton, SkillButton, QuestButton, OptionButton;
         public MirControl HealthOrb;
         public MirLabel HealthLabel, ManaLabel, TopLabel, BottomLabel, LevelLabel, CharacterName, ExperienceLabel, GoldLabel, WeightLabel, SpaceLabel, AModeLabel, PModeLabel, SModeLabel;
         public HeroInfoPanel HeroInfoPanel;
         public HeroBehaviourPanel HeroBehaviourPanel;
 
-        public MirButton HeroMenuButton, HeroSummonButton;
-        public MirButton AttackModeButton, PetModeButton, SoundModeButton, LangModeButton, AutoPotHudButton, AutoCastHudButton;
+        public MirSkinButton HeroMenuButton, HeroSummonButton;
+        public MirSkinButton AttackModeButton, PetModeButton, SoundModeButton, LangModeButton, AutoPotHudButton, AutoCastHudButton;
+        public MirSkinButton AutoLootHudButton => AutoPotHudButton;
+        public MirSkinButton AutoAssistHudButton => AutoCastHudButton;
         public MirLabel MapCoordsLabel;
 
         private readonly MirVitalOrb _vitalOrb;
         private readonly MirSkinProgressBar _xpBar;
+        private readonly MirSkinProgressBar _bagBar;
         private readonly MirStatBadge _weightBadge;
         private readonly MirStatBadge _goldBadge;
+        private readonly MirItemSlot[] _quickSkillSlots = new MirItemSlot[10];
+        private readonly MirSpriteBox[] _quickSkillIcons = new MirSpriteBox[10];
+        private readonly MirImageControl[] _quickSkillCooldowns = new MirImageControl[10];
+        private readonly MirItemCell[] _quickBeltCells = new MirItemCell[5];
+        private readonly MirLabel _barHintLabel;
         private readonly int _centerX, _centerW, _rightX;
         private byte _savedVolume = 100;
+        private bool _previewMode;
 
         public bool HPOnly
         {
             get { return User != null && User.Class == MirClass.Warrior && User.Level < 26; }
         }
 
-        public MainDialog()
+        public MainDialog() : this(Math.Min(Settings.ScreenWidth, 980)) { }
+
+        public MainDialog(int width)
         {
-            int w = Math.Min(Settings.ScreenWidth, 1024);
-            const int h = 160;
-            DrawImage = false;
-            DrawControlTexture = false;
-            BackColour = Color.Transparent;
+            int w = Math.Max(780, width);
+            const int h = 192;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = false;
+            ShowWatermark = true;
+            ShowCloseButton = false;
+            Movable = false;
+            Sort = false;
             Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, Settings.ScreenHeight - h);
-            PixelDetect = false;
 
-            _rightX = w - 162;
-            _centerX = 130;
-            _centerW = Math.Max(320, _rightX - 12 - _centerX);
-
-            BeforeDraw += MainDialog_BeforeDraw;
+            var hc = ContentBounds;
+            _centerX = hc.X + 122;
+            int rightClusterW = 152;
+            _centerW = Math.Max(480, hc.Width - 122 - rightClusterW);
+            _rightX = _centerX + _centerW + 12;
+            int rw = Math.Max(120, hc.Right - _rightX - 4);
 
             LeftCap = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             RightCap = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
 
-            // Left Vital Wing: Dragon-Crest Vital Orb (104x124) + Level & Name pills directly underneath (1:1 blueprint)
+            // Left: Dragon-Crest MirVitalOrb (104x124) + Level/Name inset badges (1:1 blueprint)
             _vitalOrb = new MirVitalOrb
             {
                 Parent = this,
-                Location = new Point(12, 4),
+                Location = new Point(hc.X + 6, hc.Y + 2),
                 Size = new Size(104, 124),
                 ShowValues = true,
                 ShowPrefix = Settings.HPView,
@@ -75,8 +89,8 @@ namespace Client.MirScenes.Dialogs
             HealthOrb = new MirControl
             {
                 Parent = this,
-                Location = new Point(12, 4),
-                Size = new Size(104, 124),
+                Location = _vitalOrb.Location,
+                Size = _vitalOrb.Size,
                 NotControl = true,
                 Visible = false,
             };
@@ -88,19 +102,19 @@ namespace Client.MirScenes.Dialogs
             var lvBox = new MirInsetBox
             {
                 Parent = this,
-                Location = new Point(10, 130),
-                Size = new Size(36, 22),
+                Location = new Point(hc.X + 4, hc.Y + 128),
+                Size = new Size(34, 22),
                 NotControl = true,
             };
             LevelLabel = new MirLabel
             {
                 Parent = lvBox,
                 AutoSize = false,
-                Location = new Point(1, 1),
-                Size = new Size(34, 20),
+                Location = new Point(2, 2),
+                Size = new Size(30, 18),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = Color.FromArgb(255, 232, 148),
                 OutLine = true,
                 NotControl = true,
             };
@@ -108,133 +122,330 @@ namespace Client.MirScenes.Dialogs
             var nameBox = new MirInsetBox
             {
                 Parent = this,
-                Location = new Point(48, 130),
-                Size = new Size(70, 22),
+                Location = new Point(hc.X + 40, hc.Y + 128),
+                Size = new Size(74, 22),
                 NotControl = true,
             };
             CharacterName = new MirLabel
             {
                 Parent = nameBox,
                 AutoSize = false,
-                Location = new Point(2, 1),
-                Size = new Size(66, 20),
+                Location = new Point(2, 2),
+                Size = new Size(70, 18),
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 7.8F),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                Font = new Font(Settings.FontName, 8F),
+                ForeColour = Color.FromArgb(242, 238, 226),
                 OutLine = true,
                 NotControl = true,
             };
 
-            // Center Mode & Status Strip (Y = 58..82) — clickable Attack Mode, Pet Mode, Sound, Language, Auto-Pot & Auto-Cast
-            bool wideHud = _centerW >= 680;
-            int bx = _centerX + 6;
+            // Center Top Row: Map/Coords + 6 Slim Mode Chips (exact blueprint coordinates at 980px width)
+            bool fullCenter = _centerW >= 670;
+            int coordsW = fullCenter ? 220 : Math.Max(110, _centerW - 446);
             MapCoordsLabel = new MirLabel
             {
                 Parent = this,
                 AutoSize = false,
-                Location = new Point(bx, 60),
-                Size = new Size(wideHud ? 176 : 0, 20),
+                Location = new Point(_centerX, hc.Y + 4),
+                Size = new Size(coordsW, 18),
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 7.8F, FontStyle.Bold),
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
                 ForeColour = Color.FromArgb(234, 222, 186),
                 OutLine = true,
                 NotControl = true,
-                Visible = wideHud,
             };
-            if (wideHud) bx += 180;
 
-            int atkW = wideHud ? 90 : 78;
-            int petW = wideHud ? 90 : 78;
-            int sndW = wideHud ? 78 : 66;
-            int lngW = wideHud ? 66 : 56;
-            int potW = wideHud ? 90 : 76;
-            int cstW = Math.Max(68, (_centerX + _centerW - 6) - (bx + atkW + petW + sndW + lngW + potW + 20));
+            int chipX = _centerX + coordsW + 6;
+            int atkW = fullCenter ? 72 : 66;
+            int petW = fullCenter ? 72 : 66;
+            int sndW = fullCenter ? 72 : 64;
+            int lngW = fullCenter ? 68 : 58;
+            int lootW = fullCenter ? 68 : 62;
+            int gap = fullCenter ? 6 : 4;
+            int assistW = Math.Max(56, (_centerX + _centerW) - (chipX + atkW + petW + sndW + lngW + lootW + gap * 5));
 
-            AttackModeButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(atkW, 20),
-                UiKitSkin.L("攻击: 和平", "ATK: Peace"), MirButtonVariant.Slim, () => GameScene.Scene.ChangeAttackMode());
-            AttackModeButton.Hint = UiKitSkin.L("点击切换攻击模式 (Ctrl+H)", "Click to cycle Attack Mode (Ctrl+H)");
-            bx += atkW + 4;
-
-            PetModeButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(petW, 20),
-                UiKitSkin.L("宝宝: 攻守", "Pet: Both"), MirButtonVariant.Slim, () => GameScene.Scene.ChangePetMode());
-            PetModeButton.Hint = UiKitSkin.L("点击切换宠物攻击模式 (Ctrl+A)", "Click to cycle Pet Mode (Ctrl+A)");
-            bx += petW + 4;
-
-            SoundModeButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(sndW, 20),
-                UiKitSkin.L("声音: 开启", "Sound: On"), MirButtonVariant.Slim, ToggleMuteSound);
-            SoundModeButton.Hint = UiKitSkin.L("点击开关游戏音效", "Click to mute/unmute audio");
-            bx += sndW + 4;
-
-            LangModeButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(lngW, 20),
-                UiKitSkin.IsChinese() ? "中文/EN" : "EN/中文", MirButtonVariant.Slim, () =>
-                {
-                    string next = UiKitSkin.IsChinese() ? "English" : "Chinese";
-                    GameScene.Scene?.SwitchLanguage(next);
-                });
-            LangModeButton.Hint = UiKitSkin.L("实时切换中文 / English", "Switch language live (Chinese / English)");
-            bx += lngW + 4;
-
-            AutoPotHudButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(potW, 20),
-                UiKitSkin.L("自动喝药", "Auto-Pot"), MirButtonVariant.Slim, () =>
-                {
-                    Settings.AutoPotEnabled = !Settings.AutoPotEnabled;
-                    Settings.Save();
-                });
-            AutoPotHudButton.Hint = UiKitSkin.L("开关自动喝药（可在系统设置中调整阈值）", "Toggle Auto-Potion (configure thresholds in Options)");
-            bx += potW + 4;
-
-            AutoCastHudButton = UiKitSkin.CreateButton(this, new Point(bx, 60), new Size(cstW, 20),
-                UiKitSkin.L("自动施法", "Auto-Buff"), MirButtonVariant.Slim, () =>
-                {
-                    Settings.AutoCastEnabled = !Settings.AutoCastEnabled;
-                    Settings.Save();
-                });
-            AutoCastHudButton.Hint = UiKitSkin.L("开关自动蓄力/护盾辅助", "Toggle Auto-Buff / Auto-Cast assist");
-
-            // Right HUD Wing: circular Shop & Menu medallions + 5 sapphire buttons + Weight/Gold badges (1:1 blueprint)
-            int rightX = _rightX;
-
-            GameShopButton = new MirButton
+            AttackModeButton = new MirSkinButton
             {
-                UiKitHudIcon = MirHudIconKind.ShopMedallion,
                 Parent = this,
-                Location = new Point(rightX + 20, 8),
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(atkW, 18),
+                Text = UiKit.L("攻击: 和平", "ATK: Peace"),
+                Hint = UiKit.L("点击切换攻击模式 (Ctrl+H)", "Click to cycle Attack Mode (Ctrl+H)"),
+            };
+            AttackModeButton.Click += (o, e) => GameScene.Scene?.ChangeAttackMode();
+            chipX += atkW + gap;
+
+            PetModeButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(petW, 18),
+                Text = UiKit.L("宝宝: 休息", "Pet: Rest"),
+                Hint = UiKit.L("点击切换宠物攻击模式 (Ctrl+A)", "Click to cycle Pet Mode (Ctrl+A)"),
+            };
+            PetModeButton.Click += (o, e) => GameScene.Scene?.ChangePetMode();
+            chipX += petW + gap;
+
+            SoundModeButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(sndW, 18),
+                Text = UiKit.L("声音: 开启", "Sound: On"),
+                Hint = UiKit.L("点击开关游戏音效", "Click to mute/unmute audio"),
+            };
+            SoundModeButton.Click += (o, e) => ToggleMuteSound();
+            chipX += sndW + gap;
+
+            LangModeButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(lngW, 18),
+                Text = UiKit.IsChinese() ? "中文/EN" : "EN/中文",
+                Hint = UiKit.L("实时切换中文 / English", "Switch language live (Chinese / English)"),
+            };
+            LangModeButton.Click += (o, e) =>
+            {
+                string next = UiKit.IsChinese() ? "English" : "Chinese";
+                GameScene.Scene?.SwitchLanguage(next);
+            };
+            chipX += lngW + gap;
+
+            AutoPotHudButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(lootW, 18),
+                Text = UiKit.L("自动拾取", "Auto-Loot"),
+                Selected = Settings.AutoLoot,
+                Hint = UiKit.L("点击开关自动拾取周围地面掉落物品", "Toggle automatic pickup of nearby ground items"),
+            };
+            AutoPotHudButton.Click += (o, e) =>
+            {
+                Settings.AutoLoot = !Settings.AutoLoot;
+                Settings.Save();
+            };
+            chipX += lootW + gap;
+
+            AutoCastHudButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(chipX, hc.Y + 2),
+                Size = new Size(assistW, 18),
+                Text = UiKit.L("挂机辅助", "Auto-Hunt"),
+                Hint = UiKit.L("点击开关自动锁定/战斗挂机辅助", "Toggle automatic combat & target lock assist"),
+            };
+            AutoCastHudButton.Click += (o, e) => GameScene.Scene?.TargetSelectorDialog?.ToggleAutoAttack();
+
+            // Center Inset: 10 Quick Skill Slots (F1..F10) + Divider + 5 Quick Belt Slots (1..5) + Hint + Gold Bar
+            var barInset = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(_centerX, hc.Y + 26),
+                Size = new Size(_centerW, 90),
+                NotControl = true,
+            };
+
+            int skillStep = _centerW >= 670 ? 44 : 38;
+            for (int i = 0; i < 10; i++)
+            {
+                int slotIdx = i;
+                var qSlot = new MirItemSlot
+                {
+                    Parent = barInset,
+                    Location = new Point(8 + i * skillStep, 8),
+                    Size = new Size(38, 36),
+                    NotControl = false,
+                    Sound = SoundList.ButtonA,
+                };
+                qSlot.Click += (o, e) =>
+                {
+                    if (!_previewMode)
+                        GameScene.Scene?.UseSpell(slotIdx + 1);
+                };
+                var iconBox = new MirSpriteBox
+                {
+                    Parent = qSlot,
+                    Location = new Point(2, 2),
+                    Size = new Size(34, 30),
+                    Library = Libraries.MagIcon,
+                    Index = -1,
+                    ScaleToFit = true,
+                };
+                _ = new MirLabel
+                {
+                    Parent = qSlot,
+                    AutoSize = false,
+                    Location = new Point(2, 1),
+                    Size = new Size(24, 14),
+                    Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(255, 228, 134),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = $"F{i + 1}",
+                };
+                var cd = new MirImageControl
+                {
+                    Library = Libraries.Prguse2,
+                    Parent = qSlot,
+                    Location = new Point(2, 2),
+                    NotControl = true,
+                    UseOffSet = true,
+                    Opacity = 0.6F,
+                    Visible = false,
+                };
+                _quickSkillSlots[i] = qSlot;
+                _quickSkillIcons[i] = iconBox;
+                _quickSkillCooldowns[i] = cd;
+            }
+
+            int divX = _centerW >= 670 ? 450 : (8 + 10 * skillStep + 2);
+            _ = new MirDivider
+            {
+                Parent = barInset,
+                Orientation = DividerOrientation.Vertical,
+                Location = new Point(divX, 8),
+                Size = new Size(6, 74),
+            };
+
+            int beltStartX = divX + 10;
+            int beltStep = _centerW >= 670 ? 42 : Math.Max(36, (_centerW - beltStartX - 8) / 5);
+            for (int i = 0; i < 5; i++)
+            {
+                var pCell = new MirItemCell
+                {
+                    Parent = barInset,
+                    Location = new Point(beltStartX + i * beltStep, 8),
+                    Size = new Size(38, 36),
+                    GridType = MirGridType.Inventory,
+                    ItemSlot = i,
+                    Library = Libraries.Items,
+                };
+                _ = new MirLabel
+                {
+                    Parent = pCell,
+                    AutoSize = false,
+                    Location = new Point(2, 1),
+                    Size = new Size(16, 14),
+                    Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
+                    ForeColour = Color.FromArgb(204, 232, 255),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = $"{i + 1}",
+                };
+                _quickBeltCells[i] = pCell;
+            }
+
+            _barHintLabel = new MirLabel
+            {
+                Parent = barInset,
+                AutoSize = false,
+                Location = new Point(10, 50),
+                Size = new Size(_centerW - 20, 16),
+                Font = new Font(Settings.FontName, 7F),
+                ForeColour = Color.FromArgb(164, 166, 176),
+                OutLine = true,
+                NotControl = true,
+                Text = UiKit.L("快捷技能栏 (F1 - F10 · 右键技能绑定)                     快捷腰带 (1 - 5 · 瞬间补给)",
+                               "Quick Skills (F1-F10 · F11 to bind)                     Quick Belt (1-5 · Instant Use)"),
+            };
+
+            _bagBar = new MirSkinProgressBar
+            {
+                Parent = barInset,
+                Style = MirProgressStyle.Slim,
+                Tone = MirProgressTone.Gold,
+                Location = new Point(10, 70),
+                Size = new Size(_centerW - 20, 10),
+                Ratio = 0f,
+            };
+
+            // Center Bottom Full-Width EXP Bar (1:1 blueprint)
+            _xpBar = new MirSkinProgressBar
+            {
+                Parent = this,
+                Style = MirProgressStyle.Standard,
+                Tone = MirProgressTone.Xp,
+                Location = new Point(_centerX, hc.Y + 126),
+                Size = new Size(_centerW, 22),
+                LabelText = "EXP  0.00%",
+            };
+            ExperienceBar = new MirImageControl
+            {
+                Parent = this,
+                Location = _xpBar.Location,
+                Size = _xpBar.Size,
+                DrawImage = false,
+                Visible = false,
+                NotControl = true,
+            };
+            ExperienceLabel = new MirLabel
+            {
+                Parent = this,
+                Visible = false,
+                NotControl = true,
+            };
+
+            // Right Cluster: Vertical Divider + 2 Circular Medallions + 5 Sapphire Icons + Weight & Gold Badges
+            _ = new MirDivider
+            {
+                Parent = this,
+                Orientation = DividerOrientation.Vertical,
+                Location = new Point(_rightX - 8, hc.Y + 4),
+                Size = new Size(6, 146),
+            };
+
+            GameShopButton = new MirHudIconButton
+            {
+                Parent = this,
+                Kind = MirHudIconKind.ShopMedallion,
+                Location = new Point(_rightX + 20, hc.Y + 6),
                 Size = new Size(44, 42),
                 Sound = SoundList.ButtonC,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameShopKey, CMain.InputKeys.GetKey(KeybindOptions.GameShop))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameShopKey, CMain.InputKeys.GetKey(KeybindOptions.GameShop)),
             };
             GameShopButton.Click += (o, e) =>
             {
+                if (GameScene.Scene?.GameShopDialog == null) return;
                 if (!GameScene.Scene.GameShopDialog.Visible) GameScene.Scene.GameShopDialog.Show();
                 else GameScene.Scene.GameShopDialog.Hide();
             };
 
-            MenuButton = new MirButton
+            MenuButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.MenuMedallion,
                 Parent = this,
-                Location = new Point(rightX + 86, 7),
+                Kind = MirHudIconKind.MenuMedallion,
+                Location = new Point(_rightX + 78, hc.Y + 5),
                 Size = new Size(44, 44),
                 Sound = SoundList.ButtonC,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Menu)
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Menu),
             };
             MenuButton.Click += (o, e) =>
             {
+                if (GameScene.Scene?.MenuDialog == null) return;
                 if (!GameScene.Scene.MenuDialog.Visible) GameScene.Scene.MenuDialog.Show();
                 else GameScene.Scene.MenuDialog.Hide();
             };
 
-            CharacterButton = new MirButton
+            CharacterButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.Character,
                 Parent = this,
-                Location = new Point(rightX + 6, 58),
+                Kind = MirHudIconKind.Character,
+                Location = new Point(_rightX + 2, hc.Y + 58),
                 Size = new Size(26, 26),
                 Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CharacterKey, CMain.InputKeys.GetKey(KeybindOptions.Equipment))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CharacterKey, CMain.InputKeys.GetKey(KeybindOptions.Equipment)),
             };
             CharacterButton.Click += (o, e) =>
             {
+                if (GameScene.Scene?.CharacterDialog == null) return;
                 if (GameScene.Scene.CharacterDialog.Visible && GameScene.Scene.CharacterDialog.CharacterPage.Visible)
                     GameScene.Scene.CharacterDialog.Hide();
                 else
@@ -244,34 +455,34 @@ namespace Client.MirScenes.Dialogs
                 }
             };
 
-            InventoryButton = new MirButton
+            InventoryButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.Inventory,
                 Parent = this,
-                Location = new Point(rightX + 34, 58),
+                Kind = MirHudIconKind.Inventory,
+                Location = new Point(_rightX + 30, hc.Y + 58),
                 Size = new Size(26, 26),
                 Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InventoryKey, CMain.InputKeys.GetKey(KeybindOptions.Inventory))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InventoryKey, CMain.InputKeys.GetKey(KeybindOptions.Inventory)),
             };
             InventoryButton.Click += (o, e) =>
             {
-                if (GameScene.Scene.InventoryDialog.Visible)
-                    GameScene.Scene.InventoryDialog.Hide();
-                else
-                    GameScene.Scene.InventoryDialog.Show();
+                if (GameScene.Scene?.InventoryDialog == null) return;
+                if (GameScene.Scene.InventoryDialog.Visible) GameScene.Scene.InventoryDialog.Hide();
+                else GameScene.Scene.InventoryDialog.Show();
             };
 
-            SkillButton = new MirButton
+            SkillButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.Skills,
                 Parent = this,
-                Location = new Point(rightX + 62, 58),
+                Kind = MirHudIconKind.Skills,
+                Location = new Point(_rightX + 58, hc.Y + 58),
                 Size = new Size(26, 26),
                 Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillsKey, CMain.InputKeys.GetKey(KeybindOptions.Skills))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillsKey, CMain.InputKeys.GetKey(KeybindOptions.Skills)),
             };
             SkillButton.Click += (o, e) =>
             {
+                if (GameScene.Scene?.CharacterDialog == null) return;
                 if (GameScene.Scene.CharacterDialog.Visible && GameScene.Scene.CharacterDialog.SkillPage.Visible)
                     GameScene.Scene.CharacterDialog.Hide();
                 else
@@ -281,35 +492,35 @@ namespace Client.MirScenes.Dialogs
                 }
             };
 
-            QuestButton = new MirButton
+            QuestButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.Quests,
                 Parent = this,
-                Location = new Point(rightX + 90, 58),
+                Kind = MirHudIconKind.Quests,
+                Location = new Point(_rightX + 86, hc.Y + 58),
                 Size = new Size(26, 26),
                 Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.QuestsKey, CMain.InputKeys.GetKey(KeybindOptions.Quests))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.QuestsKey, CMain.InputKeys.GetKey(KeybindOptions.Quests)),
             };
             QuestButton.Click += (o, e) =>
             {
-                if (!GameScene.Scene.QuestLogDialog.Visible)
-                    GameScene.Scene.QuestLogDialog.Show();
+                if (GameScene.Scene?.QuestLogDialog == null) return;
+                if (!GameScene.Scene.QuestLogDialog.Visible) GameScene.Scene.QuestLogDialog.Show();
                 else GameScene.Scene.QuestLogDialog.Hide();
             };
 
-            OptionButton = new MirButton
+            OptionButton = new MirHudIconButton
             {
-                UiKitHudIcon = MirHudIconKind.Options,
                 Parent = this,
-                Location = new Point(rightX + 118, 58),
+                Kind = MirHudIconKind.Options,
+                Location = new Point(_rightX + 114, hc.Y + 58),
                 Size = new Size(26, 26),
                 Sound = SoundList.ButtonA,
-                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OptionsKey, CMain.InputKeys.GetKey(KeybindOptions.Options))
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OptionsKey, CMain.InputKeys.GetKey(KeybindOptions.Options)),
             };
             OptionButton.Click += (o, e) =>
             {
-                if (!GameScene.Scene.OptionDialog.Visible)
-                    GameScene.Scene.OptionDialog.Show();
+                if (GameScene.Scene?.OptionDialog == null) return;
+                if (!GameScene.Scene.OptionDialog.Visible) GameScene.Scene.OptionDialog.Show();
                 else GameScene.Scene.OptionDialog.Hide();
             };
 
@@ -317,8 +528,8 @@ namespace Client.MirScenes.Dialogs
             {
                 Parent = this,
                 Kind = MirStatBadgeKind.Weight,
-                Location = new Point(rightX + 4, 94),
-                Size = new Size(144, 22),
+                Location = new Point(_rightX + 2, hc.Y + 94),
+                Size = new Size(rw - 4, 22),
                 Text = "0",
                 SecondaryText = "0",
             };
@@ -327,14 +538,13 @@ namespace Client.MirScenes.Dialogs
             {
                 Parent = this,
                 Kind = MirStatBadgeKind.Gold,
-                Location = new Point(rightX + 4, 124),
-                Size = new Size(144, 22),
-                PrimaryColour = UiKitSkin.GoldValueColour,
+                Location = new Point(_rightX + 2, hc.Y + 124),
+                Size = new Size(rw - 4, 22),
+                PrimaryColour = UiKit.GoldValueColour,
                 Bold = true,
                 Text = "0",
             };
 
-            // Hidden/transparent proxies preserving legacy public field contracts
             WeightBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             WeightLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
             SpaceLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
@@ -349,7 +559,7 @@ namespace Client.MirScenes.Dialogs
                 ForeColour = Color.Transparent,
                 OutLine = false,
                 Sound = SoundList.Gold,
-                Hint = UiKitSkin.L("点击拾取/放下金币", "Click to pick up gold"),
+                Hint = UiKit.L("点击拾取/放下金币", "Click to pick up gold"),
             };
             GoldLabel.Click += (o, e) =>
             {
@@ -357,52 +567,35 @@ namespace Client.MirScenes.Dialogs
                     GameScene.PickedUpGold = !GameScene.PickedUpGold && GameScene.Gold > 0;
             };
 
-            // Center Bottom Experience Bar (aligned cleanly with Spell Bar + Belt)
-            _xpBar = new MirSkinProgressBar
-            {
-                Parent = this,
-                Style = MirProgressStyle.Standard,
-                Tone = MirProgressTone.Xp,
-                Location = new Point(_centerX, 136),
-                Size = new Size(_centerW, 20),
-            };
-            ExperienceBar = new MirImageControl
-            {
-                Parent = this,
-                Location = _xpBar.Location,
-                Size = _xpBar.Size,
-                DrawImage = false,
-                Visible = false,
-                NotControl = true,
-            };
-            ExperienceLabel = new MirLabel
-            {
-                Parent = this,
-                AutoSize = false,
-                Location = new Point(_centerX, 136),
-                Size = new Size(_centerW, 20),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 7.6F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(248, 244, 232),
-                OutLine = true,
-                NotControl = true,
-            };
-
             // Hero control buttons (shown cleanly above the right wing only when player owns a Hero)
-            HeroMenuButton = UiKitSkin.CreateButton(this, new Point(rightX + 4, -24), new Size(34, 22),
-                UiKitSkin.L("英雄", "Hero"), MirButtonVariant.Slim, () => GameScene.Scene.HeroMenuPanel.Toggle());
-            HeroMenuButton.Visible = false;
+            HeroMenuButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(_rightX + 4, -24),
+                Size = new Size(44, 22),
+                Text = UiKit.L("英雄", "Hero"),
+                Visible = false,
+            };
+            HeroMenuButton.Click += (o, e) => GameScene.Scene?.HeroMenuPanel?.Toggle();
 
-            HeroSummonButton = UiKitSkin.CreateButton(this, new Point(rightX + 42, -24), new Size(34, 22),
-                UiKitSkin.L("召唤", "Sum"), MirButtonVariant.Accent, () => Network.Enqueue(new C.Chat { Message = "@SUMMONHERO" }));
-            HeroSummonButton.Visible = false;
+            HeroSummonButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Accent,
+                Location = new Point(_rightX + 52, -24),
+                Size = new Size(44, 22),
+                Text = UiKit.L("召唤", "Sum"),
+                Visible = false,
+            };
+            HeroSummonButton.Click += (o, e) => Network.Enqueue(new C.Chat { Message = "@SUMMONHERO" });
 
             HeroInfoPanel = new HeroInfoPanel { Parent = this, Visible = false };
 
             AModeLabel = new MirLabel
             {
                 AutoSize = true,
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 OutLineColour = Color.Black,
                 Parent = this,
@@ -426,7 +619,7 @@ namespace Client.MirScenes.Dialogs
             SModeLabel = new MirLabel
             {
                 AutoSize = true,
-                ForeColour = UiKitSkin.PositiveColour,
+                ForeColour = UiKit.PositiveColour,
                 OutLine = true,
                 OutLineColour = Color.Black,
                 Parent = this,
@@ -434,6 +627,43 @@ namespace Client.MirScenes.Dialogs
                 Visible = false,
                 NotControl = true,
             };
+        }
+
+        public void ApplyPreviewData(string mapText, string name, int level, int hp, int maxHp, int mp, int maxMp,
+            float expRatio, string expText, int[] skillIcons, UserItem[] beltItems, int remWeight, int freeSlots, long gold)
+        {
+            _previewMode = true;
+            Visible = true;
+            MapCoordsLabel.Text = mapText;
+            CharacterName.Text = name;
+            LevelLabel.Text = level.ToString();
+            _vitalOrb.ShowPrefix = true;
+            _vitalOrb.SetVitals(hp, maxHp, mp, maxMp, hpOnly: false);
+
+            AttackModeButton.Text = UiKit.L("攻击: 和平", "ATK: Peace");
+            PetModeButton.Text = UiKit.L("宝宝: 休息", "Pet: Rest");
+            SoundModeButton.Text = UiKit.L("声音: 开启", "Sound: On");
+            LangModeButton.Text = "中文/EN";
+            AutoPotHudButton.Text = UiKit.L("自动拾取", "Auto-Loot");
+            AutoPotHudButton.Selected = true;
+            AutoCastHudButton.Text = UiKit.L("挂机辅助", "Auto-Hunt");
+            AutoCastHudButton.Selected = false;
+
+            for (int i = 0; i < _quickSkillSlots.Length; i++)
+            {
+                _quickSkillSlots[i].Selected = (i == 0);
+                _quickSkillIcons[i].Index = (skillIcons != null && i < skillIcons.Length) ? skillIcons[i] : -1;
+                _quickSkillCooldowns[i].Visible = false;
+            }
+            for (int i = 0; i < _quickBeltCells.Length; i++)
+                _quickBeltCells[i].CustomItemArray = beltItems;
+
+            _bagBar.Ratio = 0.72f;
+            _xpBar.Ratio = expRatio;
+            _xpBar.LabelText = expText;
+            _weightBadge.Text = remWeight.ToString();
+            _weightBadge.SecondaryText = freeSlots.ToString();
+            _goldBadge.Text = gold.ToString("###,###,##0");
         }
 
         private void ToggleMuteSound()
@@ -450,115 +680,88 @@ namespace Client.MirScenes.Dialogs
             Settings.Save();
         }
 
-        public override bool IsMouseOver(Point p)
-        {
-            if (!Visible) return false;
-            int lx = p.X - DisplayLocation.X;
-            int ly = p.Y - DisplayLocation.Y;
-            if (lx < 0 || ly < -26 || lx >= Size.Width || ly >= Size.Height) return false;
-
-            // Left Vital Island
-            if (lx >= 4 && lx <= 124 && ly >= 2 && ly <= 156) return true;
-            // Right Action Wing (+ optional Hero buttons above)
-            if (lx >= _rightX - 6 && lx <= Size.Width - 4 && ly >= (HeroMenuButton.Visible ? -26 : 2) && ly <= 156) return true;
-            // Center Mode Strip
-            if (lx >= _centerX && lx <= _centerX + _centerW && ly >= 58 && ly <= 82) return true;
-            // Center Bottom EXP Bar
-            if (lx >= _centerX && lx <= _centerX + _centerW && ly >= 134 && ly <= 158) return true;
-            return false;
-        }
-
-        private void MainDialog_BeforeDraw(object sender, EventArgs e)
-        {
-            if (!Visible) return;
-            int x = DisplayLocation.X;
-            int y = DisplayLocation.Y;
-            // Compact Left Vital Island (Vital Orb + Level/Name pills only — no full-width backdrop behind Chat)
-            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x + 4, y + 2, 120, 154, opacity: 0.94f);
-            // Compact Center Mode & Status Strip (above docked Spell Bar + Belt)
-            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x + _centerX, y + 58, _centerW, 24, opacity: 0.92f);
-            // Compact Right Action Wing (Medallions + 5 Sapphire buttons + Weight/Gold badges)
-            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", x + _rightX - 6, y + 2, 164, 154, opacity: 0.94f);
-        }
-
         public void Process()
         {
+            if (_previewMode) return;
+            if (GameScene.Scene == null) return;
+
             string atkShort;
             switch (GameScene.Scene.AMode)
             {
                 case AttackMode.Peace:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_Peace);
-                    atkShort = UiKitSkin.L("和平", "Peace");
+                    atkShort = UiKit.L("和平", "Peace");
                     break;
                 case AttackMode.Group:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_Group);
-                    atkShort = UiKitSkin.L("编组", "Group");
+                    atkShort = UiKit.L("编组", "Group");
                     break;
                 case AttackMode.Guild:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_Guild);
-                    atkShort = UiKitSkin.L("行会", "Guild");
+                    atkShort = UiKit.L("行会", "Guild");
                     break;
                 case AttackMode.EnemyGuild:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_EnemyGuild);
-                    atkShort = UiKitSkin.L("敌对", "Enemy");
+                    atkShort = UiKit.L("敌对", "Enemy");
                     break;
                 case AttackMode.RedBrown:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_RedBrown);
-                    atkShort = UiKitSkin.L("善恶", "PK");
+                    atkShort = UiKit.L("善恶", "PK");
                     break;
                 case AttackMode.All:
                     AModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AttackMode_All);
-                    atkShort = UiKitSkin.L("全体", "All");
+                    atkShort = UiKit.L("全体", "All");
                     break;
                 default:
-                    atkShort = UiKitSkin.L("和平", "Peace");
+                    atkShort = UiKit.L("和平", "Peace");
                     break;
             }
-            AttackModeButton.Text = UiKitSkin.L($"攻击: {atkShort}", $"ATK: {atkShort}");
-            AttackModeButton.UiKitActive = GameScene.Scene.AMode == AttackMode.All || GameScene.Scene.AMode == AttackMode.RedBrown;
+            AttackModeButton.Text = UiKit.L($"攻击: {atkShort}", $"ATK: {atkShort}");
+            AttackModeButton.Active = GameScene.Scene.AMode == AttackMode.All || GameScene.Scene.AMode == AttackMode.RedBrown;
 
             string petShort;
             switch (GameScene.Scene.PMode)
             {
                 case PetMode.Both:
                     PModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PetMode_Both);
-                    petShort = UiKitSkin.L("攻守", "Both");
+                    petShort = UiKit.L("攻守", "Both");
                     break;
                 case PetMode.MoveOnly:
                     PModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PetMode_MoveOnly);
-                    petShort = UiKitSkin.L("跟随", "Move");
+                    petShort = UiKit.L("跟随", "Move");
                     break;
                 case PetMode.AttackOnly:
                     PModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PetMode_AttackOnly);
-                    petShort = UiKitSkin.L("攻击", "Atk");
+                    petShort = UiKit.L("攻击", "Atk");
                     break;
                 case PetMode.None:
                     PModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PetMode_None);
-                    petShort = UiKitSkin.L("休息", "Rest");
+                    petShort = UiKit.L("休息", "Rest");
                     break;
                 case PetMode.FocusMasterTarget:
                     PModeLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PetMode_FocusMasterTarget);
-                    petShort = UiKitSkin.L("集火", "Focus");
+                    petShort = UiKit.L("集火", "Focus");
                     break;
                 default:
-                    petShort = UiKitSkin.L("攻守", "Both");
+                    petShort = UiKit.L("攻守", "Both");
                     break;
             }
-            PetModeButton.Text = UiKitSkin.L($"宝宝: {petShort}", $"Pet: {petShort}");
-            PetModeButton.UiKitSelected = GameScene.Scene.PMode == PetMode.AttackOnly || GameScene.Scene.PMode == PetMode.FocusMasterTarget;
+            PetModeButton.Text = UiKit.L($"宝宝: {petShort}", $"Pet: {petShort}");
+            PetModeButton.Selected = GameScene.Scene.PMode == PetMode.AttackOnly || GameScene.Scene.PMode == PetMode.FocusMasterTarget;
 
             SoundModeButton.Text = Settings.Volume > 0
-                ? UiKitSkin.L("声音: 开启", "Sound: On")
-                : UiKitSkin.L("声音: 静音", "Sound: Off");
-            SoundModeButton.UiKitSelected = Settings.Volume == 0;
+                ? UiKit.L("声音: 开启", "Sound: On")
+                : UiKit.L("声音: 静音", "Sound: Off");
+            SoundModeButton.Selected = Settings.Volume == 0;
 
-            LangModeButton.Text = UiKitSkin.IsChinese() ? "中文/EN" : "EN/中文";
+            LangModeButton.Text = UiKit.IsChinese() ? "中文/EN" : "EN/中文";
 
-            AutoPotHudButton.Text = UiKitSkin.L("自动喝药", "Auto-Pot");
-            AutoPotHudButton.UiKitSelected = Settings.AutoPotEnabled;
+            AutoPotHudButton.Text = UiKit.L("自动拾取", "Auto-Loot");
+            AutoPotHudButton.Selected = Settings.AutoLoot;
 
-            AutoCastHudButton.Text = UiKitSkin.L("自动施法", "Auto-Buff");
-            AutoCastHudButton.UiKitSelected = Settings.AutoCastEnabled;
+            bool assistActive = GameScene.Scene.TargetSelectorDialog != null && GameScene.Scene.TargetSelectorDialog.AutoAttackActive;
+            AutoCastHudButton.Text = UiKit.L("挂机辅助", "Auto-Hunt");
+            AutoCastHudButton.Active = assistActive;
 
             SModeLabel.Text = Settings.SkillMode
                 ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillModeTilde)
@@ -566,9 +769,11 @@ namespace Client.MirScenes.Dialogs
 
             if (User == null) return;
 
-            var map = GameScene.Scene?.MapControl;
-            if (map != null && MapCoordsLabel.Visible)
+            var map = GameScene.Scene.MapControl;
+            if (map != null)
+            {
                 MapCoordsLabel.Text = $"{map.Title} ({User.CurrentLocation.X}, {User.CurrentLocation.Y})";
+            }
 
             int maxHp = Math.Max(1, User.Stats[Stat.HP]);
             int maxMp = Math.Max(1, User.Stats[Stat.MP]);
@@ -583,10 +788,15 @@ namespace Client.MirScenes.Dialogs
 
             double expPct = User.MaxExperience > 0 ? Math.Clamp(User.Experience / (double)User.MaxExperience, 0, 1) : 0;
             _xpBar.Ratio = (float)expPct;
-            ExperienceLabel.Text = $"EXP  {expPct * 100:0.##}%   ({User.Experience:N0} / {User.MaxExperience:N0})";
+            string expStr = $"EXP  {expPct * 100:0.##}%   ({User.Experience:N0} / {User.MaxExperience:N0})";
+            _xpBar.LabelText = expStr;
+            ExperienceLabel.Text = expStr;
 
+            int totalSlots = Math.Max(1, User.Inventory.Length);
             int freeSlots = User.Inventory.Count(t => t == null);
-            int remWeight = MapObject.User.Stats[Stat.BagWeight] - MapObject.User.CurrentBagWeight;
+            int maxWeight = Math.Max(1, MapObject.User.Stats[Stat.BagWeight]);
+            int remWeight = maxWeight - MapObject.User.CurrentBagWeight;
+            _bagBar.Ratio = Math.Clamp((totalSlots - freeSlots) / (float)totalSlots, 0f, 1f);
             _weightBadge.Text = remWeight.ToString();
             _weightBadge.SecondaryText = freeSlots.ToString();
             WeightLabel.Text = remWeight.ToString();
@@ -594,9 +804,57 @@ namespace Client.MirScenes.Dialogs
 
             _goldBadge.Text = GameScene.Gold.ToString("###,###,##0");
             GoldLabel.Text = string.Empty;
+
+            // Update integrated 10-slot quick skill bar (F1..F10)
+            for (int i = 0; i < _quickSkillSlots.Length; i++)
+            {
+                int keyIndex = i + 1;
+                ClientMagic bound = null;
+                if (User.Magics != null)
+                {
+                    for (int m = 0; m < User.Magics.Count; m++)
+                    {
+                        if (User.Magics[m].Key == keyIndex)
+                        {
+                            bound = User.Magics[m];
+                            break;
+                        }
+                    }
+                }
+
+                _quickSkillSlots[i].Selected = (i == 0 && bound != null);
+                if (bound != null)
+                {
+                    _quickSkillIcons[i].Index = bound.Icon * 2;
+                    _quickSkillSlots[i].Hint = GameLanguage.ClientTextMap.GetLocalization(
+                        ClientTextKeys.SkillMpCooldownKey, bound.Name,
+                        bound.BaseCost + (bound.LevelCost * bound.Level),
+                        Functions.PrintTimeSpanFromMilliSeconds(bound.Delay), $"F{keyIndex}");
+
+                    long timeLeft = bound.CastTime + bound.Delay - CMain.Time;
+                    if (timeLeft >= 100 && bound.Delay > 0 && CMain.Time <= bound.CastTime + bound.Delay)
+                    {
+                        const int totalFrames = 22;
+                        int delayPerFrame = Math.Max(1, (int)(bound.Delay / totalFrames));
+                        int frame = Math.Clamp(totalFrames - (int)(timeLeft / delayPerFrame), 0, totalFrames - 1);
+                        _quickSkillCooldowns[i].Visible = true;
+                        _quickSkillCooldowns[i].Index = 1260 + frame;
+                    }
+                    else
+                    {
+                        _quickSkillCooldowns[i].Visible = false;
+                    }
+                }
+                else
+                {
+                    _quickSkillIcons[i].Index = -1;
+                    _quickSkillSlots[i].Hint = UiKit.L($"快捷技能位 F{keyIndex}（按 F11 打开技能界面绑定）", $"Quick Skill F{keyIndex} (press F11 to bind)");
+                    _quickSkillCooldowns[i].Visible = false;
+                }
+            }
         }
     }
-    public sealed class ChatDialog : MirImageControl
+    public sealed class ChatDialog : MirWindowFrame
     {
         public List<ChatHistory> FullHistory = new List<ChatHistory>();
         public List<ChatHistory> History = new List<ChatHistory>();
@@ -604,112 +862,217 @@ namespace Client.MirScenes.Dialogs
 
         public List<ChatItem> LinkedItems = new List<ChatItem>();
 
-        public MirButton HomeButton, UpButton, EndButton, DownButton, PositionBar;
+        public MirSkinButton HomeButton, UpButton, EndButton, DownButton, PositionBar;
         public MirImageControl CountBar;
-        public MirTextBox ChatTextBox;
+        public MirTextBox ChatTextBox => _chatInput.InnerTextBox;
         public Font ChatFont = new Font(Settings.FontName, 8F);
         public string LastPM = string.Empty;
 
-        public int StartIndex, LineCount = 4, WindowSize;
+        public int StartIndex, LineCount = 9, WindowSize;
         public string ChatPrefix = "";
 
         public bool Transparent;
 
+        private readonly MirSkinTabBar _tabBar;
+        private readonly MirInsetBox _chatLog;
+        private readonly MirSkinScrollBar _scrollBar;
+        private readonly MirSkinButton _channelButton;
+        private readonly MirSkinInput _chatInput;
+        private readonly MirSkinButton _sendButton;
+        private int _activeChannelTab; // 0=All, 1=Nearby, 2=Whisper, 3=Group, 4=Guild, 5=System
+        private int _sendChannelIndex;
+        private bool _previewMode;
+
+        private static readonly (string Zh, string En, string Prefix)[] SendChannels =
+        {
+            ("附近 ▾", "Near ▾", ""),
+            ("喊话 ▾", "Sht ▾", "!"),
+            ("私聊 ▾", "PM ▾", "/"),
+            ("组队 ▾", "Grp ▾", "!!"),
+            ("行会 ▾", "Gld ▾", "!~"),
+        };
+
         public ChatDialog()
         {
-            int cw = Settings.Resolution != 800 ? 480 : 380;
-            DrawImage = false;
-            DrawControlTexture = false;
-            BackColour = Color.Transparent;
-            Size = new Size(cw, 74);
-            Location = new Point(GameScene.Scene.MainDialog.Location.X + 130, Settings.ScreenHeight - 180);
-            PixelDetect = false;
-
-            BeforeDraw += (o, e) =>
-            {
-                if (!Visible) return;
-                UiKit.DrawNineSlice(UiKit.DefaultTheme, "inset", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height,
-                    opacity: Transparent ? 0.48f : 0.82f);
-                if (ChatTextBox != null && ChatTextBox.Visible)
-                {
-                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "input_focus",
-                        DisplayLocation.X + 2, DisplayLocation.Y + Size.Height - 20, Size.Width - 4, 19);
-                }
-            };
+            const int cw = 462;
+            const int defaultH = 228;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
+            Movable = true;
+            Sort = false;
+            Title = UiKit.L("世界频道 · 聊天与系统消息", "World Channel · Chat & System");
+            Size = new Size(cw, defaultH);
+            int mainY = GameScene.Scene?.MainDialog?.Location.Y ?? (Settings.ScreenHeight - 192);
+            Location = new Point(6, Math.Max(4, mainY - defaultH - 4));
+            CloseClicked += (o, e) => Visible = false;
 
             KeyPress += ChatPanel_KeyPress;
             KeyDown += ChatPanel_KeyDown;
             MouseWheel += ChatPanel_MouseWheel;
 
-            ChatTextBox = new MirTextBox
+            _tabBar = new MirSkinTabBar
             {
-                BackColour = Color.Transparent,
-                ForeColour = Color.FromArgb(248, 242, 224),
                 Parent = this,
-                Size = new Size(cw - 14, 15),
-                Location = new Point(7, 56),
-                MaxLength = Globals.MaxChatLength,
-                Visible = false,
-                Font = ChatFont,
             };
-            ChatTextBox.TextBox.KeyPress += ChatTextBox_KeyPress;
-            ChatTextBox.TextBox.KeyDown += ChatTextBox_KeyDown;
-            ChatTextBox.TextBox.KeyUp += ChatTextBox_KeyUp;
+            _tabBar.SetTabs(
+                UiKit.L("全部", "All"),
+                UiKit.L("附近", "Near"),
+                UiKit.L("私聊", "PM"),
+                UiKit.L("组队", "Party"),
+                UiKit.L("行会", "Guild"),
+                UiKit.L("系统", "Sys"));
+            _tabBar.SelectedIndex = 0;
+            _tabBar.SelectedChanged += (o, idx) =>
+            {
+                _activeChannelTab = idx;
+                StartIndex = Math.Max(0, History.Count - LineCount);
+                Update();
+            };
 
-            int sx = cw - 17;
-            HomeButton = UiKitSkin.CreateButton(this, new Point(sx, 2), new Size(15, 14), "⤒", MirButtonVariant.Slim, () =>
-            {
-                if (StartIndex == 0) return;
-                StartIndex = 0;
-                Update();
-            });
-            HomeButton.Visible = false;
-
-            UpButton = UiKitSkin.CreateButton(this, new Point(sx, 3), new Size(15, 15), "▲", MirButtonVariant.Slim, () =>
-            {
-                if (StartIndex == 0) return;
-                StartIndex--;
-                Update();
-            });
-            DownButton = UiKitSkin.CreateButton(this, new Point(sx, 56), new Size(15, 15), "▼", MirButtonVariant.Slim, () =>
-            {
-                if (StartIndex == History.Count - 1) return;
-                StartIndex++;
-                Update();
-            });
-            EndButton = UiKitSkin.CreateButton(this, new Point(sx, 56), new Size(15, 14), "⤓", MirButtonVariant.Slim, () =>
-            {
-                if (StartIndex == History.Count - 1) return;
-                StartIndex = History.Count - 1;
-                Update();
-            });
-            EndButton.Visible = false;
-
-            CountBar = new MirImageControl
+            _chatLog = new MirInsetBox
             {
                 Parent = this,
-                DrawImage = false,
-                DrawControlTexture = false,
-                Location = new Point(sx + 3, 20),
-                Size = new Size(9, 14),
                 NotControl = true,
             };
 
-            PositionBar = UiKitSkin.CreateButton(this, new Point(sx, 20), new Size(15, 16), "", MirButtonVariant.Slim);
-            PositionBar.Movable = true;
-            PositionBar.Sound = SoundList.None;
-            PositionBar.OnMoving += PositionBar_OnMoving;
+            _scrollBar = new MirSkinScrollBar
+            {
+                Parent = this,
+                Maximum = 0,
+                Value = 0,
+            };
+            _scrollBar.ValueChanged += (o, e) =>
+            {
+                if (_previewMode) return;
+                if (StartIndex != _scrollBar.Value)
+                {
+                    StartIndex = Math.Clamp(_scrollBar.Value, 0, Math.Max(0, History.Count - 1));
+                    Update();
+                }
+            };
+
+            _channelButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Text = UiKit.L(SendChannels[0].Zh, SendChannels[0].En),
+            };
+            _channelButton.Click += (o, e) =>
+            {
+                _sendChannelIndex = (_sendChannelIndex + 1) % SendChannels.Length;
+                ApplySendChannel(_sendChannelIndex);
+            };
+
+            _chatInput = new MirSkinInput
+            {
+                Parent = this,
+                Placeholder = UiKit.L("按回车输入消息（支持原生中文拼音 IME）...", "Press Enter to chat..."),
+                MaxLength = Globals.MaxChatLength,
+                Font = ChatFont,
+                CanLoseFocus = true,
+            };
+            _chatInput.KeyPress += ChatTextBox_KeyPress;
+            _chatInput.KeyDown += ChatTextBox_KeyDown;
+            _chatInput.KeyUp += ChatTextBox_KeyUp;
+
+            _sendButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Standard,
+                Text = UiKit.L("发 送", "Send"),
+            };
+            _sendButton.Click += (o, e) => SubmitCurrentInput();
+
+            // Hidden legacy compatibility buttons
+            HomeButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            UpButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            DownButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            EndButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            PositionBar = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+            CountBar = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
+
+            Relayout();
+        }
+
+        private void ApplySendChannel(int index)
+        {
+            _sendChannelIndex = Math.Clamp(index, 0, SendChannels.Length - 1);
+            var ch = SendChannels[_sendChannelIndex];
+            _channelButton.Text = UiKit.L(ch.Zh, ch.En);
+            ChatPrefix = ch.Prefix;
+        }
+
+        private void Relayout()
+        {
+            var cc = ContentBounds;
+            _tabBar.Location = new Point(cc.X + 4, cc.Y + 4);
+            _tabBar.Size = new Size(cc.Width - 8, 22);
+
+            int inpY = cc.Bottom - 26;
+            int logH = Math.Max(48, inpY - (cc.Y + 30) - 6);
+            _chatLog.Location = new Point(cc.X + 4, cc.Y + 30);
+            _chatLog.Size = new Size(cc.Width - 22, logH);
+
+            _scrollBar.Location = new Point(cc.Right - 16, cc.Y + 30);
+            _scrollBar.Size = new Size(12, logH);
+
+            _channelButton.Location = new Point(cc.X + 4, inpY + 2);
+            _channelButton.Size = new Size(46, 20);
+
+            _chatInput.Location = new Point(cc.X + 54, inpY);
+            _chatInput.Size = new Size(cc.Width - 118, 24);
+
+            _sendButton.Location = new Point(cc.Right - 60, inpY);
+            _sendButton.Size = new Size(56, 24);
+
+            LineCount = Math.Max(3, (logH - 12) / 22);
+        }
+
+        public void ApplyPreviewData(params RichTextSpan[][] rows) => ApplyPreviewData(368, rows);
+
+        public void ApplyPreviewData(int height, params RichTextSpan[][] rows)
+        {
+            _previewMode = true;
+            Visible = true;
+            Size = new Size(462, Math.Max(180, height));
+            Relayout();
+            _tabBar.SelectedIndex = 0;
+            _scrollBar.Maximum = 20;
+            _scrollBar.Value = 18;
+            _chatInput.Text = string.Empty;
+
+            for (int i = 0; i < ChatLines.Count; i++)
+                ChatLines[i].Dispose();
+            ChatLines.Clear();
+
+            int rowStep = height <= 240 ? 22 : 24;
+            int maxRows = Math.Max(1, (_chatLog.Size.Height - 10) / rowStep);
+            int count = Math.Min(rows.Length, maxRows);
+            for (int idx = 0; idx < count; idx++)
+            {
+                var line = new MirRichTextLine
+                {
+                    Parent = _chatLog,
+                    Location = new Point(8, 6 + idx * rowStep),
+                    Size = new Size(_chatLog.Size.Width - 16, 20),
+                    Font = ChatFont,
+                    OutLine = true,
+                    NotControl = true,
+                };
+                line.SetSpans(rows[idx]);
+                ChatLines.Add(line);
+            }
         }
 
         public void SetChatText(string newText)
         {
-            string newMsg = ChatTextBox.Text += newText;
-
+            string newMsg = ChatTextBox.Text + newText;
             if (newMsg.Length > Globals.MaxChatLength) return;
 
             ChatTextBox.Text = newMsg;
-            ChatTextBox.SetFocus();
-            ChatTextBox.Visible = true;
+            _chatInput.SetFocus();
             ChatTextBox.TextBox.SelectionLength = 0;
             ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
         }
@@ -718,7 +1081,39 @@ namespace Client.MirScenes.Dialogs
         public void SendChat(string text)
         {
             ChatTextBox.Text = text;
-            ChatTextBox_KeyPress(this, new KeyPressEventArgs((char)Keys.Enter));
+            SubmitCurrentInput();
+        }
+
+        private void SubmitCurrentInput()
+        {
+            if (!string.IsNullOrEmpty(ChatTextBox.Text))
+            {
+                string msg = ChatTextBox.Text;
+
+                if (msg.ToUpper() == "@LEVELEFFECT")
+                    Settings.LevelEffect = !Settings.LevelEffect;
+
+                if (msg.ToUpper() == "@TARGETDEAD")
+                    Settings.TargetDead = !Settings.TargetDead;
+
+                Network.Enqueue(new C.Chat
+                {
+                    Message = msg,
+                    LinkedItems = new List<ChatItem>(LinkedItems)
+                });
+
+                if (msg[0] == '/')
+                {
+                    string[] parts = msg.Split(' ');
+                    if (parts.Length > 0)
+                        LastPM = parts[0];
+                }
+            }
+
+            ChatTextBox.Text = string.Empty;
+            LinkedItems.Clear();
+            if (Program.Form != null && Program.Form.ActiveControl == ChatTextBox.TextBox)
+                Program.Form.ActiveControl = null;
         }
 
         private void ChatTextBox_KeyPress(object sender, KeyPressEventArgs e)
@@ -727,65 +1122,39 @@ namespace Client.MirScenes.Dialogs
             {
                 case (char)Keys.Enter:
                     e.Handled = true;
-                    if (!string.IsNullOrEmpty(ChatTextBox.Text))
-                    {
-                        string msg = ChatTextBox.Text;
-
-                        if (msg.ToUpper() == "@LEVELEFFECT")
-                        {
-                            Settings.LevelEffect = !Settings.LevelEffect;
-                        }
-
-                        if (msg.ToUpper() == "@TARGETDEAD")
-                        {
-                            Settings.TargetDead = !Settings.TargetDead;
-                        }
-
-                        Network.Enqueue(new C.Chat
-                        {
-                            Message = msg,
-                            LinkedItems = new List<ChatItem>(LinkedItems)
-                        });
-
-                        if (ChatTextBox.Text[0] == '/')
-                        {
-                            string[] parts = ChatTextBox.Text.Split(' ');
-                            if (parts.Length > 0)
-                                LastPM = parts[0];
-                        }
-                    }
-                    ChatTextBox.Visible = false;
-                    ChatTextBox.Text = string.Empty;
-                    LinkedItems.Clear();
+                    SubmitCurrentInput();
                     break;
                 case (char)Keys.Escape:
                     e.Handled = true;
-                    ChatTextBox.Visible = false;
                     ChatTextBox.Text = string.Empty;
                     LinkedItems.Clear();
+                    if (Program.Form != null && Program.Form.ActiveControl == ChatTextBox.TextBox)
+                        Program.Form.ActiveControl = null;
                     break;
             }
         }
 
-        void PositionBar_OnMoving(object sender, MouseEventArgs e)
+        private bool MatchesActiveTab(ChatType type)
         {
-            int x = Size.Width - 17;
-            int minY = 20;
-            int maxY = Math.Max(minY, DownButton.Location.Y - PositionBar.Size.Height - 2);
-            int y = Math.Clamp(PositionBar.Location.Y, minY, maxY);
-
-            int range = Math.Max(1, maxY - minY);
-            if (History.Count > 1)
+            switch (_activeChannelTab)
             {
-                int h = (int)((y - minY) / (range / (float)(History.Count - 1)));
-                if (h != StartIndex)
-                {
-                    StartIndex = Math.Clamp(h, 0, History.Count - 1);
-                    Update();
-                }
+                case 1: // Nearby
+                    return type == ChatType.Normal || type == ChatType.LineMessage ||
+                           type == ChatType.Shout || type == ChatType.Shout2 || type == ChatType.Shout3 ||
+                           type == ChatType.Announcement;
+                case 2: // Whisper
+                    return type == ChatType.WhisperIn || type == ChatType.WhisperOut ||
+                           type == ChatType.Relationship || type == ChatType.Mentor;
+                case 3: // Party
+                    return type == ChatType.Group;
+                case 4: // Guild
+                    return type == ChatType.Guild;
+                case 5: // System
+                    return type == ChatType.System || type == ChatType.System2 ||
+                           type == ChatType.Hint || type == ChatType.LevelUp || type == ChatType.Announcement;
+                default:
+                    return true;
             }
-
-            PositionBar.Location = new Point(x, y);
         }
 
         public void ReceiveChat(string text, ChatType type)
@@ -799,7 +1168,7 @@ namespace Client.MirScenes.Dialogs
                     break;
                 case ChatType.Announcement:
                     foreColour = Color.FromArgb(255, 228, 128);
-                    GameScene.Scene.ChatNoticeDialog.ShowNotice(RegexFunctions.CleanChatString(text));
+                    GameScene.Scene?.ChatNoticeDialog?.ShowNotice(RegexFunctions.CleanChatString(text));
                     break;
                 case ChatType.LineMessage:
                     foreColour = Color.FromArgb(148, 212, 255);
@@ -846,8 +1215,7 @@ namespace Client.MirScenes.Dialogs
             }
 
             List<string> chat = new List<string>();
-
-            int chatWidth = Math.Max(140, Size.Width - 26);
+            int chatWidth = Math.Max(140, _chatLog.Size.Width - 16);
             int index = 0;
 
             for (int i = 1; i < text.Length; i++)
@@ -860,11 +1228,9 @@ namespace Client.MirScenes.Dialogs
                     int newIndex = i - 1;
 
                     var itemLinkMatches = RegexFunctions.ChatItemLinks.Matches(text.Substring(index)).Cast<Match>();
-
                     if (itemLinkMatches.Any())
                     {
                         var match = itemLinkMatches.SingleOrDefault(x => (x.Index < (i - index)) && (x.Index + x.Length > offset - 1));
-
                         if (match != null)
                         {
                             offset = match.Index;
@@ -872,29 +1238,32 @@ namespace Client.MirScenes.Dialogs
                         }
                     }
 
-                    chat.Add(text.Substring(index, offset - 1));
+                    chat.Add(text.Substring(index, Math.Max(1, offset - 1)));
                     index = newIndex;
                 }
             }
 
             chat.Add(text.Substring(index, text.Length - index));
 
-            if (StartIndex == History.Count - LineCount)
-                StartIndex += chat.Count;
-
+            bool atBottom = StartIndex >= Math.Max(0, History.Count - LineCount);
             for (int i = 0; i < chat.Count; i++)
                 FullHistory.Add(new ChatHistory { Text = chat[i], BackColour = backColour, ForeColour = foreColour, Type = type });
+
+            if (atBottom)
+                StartIndex = int.MaxValue;
 
             Update();
         }
 
         public void Update()
         {
-            History = new List<ChatHistory>();
+            if (_previewMode) return;
 
+            History = new List<ChatHistory>();
             for (int i = 0; i < FullHistory.Count; i++)
             {
-                switch (FullHistory[i].Type)
+                var entry = FullHistory[i];
+                switch (entry.Type)
                 {
                     case ChatType.Normal:
                     case ChatType.LineMessage:
@@ -921,27 +1290,23 @@ namespace Client.MirScenes.Dialogs
                         break;
                 }
 
-                History.Add(FullHistory[i]);
+                if (!MatchesActiveTab(entry.Type)) continue;
+                History.Add(entry);
             }
 
             for (int i = 0; i < ChatLines.Count; i++)
                 ChatLines[i].Dispose();
-
             ChatLines.Clear();
 
-            if (StartIndex >= History.Count) StartIndex = History.Count - 1;
+            int maxStart = Math.Max(0, History.Count - LineCount);
+            if (StartIndex > maxStart) StartIndex = maxStart;
             if (StartIndex < 0) StartIndex = 0;
 
-            if (History.Count > 1)
-            {
-                int minY = 20;
-                int maxY = Math.Max(minY, DownButton.Location.Y - PositionBar.Size.Height - 2);
-                int h = (int)(((maxY - minY) / (float)(History.Count - 1)) * StartIndex);
-                PositionBar.Location = new Point(Size.Width - 17, minY + h);
-            }
+            _scrollBar.Maximum = maxStart;
+            _scrollBar.Value = StartIndex;
 
-            int y = 4;
-            int chatLineWidth = Math.Max(100, Size.Width - 26);
+            int y = 6;
+            int chatLineWidth = Math.Max(100, _chatLog.Size.Width - 16);
 
             for (int i = StartIndex; i < History.Count; i++)
             {
@@ -971,13 +1336,13 @@ namespace Client.MirScenes.Dialogs
                         spans.Add(new RichTextSpan
                         {
                             Text = itemName,
-                            Color = Color.Blue,
-                            HoverColor = Color.Red,
-                            PressedColor = Color.Blue,
+                            Color = Color.FromArgb(255, 224, 96),
+                            HoverColor = Color.White,
+                            PressedColor = Color.Gold,
                             Sound = SoundList.ButtonC,
                             LinkTag = $"ITEM:{capturedItem.UniqueID}",
-                            OnMouseLeave = () => GameScene.Scene.DisposeItemLabel(),
-                            OnClick = () => GameScene.Scene.CreateItemLabel(capturedItem),
+                            OnMouseLeave = () => GameScene.Scene?.DisposeItemLabel(),
+                            OnClick = () => GameScene.Scene?.CreateItemLabel(capturedItem),
                         });
                     }
                     else
@@ -994,10 +1359,10 @@ namespace Client.MirScenes.Dialogs
                 var lineControl = new MirRichTextLine
                 {
                     BackColour = Color.Transparent,
-                    Location = new Point(6, y),
-                    Size = new Size(chatLineWidth, 14),
+                    Location = new Point(8, y),
+                    Size = new Size(chatLineWidth, 20),
                     OutLine = true,
-                    Parent = this,
+                    Parent = _chatLog,
                     Font = ChatFont,
                     CatchLineClick = true,
                 };
@@ -1008,21 +1373,19 @@ namespace Client.MirScenes.Dialogs
                     if (parts.Length == 0) return;
 
                     string name = Regex.Replace(parts[0], "[^A-Za-z0-9]", "");
-                    ChatTextBox.SetFocus();
+                    if (string.IsNullOrEmpty(name)) return;
+                    _chatInput.SetFocus();
                     ChatTextBox.Text = string.Format("/{0} ", name);
-                    ChatTextBox.Visible = true;
                     ChatTextBox.TextBox.SelectionLength = 0;
                     ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
                 };
                 lineControl.SetSpans(spans);
                 ChatLines.Add(lineControl);
 
-                y += 13;
+                y += 22;
                 if (i - StartIndex == LineCount - 1) break;
             }
-
         }
-
 
         private void ChatPanel_KeyDown(object sender, KeyEventArgs e)
         {
@@ -1037,19 +1400,19 @@ namespace Client.MirScenes.Dialogs
                     StartIndex = 0;
                     break;
                 case Keys.Down:
-                    if (StartIndex == History.Count - 1) return;
+                    if (StartIndex >= History.Count - 1) return;
                     StartIndex++;
                     break;
                 case Keys.End:
-                    if (StartIndex == History.Count - 1) return;
-                    StartIndex = History.Count - 1;
+                    if (StartIndex >= History.Count - 1) return;
+                    StartIndex = Math.Max(0, History.Count - LineCount);
                     break;
                 case Keys.PageUp:
                     if (StartIndex == 0) return;
                     StartIndex -= LineCount;
                     break;
                 case Keys.PageDown:
-                    if (StartIndex == History.Count - 1) return;
+                    if (StartIndex >= History.Count - 1) return;
                     StartIndex += LineCount;
                     break;
                 default:
@@ -1058,6 +1421,7 @@ namespace Client.MirScenes.Dialogs
             Update();
             e.Handled = true;
         }
+
         private void ChatPanel_KeyPress(object sender, KeyPressEventArgs e)
         {
             switch (e.KeyChar)
@@ -1066,36 +1430,37 @@ namespace Client.MirScenes.Dialogs
                 case '!':
                 case ' ':
                 case (char)Keys.Enter:
-                    ChatTextBox.SetFocus();
+                    if (!Visible) Visible = true;
+                    _chatInput.SetFocus();
                     if (e.KeyChar == '!') ChatTextBox.Text = "!";
-                    if (e.KeyChar == '@') ChatTextBox.Text = "@";
-                    if (ChatPrefix != "") ChatTextBox.Text = ChatPrefix;
+                    else if (e.KeyChar == '@') ChatTextBox.Text = "@";
+                    else if (!string.IsNullOrEmpty(ChatPrefix)) ChatTextBox.Text = ChatPrefix;
 
-                    ChatTextBox.Visible = true;
                     ChatTextBox.TextBox.SelectionLength = 0;
                     ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
                     e.Handled = true;
                     break;
                 case '/':
-                    ChatTextBox.SetFocus();
-                    ChatTextBox.Text = LastPM + " ";
-                    ChatTextBox.Visible = true;
+                    if (!Visible) Visible = true;
+                    _chatInput.SetFocus();
+                    ChatTextBox.Text = string.IsNullOrEmpty(LastPM) ? "/" : LastPM + " ";
                     ChatTextBox.TextBox.SelectionLength = 0;
                     ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
                     e.Handled = true;
                     break;
             }
         }
+
         private void ChatPanel_MouseWheel(object sender, MouseEventArgs e)
         {
             int count = e.Delta / SystemInformation.MouseWheelScrollDelta;
-
             if (StartIndex == 0 && count >= 0) return;
-            if (StartIndex == History.Count - 1 && count <= 0) return;
+            if (StartIndex >= Math.Max(0, History.Count - LineCount) && count <= 0) return;
 
             StartIndex -= count;
             Update();
         }
+
         private void ChatTextBox_KeyUp(object sender, KeyEventArgs e)
         {
             CMain.Shift = e.Shift;
@@ -1119,9 +1484,9 @@ namespace Client.MirScenes.Dialogs
                 case Keys.Tab:
                     CMain.CMain_KeyUp(sender, e);
                     break;
-
             }
         }
+
         private void ChatTextBox_KeyDown(object sender, KeyEventArgs e)
         {
             CMain.Shift = e.Shift;
@@ -1145,40 +1510,24 @@ namespace Client.MirScenes.Dialogs
                 case Keys.Tab:
                     CMain.CMain_KeyDown(sender, e);
                     break;
-
             }
         }
-
 
         public void ChangeSize()
         {
             if (++WindowSize >= 3) WindowSize = 0;
 
-            int y = DisplayRectangle.Bottom;
+            int bottom = DisplayRectangle.Bottom;
             int cw = Size.Width;
-            int sx = cw - 17;
             switch (WindowSize)
             {
-                case 0:
-                    LineCount = 4;
-                    Size = new Size(cw, 74);
-                    break;
-                case 1:
-                    LineCount = 7;
-                    Size = new Size(cw, 114);
-                    break;
-                case 2:
-                    LineCount = 11;
-                    Size = new Size(cw, 168);
-                    break;
+                case 0: Size = new Size(cw, 228); break;
+                case 1: Size = new Size(cw, 296); break;
+                case 2: Size = new Size(cw, 368); break;
             }
 
-            DownButton.Location = new Point(sx, Size.Height - 18);
-            EndButton.Location = new Point(sx, Size.Height - 18);
-            ChatTextBox.Location = new Point(7, Size.Height - 18);
-            Location = new Point(Location.X, y - Size.Height);
-
-            UpdateBackground();
+            Relayout();
+            Location = new Point(Location.X, Math.Max(4, bottom - Size.Height));
             Update();
         }
 
@@ -1194,18 +1543,20 @@ namespace Client.MirScenes.Dialogs
             public ChatType Type;
         }
     }
+
     public sealed class ChatControlBar : MirImageControl
     {
-        public MirButton SizeButton, SettingsButton, NormalButton, ShoutButton, WhisperButton, LoverButton, MentorButton, GroupButton, GuildButton, ReportButton, TradeButton;
+        public MirSkinButton SizeButton, SettingsButton, NormalButton, ShoutButton, WhisperButton, LoverButton, MentorButton, GroupButton, GuildButton, ReportButton, TradeButton;
 
         public ChatControlBar()
         {
-            int cw = Settings.Resolution != 800 ? 480 : 380;
+            int cw = 462;
             DrawImage = false;
             DrawControlTexture = false;
             BackColour = Color.Transparent;
             Size = new Size(cw, 22);
-            Location = new Point(GameScene.Scene.MainDialog.Location.X + 130, GameScene.Scene.ChatDialog.Location.Y - 22);
+            Location = new Point(6, Math.Max(4, (GameScene.Scene?.ChatDialog?.Location.Y ?? 300) - 24));
+            Visible = false; // ChatDialog now integrates tabs & channel selector directly
 
             BeforeDraw += (o, e) =>
             {
@@ -1214,119 +1565,80 @@ namespace Client.MirScenes.Dialogs
             };
 
             int bx = 4;
-            int bw = Settings.Resolution != 800 ? 40 : 34;
+            const int bw = 40;
             const int bh = 18;
 
-            NormalButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("综合", "All"), MirButtonVariant.Slim, () => ToggleChatFilter("All"));
-            NormalButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_All);
-            bx += bw + 2;
-
-            ShoutButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("喊话", "Sht"), MirButtonVariant.Slim, () => ToggleChatFilter("Shout"));
-            ShoutButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Short);
-            bx += bw + 2;
-
-            WhisperButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("私聊", "PM"), MirButtonVariant.Slim, () => ToggleChatFilter("Whisper"));
-            WhisperButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Whisper);
-            bx += bw + 2;
-
-            GroupButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("组队", "Grp"), MirButtonVariant.Slim, () => ToggleChatFilter("Group"));
-            GroupButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Group);
-            bx += bw + 2;
-
-            GuildButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("行会", "Gld"), MirButtonVariant.Slim, () =>
+            MirSkinButton MakeBtn(int x, int w, string text, string hint, Action onClick)
             {
-                Settings.ShowGuildChat = !Settings.ShowGuildChat;
-                ToggleChatFilter("Guild");
-            });
-            GuildButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Guild);
-            bx += bw + 2;
+                var btn = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Slim,
+                    Location = new Point(x, 2),
+                    Size = new Size(w, bh),
+                    Text = text,
+                    Hint = hint,
+                };
+                if (onClick != null) btn.Click += (o, e) => onClick();
+                return btn;
+            }
 
-            LoverButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("伴侣", "Lov"), MirButtonVariant.Slim, () => ToggleChatFilter("Lover"));
-            LoverButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Lover);
-            bx += bw + 2;
+            NormalButton = MakeBtn(bx, bw, UiKit.L("综合", "All"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_All), () => ToggleChatFilter("All")); bx += bw + 2;
+            ShoutButton = MakeBtn(bx, bw, UiKit.L("喊话", "Sht"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Short), () => ToggleChatFilter("Shout")); bx += bw + 2;
+            WhisperButton = MakeBtn(bx, bw, UiKit.L("私聊", "PM"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Whisper), () => ToggleChatFilter("Whisper")); bx += bw + 2;
+            GroupButton = MakeBtn(bx, bw, UiKit.L("组队", "Grp"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Group), () => ToggleChatFilter("Group")); bx += bw + 2;
+            GuildButton = MakeBtn(bx, bw, UiKit.L("行会", "Gld"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Guild), () => { Settings.ShowGuildChat = !Settings.ShowGuildChat; ToggleChatFilter("Guild"); }); bx += bw + 2;
+            LoverButton = MakeBtn(bx, bw, UiKit.L("伴侣", "Lov"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Lover), () => ToggleChatFilter("Lover")); bx += bw + 2;
+            MentorButton = MakeBtn(bx, bw, UiKit.L("师徒", "Mnt"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Mentor), () => ToggleChatFilter("Mentor")); bx += bw + 2;
+            TradeButton = MakeBtn(bx, bw, UiKit.L("交易", "Trd"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TradeKey, CMain.InputKeys.GetKey(KeybindOptions.Trade)), () => Network.Enqueue(new C.TradeRequest()));
 
-            MentorButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("师徒", "Mnt"), MirButtonVariant.Slim, () => ToggleChatFilter("Mentor"));
-            MentorButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Chat_Mentor);
-            bx += bw + 2;
-
-            TradeButton = UiKitSkin.CreateButton(this, new Point(bx, 2), new Size(bw, bh), UiKitSkin.L("交易", "Trd"), MirButtonVariant.Slim, () => Network.Enqueue(new C.TradeRequest()));
-            TradeButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TradeKey, CMain.InputKeys.GetKey(KeybindOptions.Trade));
-
-            ReportButton = UiKitSkin.CreateButton(this, new Point(cw - 134, 2), new Size(40, bh), UiKitSkin.L("举报", "Rpt"), MirButtonVariant.Slim, () =>
-            {
-                GameScene.Scene.ReportDialog.Visible = !GameScene.Scene.ReportDialog.Visible;
-            });
-            ReportButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Report);
+            ReportButton = MakeBtn(cw - 134, 40, UiKit.L("举报", "Rpt"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Report), () => GameScene.Scene.ReportDialog.Visible = !GameScene.Scene.ReportDialog.Visible);
             ReportButton.Visible = false;
 
-            SizeButton = UiKitSkin.CreateButton(this, new Point(cw - 92, 2), new Size(42, bh), UiKitSkin.L("尺寸", "Size"), MirButtonVariant.Slim, () =>
+            SizeButton = MakeBtn(cw - 92, 42, UiKit.L("尺寸", "Size"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Size), () =>
             {
                 GameScene.Scene.ChatDialog.ChangeSize();
                 Location = new Point(Location.X, GameScene.Scene.ChatDialog.DisplayRectangle.Top - Size.Height);
             });
-            SizeButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Size);
 
-            SettingsButton = UiKitSkin.CreateButton(this, new Point(cw - 46, 2), new Size(42, bh), UiKitSkin.L("过滤", "Opt"), MirButtonVariant.Slim, () =>
+            SettingsButton = MakeBtn(cw - 46, 42, UiKit.L("过滤", "Opt"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ChatSettings), () =>
             {
-                if (GameScene.Scene.ChatOptionDialog.Visible)
-                    GameScene.Scene.ChatOptionDialog.Hide();
-                else
-                    GameScene.Scene.ChatOptionDialog.Show();
+                if (GameScene.Scene.ChatOptionDialog.Visible) GameScene.Scene.ChatOptionDialog.Hide();
+                else GameScene.Scene.ChatOptionDialog.Show();
             });
-            SettingsButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ChatSettings);
 
             ToggleChatFilter("All");
         }
 
         public void ToggleChatFilter(string chatFilter)
         {
-            NormalButton.UiKitSelected = false;
-            ShoutButton.UiKitSelected = false;
-            WhisperButton.UiKitSelected = false;
-            LoverButton.UiKitSelected = false;
-            MentorButton.UiKitSelected = false;
-            GroupButton.UiKitSelected = false;
-            GuildButton.UiKitSelected = false;
+            NormalButton.Selected = false;
+            ShoutButton.Selected = false;
+            WhisperButton.Selected = false;
+            LoverButton.Selected = false;
+            MentorButton.Selected = false;
+            GroupButton.Selected = false;
+            GuildButton.Selected = false;
 
+            if (GameScene.Scene?.ChatDialog == null) return;
             GameScene.Scene.ChatDialog.ChatPrefix = "";
 
             switch (chatFilter)
             {
-                case "All":
-                    NormalButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "";
-                    break;
-                case "Shout":
-                    ShoutButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "!";
-                    break;
-                case "Whisper":
-                    WhisperButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "/";
-                    break;
-                case "Group":
-                    GroupButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "!!";
-                    break;
-                case "Guild":
-                    GuildButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "!~";
-                    break;
-                case "Lover":
-                    LoverButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = ":)";
-                    break;
-                case "Mentor":
-                    MentorButton.UiKitSelected = true;
-                    GameScene.Scene.ChatDialog.ChatPrefix = "!#";
-                    break;
+                case "All": NormalButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = ""; break;
+                case "Shout": ShoutButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = "!"; break;
+                case "Whisper": WhisperButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = "/"; break;
+                case "Group": GroupButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = "!!"; break;
+                case "Guild": GuildButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = "!~"; break;
+                case "Lover": LoverButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = ":)"; break;
+                case "Mentor": MentorButton.Selected = true; GameScene.Scene.ChatDialog.ChatPrefix = "!#"; break;
             }
         }
     }
 
     public sealed class SkillBarDialog : MirImageControl
     {
-        private readonly MirButton _switchBindsButton;
+        private readonly MirSkinButton _switchBindsButton;
         private int _displayPage;
 
         public bool AltBind;
@@ -1350,17 +1662,25 @@ namespace Client.MirScenes.Dialogs
             Movable = true;
             Sort = true;
             Location = GetDockedLocation();
-            Visible = true;
+            Visible = false;
 
             BeforeDraw += MagicKeyDialog_BeforeDraw;
 
-            _switchBindsButton = UiKitSkin.CreateButton(this, new Point(8, 5), new Size(28, 36), "1", MirButtonVariant.Slim, () =>
+            _switchBindsButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(8, 5),
+                Size = new Size(28, 36),
+                Text = "1",
+                Hint = UiKit.L("点击切换技能栏第 1/2 页 (F1-F8 / Ctrl+F1-F8)", "Click to toggle Skill Bar Page 1/2 (F1-F8 / Ctrl+F1-F8)"),
+            };
+            _switchBindsButton.Click += (o, e) =>
             {
                 if (BarIndex == 0)
                     _displayPage = _displayPage == 0 ? 1 : 0;
                 Update();
-            });
-            _switchBindsButton.Hint = UiKitSkin.L("点击切换技能栏第 1/2 页 (F1-F8 / Ctrl+F1-F8)", "Click to toggle Skill Bar Page 1/2 (F1-F8 / Ctrl+F1-F8)");
+            };
 
             for (var i = 0; i < Cells.Length; i++)
             {
@@ -1379,7 +1699,7 @@ namespace Client.MirScenes.Dialogs
                 int j = i + 1;
                 Cells[i].Click += (o, e) =>
                 {
-                    GameScene.Scene.UseSpell(j + (8 * ActivePageIndex));
+                    GameScene.Scene?.UseSpell(j + (8 * ActivePageIndex));
                 };
 
                 CoolDowns[i] = new MirImageControl
@@ -1397,7 +1717,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Text = "1",
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 Parent = this,
                 Location = new Point(8, 5),
                 Size = new Size(28, 36),
@@ -1426,10 +1746,7 @@ namespace Client.MirScenes.Dialogs
 
         public Point GetDockedLocation()
         {
-            int mainX = GameScene.Scene?.MainDialog?.Location.X ?? 0;
-            if (BarIndex == 0)
-                return new Point(mainX + 130, Settings.ScreenHeight - 74);
-            return new Point(mainX + 130, Settings.ScreenHeight - 124);
+            return new Point(Math.Max(264, (Settings.ScreenWidth - Size.Width) / 2), 6 + BarIndex * 50);
         }
 
         private void SkillBar_OnMoving(object sender, MouseEventArgs e)
@@ -1441,42 +1758,24 @@ namespace Client.MirScenes.Dialogs
 
         private string GetKey(int barindex, int i)
         {
-            //KeybindOptions Type = KeybindOptions.Bar1Skill1;
-            if ((barindex == 0) && (i == 1))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill1);
-            if ((barindex == 0) && (i == 2))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill2);
-            if ((barindex == 0) && (i == 3))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill3);
-            if ((barindex == 0) && (i == 4))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill4);
-            if ((barindex == 0) && (i == 5))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill5);
-            if ((barindex == 0) && (i == 6))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill6);
-            if ((barindex == 0) && (i == 7))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill7);
-            if ((barindex == 0) && (i == 8))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill8);
-            if ((barindex == 1) && (i == 1))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill1);
-            if ((barindex == 1) && (i == 2))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill2);
-            if ((barindex == 1) && (i == 3))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill3);
-            if ((barindex == 1) && (i == 4))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill4);
-            if ((barindex == 1) && (i == 5))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill5);
-            if ((barindex == 1) && (i == 6))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill6);
-            if ((barindex == 1) && (i == 7))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill7);
-            if ((barindex == 1) && (i == 8))
-                return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill8);
+            if ((barindex == 0) && (i == 1)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill1);
+            if ((barindex == 0) && (i == 2)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill2);
+            if ((barindex == 0) && (i == 3)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill3);
+            if ((barindex == 0) && (i == 4)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill4);
+            if ((barindex == 0) && (i == 5)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill5);
+            if ((barindex == 0) && (i == 6)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill6);
+            if ((barindex == 0) && (i == 7)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill7);
+            if ((barindex == 0) && (i == 8)) return CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill8);
+            if ((barindex == 1) && (i == 1)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill1);
+            if ((barindex == 1) && (i == 2)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill2);
+            if ((barindex == 1) && (i == 3)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill3);
+            if ((barindex == 1) && (i == 4)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill4);
+            if ((barindex == 1) && (i == 5)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill5);
+            if ((barindex == 1) && (i == 6)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill6);
+            if ((barindex == 1) && (i == 7)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill7);
+            if ((barindex == 1) && (i == 8)) return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill8);
             return "";
         }
-
 
         void MagicKeyDialog_BeforeDraw(object sender, EventArgs e)
         {
@@ -1530,7 +1829,7 @@ namespace Client.MirScenes.Dialogs
                 string key = GetKey(ActivePageIndex, i);
                 string shortKey = ActivePageIndex == 0 ? $"F{i}" : $"C{i}";
                 KeyNameLabels[i - 1].Text = shortKey;
-                Cells[i - 1].Hint = UiKitSkin.L($"快捷技能位 {key}（打开技能界面 F11 绑定技能）", $"Quick Skill Slot {key} (press F11 to bind a skill)");
+                Cells[i - 1].Hint = UiKit.L($"快捷技能位 {key}（打开技能界面 F11 绑定技能）", $"Quick Skill Slot {key} (press F11 to bind a skill)");
 
                 if (GameScene.User == null) continue;
                 foreach (var m in GameScene.User.Magics)
@@ -1546,7 +1845,6 @@ namespace Client.MirScenes.Dialogs
                 }
             }
         }
-
 
         public void Process()
         {
@@ -1589,8 +1887,6 @@ namespace Client.MirScenes.Dialogs
 
         public override void Show()
         {
-            // Bar 0 is the primary docked HUD spell bar and stays visible whenever Settings.SkillBar is enabled.
-            // Bar 1 is redundant while Bar 0 toggles between Page 1 & Page 2 cleanly in place.
             if (BarIndex > 0)
             {
                 Visible = false;
@@ -1610,70 +1906,113 @@ namespace Client.MirScenes.Dialogs
         }
     }
 
-    public sealed class MiniMapDialog : MirImageControl
+    public sealed class MiniMapDialog : MirWindowFrame
     {
         public MirImageControl LightSetting, NewMail;
-        public MirButton ToggleButton, BigMapButton, MailButton;
+        public MirSkinButton ToggleButton, BigMapButton, MailButton;
         public MirLabel LocationLabel, MapNameLabel;
+        public MirLabel AModeLabel, PModeLabel;
+        public List<MirLabel> QuestIcons = new List<MirLabel>();
+
+        private readonly MirInsetBox _radarInset;
+        private readonly MirInsetBox _infoInset;
+        private readonly MirLabel _legendLabel;
+        private readonly MirSkinButton _worldMapFooterBtn;
+        private readonly MirSkinButton _autoPathFooterBtn;
         private float _fade = 1F;
         private bool _bigMode = true;
-
-        public MirLabel AModeLabel, PModeLabel;
-
-        public List<MirLabel> QuestIcons = new List<MirLabel>();
+        private bool _previewMode;
 
         public MiniMapDialog()
         {
-            DrawImage = false;
-            DrawControlTexture = false;
-            BackColour = Color.Transparent;
-            Size = new Size(146, 166);
-            Location = new Point(Settings.ScreenWidth - 150, 4);
-            PixelDetect = false;
+            const int w = 228;
+            const int h = 368;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = false;
+            CenterTitle = false;
+            Movable = true;
+            Sort = false;
+            Title = UiKit.L("比奇省 (0, 0)", "Map (0, 0)");
+            Size = new Size(w, h);
+            Location = new Point(Settings.ScreenWidth - w - 4, 4);
 
-            BeforeDraw += MiniMap_BeforeDraw;
-            AfterDraw += MiniMapDialog_AfterDraw;
+            var mc = ContentBounds;
+            var mf = FooterBounds;
 
-            MapNameLabel = new MirLabel
+            BigMapButton = new MirSkinButton
             {
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Parent = this,
-                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
-                OutLine = true,
-                Size = new Size(116, 20),
-                Location = new Point(6, 4),
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(178, 7),
+                Size = new Size(40, 17),
+                Text = UiKit.L("大地图", "Map"),
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BigMapKey, CMain.InputKeys.GetKey(KeybindOptions.Bigmap)),
+            };
+            BigMapButton.Click += (o, e) => GameScene.Scene?.BigMapDialog?.Toggle();
+
+            ToggleButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(156, 7),
+                Size = new Size(19, 17),
+                Text = "−",
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MiniMapKey, CMain.InputKeys.GetKey(KeybindOptions.Minimap)),
+            };
+            ToggleButton.Click += (o, e) => Toggle();
+
+            _radarInset = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(mc.X + 4, mc.Y + 4),
+                Size = new Size(mc.Width - 8, 198),
+                NotControl = true,
+            };
+            _radarInset.AfterDraw += RadarInset_AfterDraw;
+
+            _infoInset = new MirInsetBox
+            {
+                Parent = this,
+                Location = new Point(mc.X + 4, mc.Y + 208),
+                Size = new Size(mc.Width - 8, 82),
                 NotControl = true,
             };
 
-            ToggleButton = UiKitSkin.CreateButton(this, new Point(122, 4), new Size(19, 19), "−", MirButtonVariant.Slim, Toggle);
-            ToggleButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MiniMapKey, CMain.InputKeys.GetKey(KeybindOptions.Minimap));
+            _legendLabel = new MirLabel
+            {
+                Parent = _infoInset,
+                AutoSize = false,
+                Location = new Point(8, 8),
+                Size = new Size(_infoInset.Size.Width - 16, 66),
+                Font = new Font(Settings.FontName, 7.5F),
+                ForeColour = Color.FromArgb(212, 210, 198),
+                OutLine = true,
+                NotControl = true,
+                Text = UiKit.L("• 安全区：允许摆摊/交易\n• 绿点 NPC · 金点 任务\n• 红点 怪物 · 白点 自己",
+                               "• Safe Zone: Trade/Stall\n• Green NPC · Gold Quest\n• Red Mob · White Self"),
+            };
 
-            MailButton = UiKitSkin.CreateButton(this, new Point(6, 141), new Size(28, 19), UiKitSkin.L("信", "M"), MirButtonVariant.Slim, () => GameScene.Scene.MailListDialog.Toggle());
-            MailButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Mail);
+            MailButton = new MirSkinButton
+            {
+                Parent = _infoInset,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(_infoInset.Size.Width - 36, _infoInset.Size.Height - 24),
+                Size = new Size(28, 18),
+                Text = UiKit.L("信", "M"),
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Mail),
+                Visible = false,
+            };
+            MailButton.Click += (o, e) => GameScene.Scene?.MailListDialog?.Toggle();
 
             NewMail = new MirImageControl
             {
                 Index = 544,
-                Location = new Point(22, 139),
-                Parent = this,
+                Location = new Point(_infoInset.Size.Width - 20, _infoInset.Size.Height - 26),
+                Parent = _infoInset,
                 Library = Libraries.Prguse,
                 Visible = false,
-                NotControl = true
-            };
-
-            BigMapButton = UiKitSkin.CreateButton(this, new Point(36, 141), new Size(32, 19), UiKitSkin.L("图", "Map"), MirButtonVariant.Slim, () => GameScene.Scene.BigMapDialog.Toggle());
-            BigMapButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BigMapKey, CMain.InputKeys.GetKey(KeybindOptions.Bigmap));
-
-            LocationLabel = new MirLabel
-            {
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Parent = this,
-                Font = new Font(Settings.FontName, 7.8F),
-                ForeColour = UiKitSkin.WarmBodyColour,
-                OutLine = true,
-                Size = new Size(56, 19),
-                Location = new Point(69, 141),
                 NotControl = true,
             };
 
@@ -1681,75 +2020,87 @@ namespace Client.MirScenes.Dialogs
             {
                 Index = 2093,
                 Library = Libraries.Prguse,
-                Parent = this,
-                Location = new Point(124, 141),
-            };
-
-            AModeLabel = new MirLabel
-            {
-                AutoSize = true,
-                ForeColour = Color.Yellow,
-                OutLineColour = Color.Black,
-                Parent = this,
-                Location = new Point(115, 125),
+                Parent = _infoInset,
+                Location = new Point(_infoInset.Size.Width - 24, 6),
                 Visible = false,
                 NotControl = true,
             };
 
-            PModeLabel = new MirLabel
+            _worldMapFooterBtn = new MirSkinButton
             {
-                AutoSize = true,
-                ForeColour = Color.Yellow,
-                OutLineColour = Color.Black,
                 Parent = this,
-                Location = new Point(230, 125),
-                Visible = false,
-                NotControl = true,
+                Location = new Point(mf.X + 2, mf.Y + 1),
+                Size = new Size(96, 22),
+                Text = UiKit.L("世界大地图 (B)", "World Map (B)"),
             };
+            _worldMapFooterBtn.Click += (o, e) => GameScene.Scene?.BigMapDialog?.Toggle();
+
+            _autoPathFooterBtn = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(mf.Right - 96, mf.Y + 1),
+                Size = new Size(94, 22),
+                Text = UiKit.L("跨图寻路", "Auto-Route"),
+            };
+            _autoPathFooterBtn.Click += (o, e) =>
+            {
+                var bm = GameScene.Scene?.BigMapDialog;
+                if (bm != null && !bm.Visible) bm.Show();
+            };
+
+            // Hidden compatibility labels
+            MapNameLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            LocationLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            AModeLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            PModeLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
         }
 
-        private void MiniMapDialog_AfterDraw(object sender, EventArgs e)
+        public void ApplyPreviewData(string title)
         {
-
+            _previewMode = true;
+            _bigMode = true;
+            Visible = true;
+            Title = title;
+            ToggleButton.Visible = false;
+            MailButton.Visible = false;
+            NewMail.Visible = false;
+            LightSetting.Visible = false;
+            SetBigMode();
         }
 
-        private void MiniMap_BeforeDraw(object sender, EventArgs e)
+        private void RadarInset_AfterDraw(object sender, EventArgs e)
         {
-            if (Visible)
-            {
-                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, opacity: 0.94f);
-                if (_bigMode && Size.Height > 60)
-                    UiKit.DrawNineSlice(UiKit.DefaultTheme, "inset", DisplayLocation.X + 6, DisplayLocation.Y + 25, 134, 112);
-            }
+            if (!Visible || !_radarInset.Visible) return;
 
-            // quest icons are pooled (see below) — disposing and recreating
-            // their render targets every frame flashed on macOS
-            int iconCount = 0;
+            var r = new Rectangle(_radarInset.DisplayLocation.X, _radarInset.DisplayLocation.Y, _radarInset.Size.Width, _radarInset.Size.Height);
+            var inner = new Rectangle(r.X + 6, r.Y + 6, r.Width - 12, r.Height - 12);
 
-            MapControl map = GameScene.Scene.MapControl;
-            if (map == null) return;
-
-            if (map.MiniMap == 0 && Size.Height > 60)
+            MapControl map = _previewMode ? null : GameScene.Scene?.MapControl;
+            if (_previewMode || map == null || map.MiniMap <= 0 || Libraries.MiniMap == null || MapObject.User == null)
             {
-                SetSmallMode();
-            }
-            else if (map.MiniMap > 0 && _bigMode && Size.Height <= 60)
-            {
-                SetBigMode();
-            }
-
-            if (map.MiniMap <= 0 || !_bigMode || Size.Height <= 60 || Libraries.MiniMap == null)
-            {
-                for (int i = 0; i < QuestIcons.Count; i++)
-                    QuestIcons[i].Visible = false;
+                // Stylized dark topographic radar map (exact 1:1 blueprint preview & fallback)
+                DXManager.FillRect(inner, Color.FromArgb(245, 22, 28, 22));
+                DXManager.StrokeRect(new Rectangle(inner.X + 38, inner.Y + 34, 104, 108), Color.FromArgb(200, 128, 110, 74), 2);
+                DXManager.FillRect(new Rectangle(inner.X + 86, inner.Y + 6, 8, inner.Height - 12), Color.FromArgb(145, 86, 74, 52));
+                DXManager.FillRect(new Rectangle(inner.X + 6, inner.Y + 84, inner.Width - 12, 8), Color.FromArgb(145, 86, 74, 52));
+                for (int k = 0; k < 6; k++)
+                    DXManager.FillRect(new Rectangle(inner.X + 90 + k * 9, inner.Y + 86 - k * 8, 4, 4), Color.FromArgb(230, 255, 214, 96));
+                DXManager.FillRect(new Rectangle(inner.X + 87, inner.Y + 85, 6, 6), Color.White);
+                DXManager.FillRect(new Rectangle(inner.X + 54, inner.Y + 58, 5, 5), Color.FromArgb(255, 92, 232, 118));
+                DXManager.FillRect(new Rectangle(inner.X + 124, inner.Y + 116, 5, 5), Color.FromArgb(255, 92, 232, 118));
+                DXManager.FillRect(new Rectangle(inner.X + 146, inner.Y + 38, 6, 6), Color.FromArgb(255, 255, 218, 68));
+                DXManager.FillRect(new Rectangle(inner.X + 26, inner.Y + 148, 5, 5), Color.FromArgb(255, 236, 72, 66));
+                DXManager.FillRect(new Rectangle(inner.X + 158, inner.Y + 154, 5, 5), Color.FromArgb(255, 236, 72, 66));
+                for (int i = 0; i < QuestIcons.Count; i++) QuestIcons[i].Visible = false;
                 return;
             }
 
-            Rectangle viewRect = new Rectangle(0, 0, 128, 106);
-            Point drawLocation = DisplayLocation;
-            drawLocation.Offset(9, 28);
+            Rectangle viewRect = new Rectangle(0, 0, inner.Width, inner.Height);
+            Point drawLocation = inner.Location;
 
             Size miniMapSize = Libraries.MiniMap.GetSize(map.MiniMap);
+            if (miniMapSize.Width <= 0 || miniMapSize.Height <= 0 || map.Width <= 0 || map.Height <= 0) return;
+
             float scaleX = miniMapSize.Width / (float)map.Width;
             float scaleY = miniMapSize.Height / (float)map.Height;
 
@@ -1757,93 +2108,62 @@ namespace Client.MirScenes.Dialogs
                 (int)(scaleX * MapObject.User.CurrentLocation.X) - viewRect.Width / 2,
                 (int)(scaleY * MapObject.User.CurrentLocation.Y) - viewRect.Height / 2);
 
-            //   viewRect.Location = viewRect.Location.Subtract(1, 1);
-            if (viewRect.Right >= miniMapSize.Width)
-                viewRect.X = miniMapSize.Width - viewRect.Width;
-            if (viewRect.Bottom >= miniMapSize.Height)
-                viewRect.Y = miniMapSize.Height - viewRect.Height;
-
+            if (viewRect.Right >= miniMapSize.Width) viewRect.X = miniMapSize.Width - viewRect.Width;
+            if (viewRect.Bottom >= miniMapSize.Height) viewRect.Y = miniMapSize.Height - viewRect.Height;
             if (viewRect.X < 0) viewRect.X = 0;
             if (viewRect.Y < 0) viewRect.Y = 0;
 
-            Libraries.MiniMap.Draw(map.MiniMap, viewRect, drawLocation, Color.FromArgb(255, 255, 255), _fade);
-
+            DXManager.FillRect(inner, Color.FromArgb(245, 16, 20, 16));
+            Libraries.MiniMap.Draw(map.MiniMap, viewRect, drawLocation, Color.White, _fade);
 
             int startPointX = (int)(viewRect.X / scaleX);
             int startPointY = (int)(viewRect.Y / scaleY);
+            int iconCount = 0;
 
             foreach (var ob in MapControl.Objects.Values)
             {
                 if (ob.Race == ObjectType.Item || ob.Dead || ob.Race == ObjectType.Spell || ob.Sneaking) continue;
                 float x = ((ob.CurrentLocation.X - startPointX) * scaleX) + drawLocation.X;
                 float y = ((ob.CurrentLocation.Y - startPointY) * scaleY) + drawLocation.Y;
+                if (x < inner.Left || x >= inner.Right - 2 || y < inner.Top || y >= inner.Bottom - 2) continue;
 
                 Color colour;
-
                 if ((GroupDialog.GroupList.Contains(ob.Name) && MapObject.User != ob) || ob.Name.EndsWith(string.Format("({0})", MapObject.User.Name)))
-                    colour = Color.FromArgb(0, 0, 255);
-                else
-                    if (ob is PlayerObject)
-                {
-                    colour = Color.FromArgb(255, 255, 255);
-                }
+                    colour = Color.FromArgb(100, 170, 255);
+                else if (ob is PlayerObject)
+                    colour = Color.White;
                 else if (ob is NPCObject || ob.AI == 6)
-                {
-                    colour = Color.FromArgb(0, 255, 50);
-                }
+                    colour = Color.FromArgb(92, 232, 118);
                 else
-                    colour = Color.FromArgb(255, 0, 0);
+                    colour = Color.FromArgb(236, 72, 66);
 
-                DXManager.Draw(DXManager.RadarTexture, new Rectangle(0, 0, 2, 2), new Vector3((float)(x - 0.5), (float)(y - 0.5), 0.0F), colour);
-
-                #region NPC Quest Icons
+                int dotSz = ob == MapObject.User ? 5 : 4;
+                DXManager.FillRect(new Rectangle((int)x - dotSz / 2, (int)y - dotSz / 2, dotSz, dotSz), colour);
 
                 if (ob is NPCObject npc && npc.GetAvailableQuests(true).Any())
                 {
                     string text = "";
                     Color color = Color.Empty;
-
                     switch (npc.QuestIcon)
                     {
-                        case QuestIcon.ExclamationBlue:
-                            color = Color.DodgerBlue;
-                            text = "!";
-                            break;
-                        case QuestIcon.ExclamationYellow:
-                            color = Color.Yellow;
-                            text = "!";
-                            break;
-                        case QuestIcon.ExclamationGreen:
-                            color = Color.Green;
-                            text = "!";
-                            break;
-                        case QuestIcon.QuestionBlue:
-                            color = Color.DodgerBlue;
-                            text = "?";
-                            break;
-                        case QuestIcon.QuestionWhite:
-                            color = Color.White;
-                            text = "?";
-                            break;
-                        case QuestIcon.QuestionYellow:
-                            color = Color.Yellow;
-                            text = "?";
-                            break;
-                        case QuestIcon.QuestionGreen:
-                            color = Color.Green;
-                            text = "?";
-                            break;
+                        case QuestIcon.ExclamationBlue: color = Color.DodgerBlue; text = "!"; break;
+                        case QuestIcon.ExclamationYellow: color = Color.Yellow; text = "!"; break;
+                        case QuestIcon.ExclamationGreen: color = Color.Green; text = "!"; break;
+                        case QuestIcon.QuestionBlue: color = Color.DodgerBlue; text = "?"; break;
+                        case QuestIcon.QuestionWhite: color = Color.White; text = "?"; break;
+                        case QuestIcon.QuestionYellow: color = Color.Yellow; text = "?"; break;
+                        case QuestIcon.QuestionGreen: color = Color.Green; text = "?"; break;
                     }
 
-                    // reuse pooled icons — creating fresh render targets every
-                    // frame churned GL resources and flashed on macOS
+                    int lx = (int)(x - DisplayLocation.X) - 6;
+                    int ly = (int)(y - DisplayLocation.Y) - 10;
                     MirLabel icon;
                     if (QuestIcons.Count > iconCount)
                     {
                         icon = QuestIcons[iconCount];
                         icon.Text = text;
                         icon.ForeColour = color;
-                        icon.Location = new Point((int)(x - Settings.ScreenWidth + GameScene.Scene.MiniMapDialog.Size.Width) - 6, (int)(y) - 10);
+                        icon.Location = new Point(lx, ly);
                         icon.Visible = true;
                     }
                     else
@@ -1851,26 +2171,21 @@ namespace Client.MirScenes.Dialogs
                         icon = new MirLabel
                         {
                             AutoSize = true,
-                            Parent = GameScene.Scene.MiniMapDialog,
+                            Parent = this,
                             Font = new Font(Settings.FontName, 9f, FontStyle.Bold),
                             DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                             Text = text,
                             ForeColour = color,
-                            Location = new Point((int)(x - Settings.ScreenWidth + GameScene.Scene.MiniMapDialog.Size.Width) - 6, (int)(y) - 10),
+                            Location = new Point(lx, ly),
                             NotControl = true,
                             Visible = true,
-                            Modal = true
                         };
                         QuestIcons.Add(icon);
                     }
                     iconCount++;
                 }
-
-                #endregion
-
             }
 
-            // hide pooled icons that no longer correspond to a quest NPC
             for (int i = iconCount; i < QuestIcons.Count; i++)
                 QuestIcons[i].Visible = false;
         }
@@ -1883,32 +2198,25 @@ namespace Client.MirScenes.Dialogs
                 SetBigMode();
                 _fade = 1F;
             }
-            //else if(_fade == 1F)
-            //{
-            //    _bigMode = true;
-            //    SetBigMode();
-            //    _fade = 0.8F;
-            //}
             else
             {
                 _bigMode = false;
                 SetSmallMode();
-                _fade = 0;
+                _fade = 0F;
             }
-
             Redraw();
         }
 
         private void SetSmallMode()
         {
-            Size = new Size(146, 52);
+            Size = new Size(228, 72);
             ToggleButton.Text = "+";
-            int y = Size.Height - 24;
-            MailButton.Location = new Point(6, y);
-            NewMail.Location = new Point(22, y - 2);
-            BigMapButton.Location = new Point(36, y);
-            LocationLabel.Location = new Point(69, y);
-            LightSetting.Location = new Point(124, y);
+            _radarInset.Visible = false;
+            _infoInset.Visible = false;
+            var mf = FooterBounds;
+            _worldMapFooterBtn.Location = new Point(mf.X + 2, mf.Y + 1);
+            _autoPathFooterBtn.Location = new Point(mf.Right - 96, mf.Y + 1);
+            for (int i = 0; i < QuestIcons.Count; i++) QuestIcons[i].Visible = false;
 
             if (GameScene.Scene?.DuraStatusPanel != null)
                 GameScene.Scene.DuraStatusPanel.Location = new Point(Location.X + Size.Width - 46, Location.Y + Size.Height + 2);
@@ -1916,14 +2224,13 @@ namespace Client.MirScenes.Dialogs
 
         private void SetBigMode()
         {
-            Size = new Size(146, 166);
+            Size = new Size(228, 368);
             ToggleButton.Text = "−";
-            int y = Size.Height - 25;
-            MailButton.Location = new Point(6, y);
-            NewMail.Location = new Point(22, y - 2);
-            BigMapButton.Location = new Point(36, y);
-            LocationLabel.Location = new Point(69, y);
-            LightSetting.Location = new Point(124, y);
+            _radarInset.Visible = true;
+            _infoInset.Visible = true;
+            var mf = FooterBounds;
+            _worldMapFooterBtn.Location = new Point(mf.X + 2, mf.Y + 1);
+            _autoPathFooterBtn.Location = new Point(mf.Right - 96, mf.Y + 1);
 
             if (GameScene.Scene?.DuraStatusPanel != null)
                 GameScene.Scene.DuraStatusPanel.Location = new Point(Location.X + Size.Width - 46, Location.Y + Size.Height + 2);
@@ -1931,44 +2238,42 @@ namespace Client.MirScenes.Dialogs
 
         public void Process()
         {
-            MapControl map = GameScene.Scene.MapControl;
-            if (map == null) return;
+            if (_previewMode) return;
+            MapControl map = GameScene.Scene?.MapControl;
+            if (map == null || MapObject.User == null) return;
 
+            string locStr = Functions.PointToString(MapObject.User.CurrentLocation);
             MapNameLabel.Text = map.Title;
-            LocationLabel.Text = Functions.PointToString(MapObject.User.CurrentLocation);
+            LocationLabel.Text = locStr;
+            Title = $"{map.Title} ({MapObject.User.CurrentLocation.X}, {MapObject.User.CurrentLocation.Y})";
 
-            GameScene.Scene.MainDialog.SModeLabel.Location = new Point((GameScene.Scene.MiniMapDialog.Location.X - 3) - GameScene.Scene.MainDialog.Location.X,
-            (GameScene.Scene.MiniMapDialog.Size.Height + 150) - Settings.ScreenHeight);
-            GameScene.Scene.MainDialog.AModeLabel.Location = new Point((GameScene.Scene.MiniMapDialog.Location.X - 3) - GameScene.Scene.MainDialog.Location.X,
-            (GameScene.Scene.MiniMapDialog.Size.Height + 165) - Settings.ScreenHeight);
-            GameScene.Scene.MainDialog.PModeLabel.Location = new Point((GameScene.Scene.MiniMapDialog.Location.X - 3) - GameScene.Scene.MainDialog.Location.X,
-            (GameScene.Scene.MiniMapDialog.Size.Height + 180) - Settings.ScreenHeight);
+            if (GameScene.Scene.MainDialog != null)
+            {
+                GameScene.Scene.MainDialog.SModeLabel.Location = new Point((Location.X - 3) - GameScene.Scene.MainDialog.Location.X, (Size.Height + 150) - Settings.ScreenHeight);
+                GameScene.Scene.MainDialog.AModeLabel.Location = new Point((Location.X - 3) - GameScene.Scene.MainDialog.Location.X, (Size.Height + 165) - Settings.ScreenHeight);
+                GameScene.Scene.MainDialog.PModeLabel.Location = new Point((Location.X - 3) - GameScene.Scene.MainDialog.Location.X, (Size.Height + 180) - Settings.ScreenHeight);
+            }
 
             if (GameScene.Scene.NewMail)
             {
-                double time = (CMain.Time) / 100D;
-
+                MailButton.Visible = true;
+                double time = CMain.Time / 100D;
                 if (Math.Round(time) % 10 < 5 || GameScene.Scene.NewMailCounter >= 10)
-                {
                     NewMail.Visible = true;
-                }
                 else
                 {
-                    if (NewMail.Visible)
-                    {
-                        GameScene.Scene.NewMailCounter++;
-                    }
-
+                    if (NewMail.Visible) GameScene.Scene.NewMailCounter++;
                     NewMail.Visible = false;
                 }
             }
             else
             {
                 NewMail.Visible = false;
+                MailButton.Visible = false;
             }
         }
     }
-    public sealed class InspectDialog : MirImageControl
+    public sealed class InspectDialog : MirWindowFrame
     {
         public static UserItem[] Items = new UserItem[14];
         public static uint InspectID;
@@ -1983,7 +2288,8 @@ namespace Client.MirScenes.Dialogs
         public string LoverName;
         public bool AllowObserve;
 
-        public MirButton CloseButton, GroupButton, FriendButton, MailButton, TradeButton, LoverButton, ObserveButton;
+        public MirSkinButton CloseButton, GroupButton, FriendButton, MailButton, TradeButton, ObserveButton;
+        public MirButton LoverButton;
         public MirImageControl CharacterPage, ClassImage;
         public MirLabel NameLabel;
         public MirLabel GuildLabel, LoverLabel;
@@ -2009,18 +2315,38 @@ namespace Client.MirScenes.Dialogs
         public InspectDialog()
         {
             const int w = 308, h = 468;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
             Visible = false;
+            Title = "";
+            Size = new Size(w, h);
             Location = new Point(536, 36);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("观察角色", "Inspect"), out NameLabel, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
+            var hRect = HeaderBounds;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            NameLabel.NotControl = false;
+            NameLabel = new MirLabel
+            {
+                Parent = this,
+                AutoSize = false,
+                Location = new Point(32, 4),
+                Size = new Size(Math.Max(40, w - 64), Math.Max(18, hRect.Height)),
+                BackColour = Color.Transparent,
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 9.5F, FontStyle.Bold),
+                ForeColour = UiKit.GoldTitleColour,
+                OutLine = true,
+                NotControl = false,
+                Text = UiKit.L("观察角色", "Inspect"),
+            };
             NameLabel.Click += (o, e) =>
             {
                 if (string.IsNullOrEmpty(Name)) return;
@@ -2039,7 +2365,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 10, c.Y + 5),
                 Size = new Size(c.Width - 20, 20),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -2123,7 +2449,8 @@ namespace Client.MirScenes.Dialogs
             TorchCell = MakeInspectCell(EquipmentSlot.Torch, botGap * 4 + 114, botY);
 
             int bw = (f.Width - 20) / 5;
-            GroupButton = UiKitSkin.CreateButton(this, new Point(f.X + 2, f.Y + 1), new Size(bw, 22), UiKitSkin.L("组队", "Grp"), MirButtonVariant.Slim, () =>
+            GroupButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 2, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("组队", "Grp"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InviteToGroup) };
+            GroupButton.Click += (o, e) =>
             {
                 if (GroupDialog.GroupList.Count >= Globals.MaxGroup)
                 {
@@ -2133,29 +2460,25 @@ namespace Client.MirScenes.Dialogs
                 if (GroupDialog.GroupList.Count > 0 && GroupDialog.GroupList[0] != MapObject.User.Name)
                     GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouNotGroupLeader), ChatType.System);
                 Network.Enqueue(new C.AddMember { Name = Name });
-            });
-            GroupButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InviteToGroup);
+            };
 
-            FriendButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 1, f.Y + 1), new Size(bw, 22), UiKitSkin.L("好友", "Frd"), MirButtonVariant.Slim,
-                () => Network.Enqueue(new C.AddFriend { Name = Name, Blocked = false }));
-            FriendButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddToFriendsList);
+            FriendButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 2 + (bw + 4) * 1, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("好友", "Frd"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddToFriendsList) };
+            FriendButton.Click += (o, e) => Network.Enqueue(new C.AddFriend { Name = Name, Blocked = false });
 
-            MailButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 2, f.Y + 1), new Size(bw, 22), UiKitSkin.L("邮件", "Mail"), MirButtonVariant.Slim,
-                () => GameScene.Scene.MailComposeLetterDialog.ComposeMail(Name));
-            MailButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SendMail);
+            MailButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 2 + (bw + 4) * 2, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("邮件", "Mail"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SendMail) };
+            MailButton.Click += (o, e) => GameScene.Scene.MailComposeLetterDialog.ComposeMail(Name);
 
-            TradeButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 3, f.Y + 1), new Size(bw, 22), UiKitSkin.L("交易", "Trd"), MirButtonVariant.Slim,
-                () => Network.Enqueue(new C.TradeRequest()));
-            TradeButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Trade);
+            TradeButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 2 + (bw + 4) * 3, f.Y + 1), Size = new Size(bw, 22), Text = UiKit.L("交易", "Trd"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Trade) };
+            TradeButton.Click += (o, e) => Network.Enqueue(new C.TradeRequest());
 
-            ObserveButton = UiKitSkin.CreateButton(this, new Point(f.X + 2 + (bw + 4) * 4, f.Y + 1), new Size(f.Width - 4 - (bw + 4) * 4, 22), UiKitSkin.L("观战", "Obs"), MirButtonVariant.Slim, () =>
+            ObserveButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 2 + (bw + 4) * 4, f.Y + 1), Size = new Size(f.Width - 4 - (bw + 4) * 4, 22), Text = UiKit.L("观战", "Obs"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Observe) };
+            ObserveButton.Click += (o, e) =>
             {
                 if (AllowObserve)
                     Network.Enqueue(new C.Observe { Name = Name });
                 else
                     GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PlayerDisabledObservation), ChatType.System);
-            });
-            ObserveButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Observe);
+            };
         }
 
         public void RefreshInferface(bool IsHero)
@@ -2213,42 +2536,69 @@ namespace Client.MirScenes.Dialogs
 
 
     }
-    public sealed class OptionDialog : MirImageControl
+    public sealed class OptionDialog : MirWindowFrame
     {
-        public MirButton SkillModeOn, SkillModeOff;
-        public MirButton SkillBarOn, SkillBarOff;
-        public MirButton EffectOn, EffectOff;
-        public MirButton DropViewOn, DropViewOff;
-        public MirButton NameViewOn, NameViewOff;
-        public MirButton HPViewOn, HPViewOff;
-        public MirButton NewMoveOn, NewMoveOff;
-        public MirButton ObserveOn, ObserveOff;
+        public MirSkinButton SkillModeOn, SkillModeOff;
+        public MirSkinButton SkillBarOn, SkillBarOff;
+        public MirSkinButton EffectOn, EffectOff;
+        public MirSkinButton DropViewOn, DropViewOff;
+        public MirSkinButton NameViewOn, NameViewOff;
+        public MirSkinButton HPViewOn, HPViewOff;
+        public MirSkinButton NewMoveOn, NewMoveOff;
+        public MirSkinButton ObserveOn, ObserveOff;
         public MirImageControl SoundBar, MusicSoundBar;
         public MirImageControl VolumeBar, MusicVolumeBar;
-        public MirButton CloseButton;
+        public MirSkinButton CloseButton;
 
-        public MirCheckBox AutoPotCheckBox, AutoCastCheckBox, ComboCheckBox;
-        public MirButton LangZhButton, LangEnButton;
+        public MirSkinCheckBox AutoPotCheckBox, AutoCastCheckBox, ComboCheckBox, AutoLootCheckBox;
+        public MirSkinButton LangZhButton, LangEnButton;
+        private static readonly float[] UiScalePresets = { 0.50f, 0.60f, 0.75f, 0.85f, 1.00f };
+        private readonly MirSkinButton[] _uiScaleButtons = new MirSkinButton[5];
+        private MirSkinCheckBox _retinaCheck, _nameViewCheck, _dropViewCheck, _effectCheck;
+        private MirSkinCheckBox _bgmMuteCheck, _sfxMuteCheck;
+        private MirSkinCheckBox _displayDamageCheck, _highlightTargetCheck, _targetDeadCheck, _duraViewCheck, _transparentChatCheck, _rememberAccountCheck;
         private MirLabel _hpPctLabel, _mpPctLabel;
         private MirSkinProgressBar _sfxBar, _bgmBar;
         private MirSkinTabBar _tabBar;
         private MirControl[] _tabPages = new MirControl[4];
-        private int _activeTab = 0;
+        private MirSkinButton[] _shortcutButtons = new MirSkinButton[8];
+        private int _activeTab;
+        private byte _lastNonZeroBgm = 65;
+        private byte _lastNonZeroSfx = 85;
+        private bool _previewMode;
+
+        private static readonly (string ZhAction, string EnAction, KeybindOptions? Option, string FallbackKey)[] QuickBinds =
+        {
+            ("打开随身背包", "Inventory", KeybindOptions.Inventory, "F9"),
+            ("打开角色属性", "Character", KeybindOptions.Equipment, "F10"),
+            ("打开武学技能", "Skills", KeybindOptions.Skills, "F11"),
+            ("打开任务日志", "Quest Log", KeybindOptions.Quests, "J"),
+            ("打开世界大地图", "Big Map", KeybindOptions.Bigmap, "B"),
+            ("切换迷你地图", "Mini Map", KeybindOptions.Minimap, "M"),
+            ("附近目标锁定", "Target Lock", null, "Tab"),
+            ("快捷拾取物品", "Quick Pickup", KeybindOptions.Pickup, "Space"),
+        };
 
         public OptionDialog()
         {
-            const int w = 486, h = 384;
+            const int w = 486, h = 520;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
             Visible = false;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("系统设置 · 画面 / 音效 / 辅助", "System Options"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("系统设置 · 画面 / 音效 / 快捷键", "System Options · Display / Audio / Keys");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             BeforeDraw += OptionPanel_BeforeDraw;
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             // 4 blueprint tabs via shared MirSkinTabBar
             _tabBar = new MirSkinTabBar
@@ -2258,10 +2608,10 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(c.Width - 8, 23),
             };
             _tabBar.SetTabs(
-                UiKitSkin.L("画面与操作", "Display"),
-                UiKitSkin.L("音频设置", "Audio"),
-                UiKitSkin.L("战斗辅助", "Combat Assist"),
-                UiKitSkin.L("语言与账号", "Language"));
+                UiKit.L("基础设置", "General"),
+                UiKit.L("画面与音效", "Display & Audio"),
+                UiKit.L("战斗辅助", "Combat Assist"),
+                UiKit.L("快捷键位", "Keybinds"));
             _tabBar.SelectedChanged += (o, idx) => SwitchTab(idx);
 
             for (int i = 0; i < 4; i++)
@@ -2269,155 +2619,330 @@ namespace Client.MirScenes.Dialogs
                 _tabPages[i] = new MirControl
                 {
                     Parent = this,
-                    Location = new Point(c.X + 4, c.Y + 33),
-                    Size = new Size(c.Width - 8, c.Height - 38),
+                    Location = new Point(c.X, c.Y + 34),
+                    Size = new Size(c.Width, c.Height - 38),
                     BackColour = Color.Transparent,
+                    DrawControlTexture = false,
                     Visible = i == 0,
                 };
             }
 
-            // === TAB 0: Display & Controls ===
+            // === TAB 0: General (1:1 BuildOptionDialogBlueprint + live UI Scale presets) ===
             var p0 = _tabPages[0];
-            _ = new MirSectionHeader { Parent = p0, Location = new Point(0, 2), Size = new Size(p0.Size.Width, 22), Text = UiKitSkin.L("画面表现与操控偏好", "Display & Gameplay Controls") };
-            var baseBox = new MirInsetBox { Parent = p0, Location = new Point(0, 28), Size = new Size(p0.Size.Width, p0.Size.Height - 32), NotControl = true };
-
-            (MirButton On, MirButton Off) AddTogglePair(int col, int row, string caption, string onText, string offText, Action onAct, Action offAct)
+            int y = 0;
+            _ = new MirSectionHeader { Parent = p0, Location = new Point(4, y), Size = new Size(c.Width - 8, 22), Text = UiKit.L("语言、缩放与画面渲染 (macOS 2x Retina)", "Language, UI Scale & Display (2x Retina)") };
+            var g1 = new MirInsetBox { Parent = p0, Location = new Point(4, y + 26), Size = new Size(c.Width - 8, 112), NotControl = true };
+            _ = new MirLabel
             {
-                int bx = 12 + col * 216;
-                int by = 18 + row * 44;
+                Parent = g1, AutoSize = false, Location = new Point(12, 10), Size = new Size(100, 16),
+                Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(228, 224, 212),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, OutLine = true, NotControl = true,
+                Text = UiKit.L("实时界面语言：", "UI Language:"),
+            };
+            LangZhButton = new MirSkinButton { Parent = g1, Location = new Point(114, 7), Size = new Size(86, 22), Text = "简体中文" };
+            LangZhButton.Click += (o, e) => SwitchLanguage("Chinese");
+            LangEnButton = new MirSkinButton { Parent = g1, Location = new Point(208, 7), Size = new Size(86, 22), Text = "English" };
+            LangEnButton.Click += (o, e) => SwitchLanguage("English");
+
+            _ = new MirLabel
+            {
+                Parent = g1, AutoSize = false, Location = new Point(12, 37), Size = new Size(100, 16),
+                Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(228, 224, 212),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, OutLine = true, NotControl = true,
+                Text = UiKit.L("界面缩放比例：", "UI Scale:"),
+            };
+            for (int i = 0; i < UiScalePresets.Length; i++)
+            {
+                float preset = UiScalePresets[i];
+                int pct = (int)MathF.Round(preset * 100f);
+                var sBtn = new MirSkinButton
+                {
+                    Parent = g1,
+                    Variant = MirButtonVariant.Slim,
+                    Location = new Point(114 + i * 62, 36),
+                    Size = new Size(56, 20),
+                    Text = $"{pct}%",
+                    Selected = MathF.Abs(Settings.UiScale - preset) < 0.03f,
+                };
+                sBtn.Click += (o, e) => ApplyUiScalePreset(preset);
+                _uiScaleButtons[i] = sBtn;
+            }
+
+            _retinaCheck = new MirSkinCheckBox { Parent = g1, Location = new Point(12, 66), Size = new Size(190, 18), Text = UiKit.L("2x Retina 高清图集与文字", "2x Retina HD Atlas & Text"), Checked = DXManager.DpiScale > 1.5f };
+            _retinaCheck.CheckedChanged += (o, e) =>
+            {
+                if (_previewMode) return;
+                GameScene.Scene?.ChatDialog?.ReceiveChat(
+                    UiKit.L("Retina 2x 渲染随客户端启动参数 (CRYSTAL_RETINA) 生效，当前帧率限制已同步。",
+                        "Retina 2x mode follows startup setting (CRYSTAL_RETINA)."), ChatType.Hint);
+            };
+            _nameViewCheck = new MirSkinCheckBox { Parent = g1, Location = new Point(220, 66), Size = new Size(196, 18), Text = UiKit.L("显示场景人物/怪物头顶名", "Show Character/Mob Names"), Checked = Settings.NameView };
+            _nameViewCheck.CheckedChanged += (o, e) => { if (!_previewMode) { Settings.NameView = _nameViewCheck.Checked; Settings.Save(); } };
+
+            _dropViewCheck = new MirSkinCheckBox { Parent = g1, Location = new Point(12, 86), Size = new Size(190, 18), Text = UiKit.L("始终显示地面掉落物品名", "Always Show Ground Drops"), Checked = Settings.DropView };
+            _dropViewCheck.CheckedChanged += (o, e) => { if (!_previewMode) { Settings.DropView = _dropViewCheck.Checked; Settings.Save(); } };
+
+            _effectCheck = new MirSkinCheckBox { Parent = g1, Location = new Point(220, 86), Size = new Size(196, 18), Text = UiKit.L("开启技能光效与昼夜光照", "Skill Effects & Day/Night Light"), Checked = Settings.Effect };
+            _effectCheck.CheckedChanged += (o, e) => { if (!_previewMode) { Settings.Effect = _effectCheck.Checked; Settings.Save(); } };
+
+            y += 144;
+            _ = new MirSectionHeader { Parent = p0, Location = new Point(4, y), Size = new Size(c.Width - 8, 22), Text = UiKit.L("Opus 音频音量", "Opus Audio Volume") };
+            var g2 = new MirInsetBox { Parent = p0, Location = new Point(4, y + 26), Size = new Size(c.Width - 8, 62), NotControl = true };
+            _ = new MirLabel
+            {
+                Parent = g2, AutoSize = false, Location = new Point(12, 11), Size = new Size(68, 16),
+                Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(220, 216, 206),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, OutLine = true, NotControl = true,
+                Text = UiKit.L("背景音乐", "BGM"),
+            };
+            _bgmBar = new MirSkinProgressBar { Parent = g2, Tone = MirProgressTone.Gold, Location = new Point(84, 11), Size = new Size(256, 16), Ratio = Settings.MusicVolume / 100f, LabelText = $"{Settings.MusicVolume}%" };
+            MusicSoundBar = new MirImageControl { Parent = g2, Location = _bgmBar.Location, Size = _bgmBar.Size, DrawImage = false, DrawControlTexture = false };
+            MusicSoundBar.MouseDown += MusicSoundBar_MouseMove;
+            MusicSoundBar.MouseMove += MusicSoundBar_MouseMove;
+            MusicVolumeBar = new MirImageControl { Parent = g2, DrawImage = false, Visible = false, NotControl = true };
+
+            _bgmMuteCheck = new MirSkinCheckBox { Parent = g2, Location = new Point(352, 10), Size = new Size(84, 18), Text = UiKit.L("静音", "Mute"), Checked = Settings.MusicVolume == 0 };
+            _bgmMuteCheck.CheckedChanged += (o, e) =>
+            {
+                if (_previewMode) return;
+                if (_bgmMuteCheck.Checked)
+                {
+                    if (Settings.MusicVolume > 0) _lastNonZeroBgm = Settings.MusicVolume;
+                    Settings.MusicVolume = 0;
+                }
+                else
+                {
+                    Settings.MusicVolume = _lastNonZeroBgm > 0 ? _lastNonZeroBgm : (byte)65;
+                }
+                Settings.Save();
+            };
+
+            _ = new MirLabel
+            {
+                Parent = g2, AutoSize = false, Location = new Point(12, 38), Size = new Size(68, 16),
+                Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(220, 216, 206),
+                DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, OutLine = true, NotControl = true,
+                Text = UiKit.L("技能音效", "SFX"),
+            };
+            _sfxBar = new MirSkinProgressBar { Parent = g2, Tone = MirProgressTone.Mp, Location = new Point(84, 38), Size = new Size(256, 16), Ratio = Settings.Volume / 100f, LabelText = $"{Settings.Volume}%" };
+            SoundBar = new MirImageControl { Parent = g2, Location = _sfxBar.Location, Size = _sfxBar.Size, DrawImage = false, DrawControlTexture = false };
+            SoundBar.MouseDown += SoundBar_MouseMove;
+            SoundBar.MouseMove += SoundBar_MouseMove;
+            VolumeBar = new MirImageControl { Parent = g2, DrawImage = false, Visible = false, NotControl = true };
+
+            _sfxMuteCheck = new MirSkinCheckBox { Parent = g2, Location = new Point(352, 37), Size = new Size(84, 18), Text = UiKit.L("静音", "Mute"), Checked = Settings.Volume == 0 };
+            _sfxMuteCheck.CheckedChanged += (o, e) =>
+            {
+                if (_previewMode) return;
+                if (_sfxMuteCheck.Checked)
+                {
+                    if (Settings.Volume > 0) _lastNonZeroSfx = Settings.Volume;
+                    Settings.Volume = 0;
+                }
+                else
+                {
+                    Settings.Volume = _lastNonZeroSfx > 0 ? _lastNonZeroSfx : (byte)85;
+                }
+                Settings.Save();
+            };
+
+            y += 94;
+            _ = new MirSectionHeader { Parent = p0, Location = new Point(4, y), Size = new Size(c.Width - 8, 22), Text = UiKit.L("常用快捷键总览", "Common Keybinds Overview") };
+            var g3 = new MirInsetBox { Parent = p0, Location = new Point(4, y + 26), Size = new Size(c.Width - 8, 118), NotControl = true };
+            for (int i = 0; i < QuickBinds.Length; i++)
+            {
+                int col = i % 2;
+                int row = i / 2;
+                int bx = 12 + col * 220;
+                int by = 8 + row * 27;
                 _ = new MirLabel
                 {
-                    Parent = baseBox, AutoSize = false, Location = new Point(bx, by), Size = new Size(106, 24),
+                    Parent = g3, AutoSize = false, Location = new Point(bx, by + 2), Size = new Size(120, 16),
+                    Font = new Font(Settings.FontName, 8F), ForeColour = Color.FromArgb(222, 218, 208),
+                    DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, OutLine = true, NotControl = true,
+                    Text = UiKit.L(QuickBinds[i].ZhAction, QuickBinds[i].EnAction),
+                };
+                var btn = new MirSkinButton
+                {
+                    Parent = g3,
+                    Variant = MirButtonVariant.Slim,
+                    Location = new Point(bx + 126, by),
+                    Size = new Size(68, 20),
+                    Text = ResolveKeybindLabel(QuickBinds[i].Option, QuickBinds[i].FallbackKey),
+                };
+                btn.Click += (o, e) =>
+                {
+                    if (GameScene.Scene?.KeyboardLayoutDialog != null)
+                        GameScene.Scene.KeyboardLayoutDialog.Show();
+                };
+                _shortcutButtons[i] = btn;
+            }
+
+            // === TAB 1: Advanced Display & Controls ===
+            var p1 = _tabPages[1];
+            _ = new MirSectionHeader { Parent = p1, Location = new Point(4, 0), Size = new Size(c.Width - 8, 22), Text = UiKit.L("操控模式与界面细节", "Controls & Interface Preferences") };
+            var advBox = new MirInsetBox { Parent = p1, Location = new Point(4, 26), Size = new Size(c.Width - 8, 198), NotControl = true };
+
+            (MirSkinButton On, MirSkinButton Off) AddTogglePair(int col, int row, string caption, string onText, string offText, Action onAct, Action offAct)
+            {
+                int bx = 12 + col * 218;
+                int by = 14 + row * 44;
+                _ = new MirLabel
+                {
+                    Parent = advBox, AutoSize = false, Location = new Point(bx, by), Size = new Size(106, 24),
                     DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
-                    Font = new Font(Settings.FontName, 8.5F), ForeColour = UiKitSkin.WarmBodyColour, OutLine = true, NotControl = true,
+                    Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.WarmBodyColour, OutLine = true, NotControl = true,
                     Text = caption,
                 };
-                var bOn = UiKitSkin.CreateButton(baseBox, new Point(bx + 108, by + 1), new Size(46, 22), onText, MirButtonVariant.Slim, onAct);
-                var bOff = UiKitSkin.CreateButton(baseBox, new Point(bx + 158, by + 1), new Size(46, 22), offText, MirButtonVariant.Slim, offAct);
+                var bOn = new MirSkinButton { Parent = advBox, Variant = MirButtonVariant.Slim, Location = new Point(bx + 108, by + 1), Size = new Size(46, 22), Text = onText };
+                bOn.Click += (o, e) => onAct();
+                var bOff = new MirSkinButton { Parent = advBox, Variant = MirButtonVariant.Slim, Location = new Point(bx + 158, by + 1), Size = new Size(46, 22), Text = offText };
+                bOff.Click += (o, e) => offAct();
                 return (bOn, bOff);
             }
 
-            (SkillModeOn, SkillModeOff) = AddTogglePair(0, 0, UiKitSkin.L("技能切换键", "Skill Mode"), "~", "Ctrl",
-                () => GameScene.Scene.ChangeSkillMode(false), () => GameScene.Scene.ChangeSkillMode(true));
-            (SkillBarOn, SkillBarOff) = AddTogglePair(1, 0, UiKitSkin.L("快捷技能栏", "Skill Bar"), UiKitSkin.L("开", "On"), UiKitSkin.L("关", "Off"),
+            (SkillModeOn, SkillModeOff) = AddTogglePair(0, 0, UiKit.L("技能切换键", "Skill Mode"), "~", "Ctrl",
+                () => GameScene.Scene?.ChangeSkillMode(false), () => GameScene.Scene?.ChangeSkillMode(true));
+            (SkillBarOn, SkillBarOff) = AddTogglePair(1, 0, UiKit.L("快捷技能栏", "Skill Bar"), UiKit.L("开", "On"), UiKit.L("关", "Off"),
                 () => Settings.SkillBar = true, () => Settings.SkillBar = false);
-            (EffectOn, EffectOff) = AddTogglePair(0, 1, UiKitSkin.L("技能特效", "Effects"), UiKitSkin.L("开", "On"), UiKitSkin.L("关", "Off"),
+            (EffectOn, EffectOff) = AddTogglePair(0, 1, UiKit.L("技能特效", "Effects"), UiKit.L("开", "On"), UiKit.L("关", "Off"),
                 () => Settings.Effect = true, () => Settings.Effect = false);
-            (DropViewOn, DropViewOff) = AddTogglePair(1, 1, UiKitSkin.L("地面物品名", "Drop Names"), UiKitSkin.L("开", "On"), UiKitSkin.L("关", "Off"),
+            (DropViewOn, DropViewOff) = AddTogglePair(1, 1, UiKit.L("地面物品名", "Drop Names"), UiKit.L("开", "On"), UiKit.L("关", "Off"),
                 () => Settings.DropView = true, () => Settings.DropView = false);
-            (NameViewOn, NameViewOff) = AddTogglePair(0, 2, UiKitSkin.L("显示角色名", "Char Names"), UiKitSkin.L("开", "On"), UiKitSkin.L("关", "Off"),
+            (NameViewOn, NameViewOff) = AddTogglePair(0, 2, UiKit.L("显示角色名", "Char Names"), UiKit.L("开", "On"), UiKit.L("关", "Off"),
                 () => Settings.NameView = true, () => Settings.NameView = false);
-            (HPViewOn, HPViewOff) = AddTogglePair(1, 2, UiKitSkin.L("血量显示", "HP View"), UiKitSkin.L("模式1", "M1"), UiKitSkin.L("模式2", "M2"),
-                () => { Settings.HPView = true; GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HpMpMode1), ChatType.Hint); },
-                () => { Settings.HPView = false; GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HpMpMode2), ChatType.Hint); });
-            (ObserveOn, ObserveOff) = AddTogglePair(0, 3, UiKitSkin.L("允许观战", "Observe"), UiKitSkin.L("开", "On"), UiKitSkin.L("关", "Off"),
+            (HPViewOn, HPViewOff) = AddTogglePair(1, 2, UiKit.L("血量显示", "HP View"), UiKit.L("模式1", "M1"), UiKit.L("模式2", "M2"),
+                () => { Settings.HPView = true; GameScene.Scene?.ChatDialog?.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HpMpMode1), ChatType.Hint); },
+                () => { Settings.HPView = false; GameScene.Scene?.ChatDialog?.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HpMpMode2), ChatType.Hint); });
+            (ObserveOn, ObserveOff) = AddTogglePair(0, 3, UiKit.L("允许观战", "Observe"), UiKit.L("开", "On"), UiKit.L("关", "Off"),
                 () => ToggleObserve(true), () => ToggleObserve(false));
-            (NewMoveOn, NewMoveOff) = AddTogglePair(1, 3, UiKitSkin.L("移动方式", "Movement"), UiKitSkin.L("新版", "New"), UiKitSkin.L("经典", "Old"),
-                () => { Settings.NewMove = true; GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NewMovementStyle), ChatType.Hint); },
-                () => { Settings.NewMove = false; GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OldMovementStyle), ChatType.Hint); });
+            (NewMoveOn, NewMoveOff) = AddTogglePair(1, 3, UiKit.L("移动方式", "Movement"), UiKit.L("新版", "New"), UiKit.L("经典", "Old"),
+                () => { Settings.NewMove = true; GameScene.Scene?.ChatDialog?.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NewMovementStyle), ChatType.Hint); },
+                () => { Settings.NewMove = false; GameScene.Scene?.ChatDialog?.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OldMovementStyle), ChatType.Hint); });
 
-            // === TAB 1: Audio ===
-            var p1 = _tabPages[1];
-            _ = new MirSectionHeader { Parent = p1, Location = new Point(0, 2), Size = new Size(p1.Size.Width, 22), Text = UiKitSkin.L("音量调节 (拖动滑条实时生效)", "Audio Volume Controls") };
-            var audioBox = new MirInsetBox { Parent = p1, Location = new Point(0, 28), Size = new Size(p1.Size.Width, p1.Size.Height - 32), NotControl = true };
-
-            _ = new MirLabel { Parent = audioBox, AutoSize = false, Location = new Point(16, 26), Size = new Size(88, 22), ForeColour = UiKitSkin.WarmBodyColour, Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKitSkin.L("游戏音效", "SFX Volume") };
-            _sfxBar = new MirSkinProgressBar { Parent = audioBox, Style = MirProgressStyle.Standard, Tone = MirProgressTone.Gold, Location = new Point(110, 26), Size = new Size(audioBox.Size.Width - 130, 22) };
-            SoundBar = new MirImageControl { Parent = audioBox, Location = _sfxBar.Location, Size = _sfxBar.Size, DrawImage = false, DrawControlTexture = false };
-            SoundBar.MouseDown += SoundBar_MouseMove;
-            SoundBar.MouseMove += SoundBar_MouseMove;
-            VolumeBar = new MirImageControl { Parent = audioBox, DrawImage = false, Visible = false, NotControl = true };
-
-            _ = new MirLabel { Parent = audioBox, AutoSize = false, Location = new Point(16, 72), Size = new Size(88, 22), ForeColour = UiKitSkin.WarmBodyColour, Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKitSkin.L("背景音乐", "BGM Volume") };
-            _bgmBar = new MirSkinProgressBar { Parent = audioBox, Style = MirProgressStyle.Standard, Tone = MirProgressTone.Xp, Location = new Point(110, 72), Size = new Size(audioBox.Size.Width - 130, 22) };
-            MusicSoundBar = new MirImageControl { Parent = audioBox, Location = _bgmBar.Location, Size = _bgmBar.Size, DrawImage = false, DrawControlTexture = false };
-            MusicSoundBar.MouseDown += MusicSoundBar_MouseMove;
-            MusicSoundBar.MouseMove += MusicSoundBar_MouseMove;
-            MusicVolumeBar = new MirImageControl { Parent = audioBox, DrawImage = false, Visible = false, NotControl = true };
-
-            _ = new MirLabel
-            {
-                Parent = audioBox, AutoSize = false, Location = new Point(16, 126), Size = new Size(audioBox.Size.Width - 32, 48),
-                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("提示：点击或拖动上方音量条可即时调整音效与背景音乐音量，支持 Opus 原生音频解码。", "Click or drag the bars above to adjust SFX and BGM volumes in real time."),
-            };
+            _ = new MirSectionHeader { Parent = p1, Location = new Point(4, 232), Size = new Size(c.Width - 8, 22), Text = UiKit.L("额外画面与账号偏好", "Additional Display & Account Options") };
+            var extraBox = new MirInsetBox { Parent = p1, Location = new Point(4, 258), Size = new Size(c.Width - 8, 114), NotControl = true };
+            _displayDamageCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(12, 14), Size = new Size(196, 18), Text = UiKit.L("显示飘字伤害数字", "Show Damage Numbers"), Checked = Settings.DisplayDamage };
+            _displayDamageCheck.CheckedChanged += (o, e) => { Settings.DisplayDamage = _displayDamageCheck.Checked; Settings.Save(); };
+            _highlightTargetCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(220, 14), Size = new Size(196, 18), Text = UiKit.L("高亮当前选中目标", "Highlight Target"), Checked = Settings.HighlightTarget };
+            _highlightTargetCheck.CheckedChanged += (o, e) => { Settings.HighlightTarget = _highlightTargetCheck.Checked; Settings.Save(); };
+            _targetDeadCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(12, 44), Size = new Size(196, 18), Text = UiKit.L("允许选中死亡怪物尸体", "Allow Targeting Dead Mobs"), Checked = Settings.TargetDead };
+            _targetDeadCheck.CheckedChanged += (o, e) => { Settings.TargetDead = _targetDeadCheck.Checked; Settings.Save(); };
+            _duraViewCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(220, 44), Size = new Size(196, 18), Text = UiKit.L("持续显示装备耐久提示", "Always Show Durability"), Checked = Settings.DuraView };
+            _duraViewCheck.CheckedChanged += (o, e) => { Settings.DuraView = _duraViewCheck.Checked; Settings.Save(); };
+            _transparentChatCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(12, 74), Size = new Size(196, 18), Text = UiKit.L("半透明聊天背景", "Transparent Chat"), Checked = Settings.TransparentChat };
+            _transparentChatCheck.CheckedChanged += (o, e) => { Settings.TransparentChat = _transparentChatCheck.Checked; Settings.Save(); };
+            _rememberAccountCheck = new MirSkinCheckBox { Parent = extraBox, Location = new Point(220, 74), Size = new Size(196, 18), Text = UiKit.L("记住上次登录账号", "Remember Login Account"), Checked = Settings.RememberAccount };
+            _rememberAccountCheck.CheckedChanged += (o, e) => { Settings.RememberAccount = _rememberAccountCheck.Checked; Settings.Save(); };
 
             // === TAB 2: Combat Assist ===
             var p2 = _tabPages[2];
-            _ = new MirSectionHeader { Parent = p2, Location = new Point(0, 2), Size = new Size(p2.Size.Width, 22), Text = UiKitSkin.L("客户端战斗辅助 (自动喝药 / 自动蓄力 / 连击)", "Combat Assist (Auto-Potion / Auto-Buff / Combo)") };
-            var assistBox = new MirInsetBox { Parent = p2, Location = new Point(0, 28), Size = new Size(p2.Size.Width, p2.Size.Height - 32), NotControl = true };
+            _ = new MirSectionHeader { Parent = p2, Location = new Point(4, 0), Size = new Size(c.Width - 8, 22), Text = UiKit.L("客户端战斗辅助 (自动喝药 / 拾取 / 蓄力 / 连击)", "Combat Assist (Auto-Pot / Loot / Buff / Combo)") };
+            var assistBox = new MirInsetBox { Parent = p2, Location = new Point(4, 26), Size = new Size(c.Width - 8, 346), NotControl = true };
 
-            AutoPotCheckBox = UiKitSkin.CreateCheckBox(assistBox, new Point(16, 18), new Size(140, 20), UiKitSkin.L("启用自动喝药", "Auto-Potion"), Settings.AutoPotEnabled);
-            AutoPotCheckBox.Click += (o, e) => { Settings.AutoPotEnabled = AutoPotCheckBox.Checked; Settings.Save(); };
+            AutoPotCheckBox = new MirSkinCheckBox { Parent = assistBox, Location = new Point(16, 18), Size = new Size(190, 20), Text = UiKit.L("启用自动喝药", "Auto-Potion"), Checked = Settings.AutoPotEnabled };
+            AutoPotCheckBox.CheckedChanged += (o, e) => { Settings.AutoPotEnabled = AutoPotCheckBox.Checked; Settings.Save(); };
 
-            AutoCastCheckBox = UiKitSkin.CreateCheckBox(assistBox, new Point(168, 18), new Size(140, 20), UiKitSkin.L("自动蓄力/护盾", "Auto-Buff"), Settings.AutoCastEnabled);
-            AutoCastCheckBox.Click += (o, e) => { Settings.AutoCastEnabled = AutoCastCheckBox.Checked; Settings.Save(); };
+            AutoLootCheckBox = new MirSkinCheckBox { Parent = assistBox, Location = new Point(220, 18), Size = new Size(190, 20), Text = UiKit.L("自动拾取地面战利品", "Auto-Loot Drops"), Checked = Settings.AutoLoot };
+            AutoLootCheckBox.CheckedChanged += (o, e) => { Settings.AutoLoot = AutoLootCheckBox.Checked; Settings.Save(); };
 
-            ComboCheckBox = UiKitSkin.CreateCheckBox(assistBox, new Point(316, 18), new Size(120, 20), UiKitSkin.L("自动连击", "Auto-Combo"), Settings.ComboEnabled);
-            ComboCheckBox.Click += (o, e) => { Settings.ComboEnabled = ComboCheckBox.Checked; Settings.Save(); };
+            AutoCastCheckBox = new MirSkinCheckBox { Parent = assistBox, Location = new Point(16, 46), Size = new Size(190, 20), Text = UiKit.L("自动蓄力/护盾", "Auto-Buff"), Checked = Settings.AutoCastEnabled };
+            AutoCastCheckBox.CheckedChanged += (o, e) => { Settings.AutoCastEnabled = AutoCastCheckBox.Checked; Settings.Save(); };
 
-            _ = new MirDivider { Parent = assistBox, Location = new Point(12, 48), Size = new Size(assistBox.Size.Width - 24, 6), NotControl = true };
+            ComboCheckBox = new MirSkinCheckBox { Parent = assistBox, Location = new Point(220, 46), Size = new Size(190, 20), Text = UiKit.L("自动技能连击", "Auto-Combo"), Checked = Settings.ComboEnabled };
+            ComboCheckBox.CheckedChanged += (o, e) => { Settings.ComboEnabled = ComboCheckBox.Checked; Settings.Save(); };
 
-            _ = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(16, 64), Size = new Size(116, 22), ForeColour = Color.FromArgb(255, 176, 166), Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKitSkin.L("自动喝红阈值", "HP Threshold") };
-            _ = UiKitSkin.CreateButton(assistBox, new Point(138, 63), new Size(28, 22), "−", MirButtonVariant.Slim, () => { Settings.AutoPotHpPercent = Math.Clamp(Settings.AutoPotHpPercent - 5, 10, 90); Settings.Save(); });
-            _hpPctLabel = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(170, 64), Size = new Size(52, 22), DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = UiKitSkin.GoldValueColour, OutLine = true, NotControl = true };
-            _ = UiKitSkin.CreateButton(assistBox, new Point(226, 63), new Size(28, 22), "+", MirButtonVariant.Slim, () => { Settings.AutoPotHpPercent = Math.Clamp(Settings.AutoPotHpPercent + 5, 10, 90); Settings.Save(); });
+            _ = new MirDivider { Parent = assistBox, Location = new Point(12, 78), Size = new Size(assistBox.Size.Width - 24, 6), NotControl = true };
 
-            _ = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(16, 100), Size = new Size(116, 22), ForeColour = Color.FromArgb(156, 204, 255), Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKitSkin.L("自动喝蓝阈值", "MP Threshold") };
-            _ = UiKitSkin.CreateButton(assistBox, new Point(138, 99), new Size(28, 22), "−", MirButtonVariant.Slim, () => { Settings.AutoPotMpPercent = Math.Clamp(Settings.AutoPotMpPercent - 5, 10, 90); Settings.Save(); });
-            _mpPctLabel = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(170, 100), Size = new Size(52, 22), DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = UiKitSkin.CreditValueColour, OutLine = true, NotControl = true };
-            _ = UiKitSkin.CreateButton(assistBox, new Point(226, 99), new Size(28, 22), "+", MirButtonVariant.Slim, () => { Settings.AutoPotMpPercent = Math.Clamp(Settings.AutoPotMpPercent + 5, 10, 90); Settings.Save(); });
+            _ = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(16, 96), Size = new Size(116, 22), ForeColour = Color.FromArgb(255, 176, 166), Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKit.L("自动喝红阈值", "HP Threshold") };
+            var hpMinus = new MirSkinButton { Parent = assistBox, Variant = MirButtonVariant.Slim, Location = new Point(138, 95), Size = new Size(28, 22), Text = "−" };
+            hpMinus.Click += (o, e) => { Settings.AutoPotHpPercent = Math.Clamp(Settings.AutoPotHpPercent - 5, 10, 90); Settings.Save(); };
+            _hpPctLabel = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(170, 96), Size = new Size(52, 22), DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = UiKit.GoldValueColour, OutLine = true, NotControl = true };
+            var hpPlus = new MirSkinButton { Parent = assistBox, Variant = MirButtonVariant.Slim, Location = new Point(226, 95), Size = new Size(28, 22), Text = "+" };
+            hpPlus.Click += (o, e) => { Settings.AutoPotHpPercent = Math.Clamp(Settings.AutoPotHpPercent + 5, 10, 90); Settings.Save(); };
+
+            _ = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(16, 134), Size = new Size(116, 22), ForeColour = Color.FromArgb(156, 204, 255), Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKit.L("自动喝蓝阈值", "MP Threshold") };
+            var mpMinus = new MirSkinButton { Parent = assistBox, Variant = MirButtonVariant.Slim, Location = new Point(138, 133), Size = new Size(28, 22), Text = "−" };
+            mpMinus.Click += (o, e) => { Settings.AutoPotMpPercent = Math.Clamp(Settings.AutoPotMpPercent - 5, 10, 90); Settings.Save(); };
+            _mpPctLabel = new MirLabel { Parent = assistBox, AutoSize = false, Location = new Point(170, 134), Size = new Size(52, 22), DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, Font = new Font(Settings.FontName, 9F, FontStyle.Bold), ForeColour = UiKit.CreditValueColour, OutLine = true, NotControl = true };
+            var mpPlus = new MirSkinButton { Parent = assistBox, Variant = MirButtonVariant.Slim, Location = new Point(226, 133), Size = new Size(28, 22), Text = "+" };
+            mpPlus.Click += (o, e) => { Settings.AutoPotMpPercent = Math.Clamp(Settings.AutoPotMpPercent + 5, 10, 90); Settings.Save(); };
 
             _ = new MirLabel
             {
-                Parent = assistBox, AutoSize = false, Location = new Point(16, 140), Size = new Size(assistBox.Size.Width - 32, 48),
-                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("说明：自动喝药将优先使用快捷腰带(1-6)中的恢复药水，随后自动查找随身包裹内最佳红/蓝药水；技能连击顺序可在「角色 -> 武学技能 -> 连击配置」中定制。", "Auto-Potion uses belt (1-6) potions first then searches inventory. Configure skill combos in Character -> Skills -> Combo."),
+                Parent = assistBox, AutoSize = false, Location = new Point(16, 180), Size = new Size(assistBox.Size.Width - 32, 84),
+                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("说明：自动喝药将优先使用快捷腰带(1-6)中的恢复药水，随后自动查找随身包裹内最佳红/蓝药水；技能连击顺序可在「角色 -> 武学技能 -> 连击配置」中定制。", "Auto-Potion uses belt (1-6) potions first then searches inventory. Configure skill combos in Character -> Skills -> Combo."),
             };
 
-            // === TAB 3: Language & Account ===
+            // === TAB 3: Keybinds ===
             var p3 = _tabPages[3];
-            _ = new MirSectionHeader { Parent = p3, Location = new Point(0, 2), Size = new Size(p3.Size.Width, 22), Text = UiKitSkin.L("实时双语切换与账号选项", "Live Bilingual Switch & Account") };
-            var langBox = new MirInsetBox { Parent = p3, Location = new Point(0, 28), Size = new Size(p3.Size.Width, p3.Size.Height - 32), NotControl = true };
-
-            _ = new MirLabel { Parent = langBox, AutoSize = false, Location = new Point(16, 22), Size = new Size(100, 24), ForeColour = UiKitSkin.WarmBodyColour, Font = new Font(Settings.FontName, 8.5F), OutLine = true, NotControl = true, Text = UiKitSkin.L("当前语言", "UI Language") };
-            LangZhButton = UiKitSkin.CreateButton(langBox, new Point(120, 22), new Size(112, 26), "简体中文", MirButtonVariant.Standard, () => SwitchLanguage("Chinese"));
-            LangEnButton = UiKitSkin.CreateButton(langBox, new Point(242, 22), new Size(112, 26), "English", MirButtonVariant.Standard, () => SwitchLanguage("English"));
-
-            var remCheck = UiKitSkin.CreateCheckBox(langBox, new Point(16, 68), new Size(220, 20), UiKitSkin.L("记住上次登录账号", "Remember Login Account"), Settings.RememberAccount);
-            remCheck.Click += (o, e) => { Settings.RememberAccount = remCheck.Checked; Settings.Save(); };
-
+            _ = new MirSectionHeader { Parent = p3, Location = new Point(4, 0), Size = new Size(c.Width - 8, 22), Text = UiKit.L("自定义快捷键与按键方案", "Custom Keybinds & Controls") };
+            var keyBox = new MirInsetBox { Parent = p3, Location = new Point(4, 26), Size = new Size(c.Width - 8, 346), NotControl = true };
             _ = new MirLabel
             {
-                Parent = langBox, AutoSize = false, Location = new Point(16, 108), Size = new Size(langBox.Size.Width - 32, 64),
-                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("切换语言后将实时同步服务端物品、NPC、任务和导航图文本，无需断线重连。", "Switching language live-syncs items, NPCs, quests, and navigation graph without reconnecting."),
+                Parent = keyBox, AutoSize = false, Location = new Point(16, 18), Size = new Size(keyBox.Size.Width - 32, 60),
+                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8.5F), ForeColour = UiKit.WarmBodyColour, OutLine = true, NotControl = true,
+                Text = UiKit.L("点击下方按钮可打开完整快捷键配置面板，自由修改背包、技能栏、大地图、拾取与战斗模式等所有按键绑定。", "Open the full Keybinds dialog below to customize every gameplay, skill bar, map, and UI shortcut."),
+            };
+            var openKeysBtn = new MirSkinButton { Parent = keyBox, Variant = MirButtonVariant.Hero, Location = new Point(16, 92), Size = new Size(210, 33), Text = UiKit.L("打开完整快捷键面板", "Open Keybind Editor") };
+            openKeysBtn.Click += (o, e) =>
+            {
+                if (GameScene.Scene?.KeyboardLayoutDialog != null)
+                    GameScene.Scene.KeyboardLayoutDialog.Show();
             };
 
             SwitchTab(0);
 
-            // Footer buttons
-            _ = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(96, 22), UiKitSkin.L("快捷键设置", "Keybinds"), MirButtonVariant.Standard, () =>
-            {
-                if (GameScene.Scene.KeyboardLayoutDialog.Visible) GameScene.Scene.KeyboardLayoutDialog.Hide();
-                else GameScene.Scene.KeyboardLayoutDialog.Show();
-            });
-            _ = UiKitSkin.CreateButton(this, new Point(f.X + 106, f.Y + 1), new Size(88, 22), UiKitSkin.L("恢复默认", "Defaults"), MirButtonVariant.Standard, () =>
+            // Footer buttons (exact BuildOptionDialogBlueprint coordinates)
+            var defBtn = new MirSkinButton { Parent = this, Location = new Point(f.X + 4, f.Y + 1), Size = new Size(92, 22), Text = UiKit.L("恢复默认", "Defaults") };
+            defBtn.Click += (o, e) =>
             {
                 Settings.Effect = true;
                 Settings.DropView = true;
                 Settings.NameView = true;
                 Settings.HPView = true;
-                Settings.SkillBar = true;
+                Settings.SkillBar = false;
+                Settings.UiScale = Settings.DefaultUiScale;
                 Settings.AutoPotEnabled = false;
                 Settings.AutoPotHpPercent = 55;
                 Settings.AutoPotMpPercent = 35;
                 Settings.AutoCastEnabled = false;
+                Settings.AutoLoot = false;
                 Settings.ComboEnabled = false;
                 Settings.Save();
-            });
-            _ = UiKitSkin.CreateButton(this, new Point(f.X + 200, f.Y + 1), new Size(88, 22), UiKitSkin.L("切换角色", "Log Out"), MirButtonVariant.Accent, () => GameScene.Scene.LogOut());
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 96, f.Y + 1), new Size(92, 22), UiKitSkin.L("保存并关闭", "Save & Close"), MirButtonVariant.Standard, () => { Settings.Save(); Hide(); });
+                GameScene.Scene?.ApplyUiScaleLayout();
+            };
+
+            var logoutBtn = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 102, f.Y + 1), Size = new Size(92, 22), Text = UiKit.L("切换角色", "Log Out") };
+            logoutBtn.Click += (o, e) => GameScene.Scene?.LogOut();
+
+            var saveBtn = new MirSkinButton { Parent = this, Location = new Point(f.Right - 178, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("保存设置", "Save") };
+            saveBtn.Click += (o, e) =>
+            {
+                Settings.Save();
+                GameScene.Scene?.ChatDialog?.ReceiveChat(UiKit.L("系统设置已保存。", "Settings saved."), ChatType.Hint);
+            };
+
+            var closeBtn = new MirSkinButton { Parent = this, Location = new Point(f.Right - 86, f.Y + 1), Size = new Size(82, 22), Text = UiKit.L("关 闭", "Close") };
+            closeBtn.Click += (o, e) => Hide();
+        }
+
+        private static string ResolveKeybindLabel(KeybindOptions? option, string fallback)
+        {
+            if (option.HasValue && CMain.InputKeys != null)
+            {
+                string key = CMain.InputKeys.GetKey(option.Value);
+                if (!string.IsNullOrWhiteSpace(key))
+                    return key;
+            }
+            return fallback;
+        }
+
+        public override void Show()
+        {
+            _previewMode = false;
+            base.Show();
         }
 
         private void SwitchTab(int idx)
@@ -2429,8 +2954,31 @@ namespace Client.MirScenes.Dialogs
                 _tabPages[i].Visible = i == _activeTab;
         }
 
+        private void ApplyUiScalePreset(float preset)
+        {
+            if (_previewMode)
+            {
+                for (int i = 0; i < _uiScaleButtons.Length; i++)
+                    if (_uiScaleButtons[i] != null)
+                        _uiScaleButtons[i].Selected = MathF.Abs(UiScalePresets[i] - preset) < 0.03f;
+                return;
+            }
+            Settings.UiScale = preset;
+            Settings.Save();
+            GameScene.Scene?.ApplyUiScaleLayout();
+            for (int i = 0; i < _uiScaleButtons.Length; i++)
+                if (_uiScaleButtons[i] != null)
+                    _uiScaleButtons[i].Selected = MathF.Abs(UiScalePresets[i] - Settings.UiScale) < 0.03f;
+        }
+
         private void SwitchLanguage(string lang)
         {
+            if (_previewMode)
+            {
+                LangZhButton.Selected = string.Equals(lang, "Chinese", StringComparison.OrdinalIgnoreCase);
+                LangEnButton.Selected = !LangZhButton.Selected;
+                return;
+            }
             if (string.Equals(Settings.Language, lang, StringComparison.OrdinalIgnoreCase)) return;
             Settings.Language = lang;
             GameLanguage.LoadClientLanguage(Settings.Language);
@@ -2460,58 +3008,118 @@ namespace Client.MirScenes.Dialogs
         {
             if (e.Button != MouseButtons.Left || SoundBar != ActiveControl) return;
             Point p = e.Location.Subtract(SoundBar.DisplayLocation);
-            Settings.Volume = (byte)Math.Clamp((int)(p.X / (double)Math.Max(1, SoundBar.Size.Width) * 100), 0, 100);
+            byte vol = (byte)Math.Clamp((int)(p.X / (double)Math.Max(1, SoundBar.Size.Width) * 100), 0, 100);
+            if (_previewMode)
+            {
+                _sfxBar.Ratio = vol / 100f;
+                _sfxBar.LabelText = $"{vol}%";
+                return;
+            }
+            Settings.Volume = vol;
+            if (vol > 0) _lastNonZeroSfx = vol;
         }
 
         private void MusicSoundBar_MouseMove(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || MusicSoundBar != ActiveControl) return;
             Point p = e.Location.Subtract(MusicSoundBar.DisplayLocation);
-            Settings.MusicVolume = (byte)Math.Clamp((int)(p.X / (double)Math.Max(1, MusicSoundBar.Size.Width) * 100), 0, 100);
+            byte vol = (byte)Math.Clamp((int)(p.X / (double)Math.Max(1, MusicSoundBar.Size.Width) * 100), 0, 100);
+            if (_previewMode)
+            {
+                _bgmBar.Ratio = vol / 100f;
+                _bgmBar.LabelText = $"{vol}%";
+                return;
+            }
+            Settings.MusicVolume = vol;
+            if (vol > 0) _lastNonZeroBgm = vol;
         }
 
         private void OptionPanel_BeforeDraw(object sender, EventArgs e)
         {
-            SkillModeOn.UiKitSelected = Settings.SkillMode;
-            SkillModeOff.UiKitSelected = !Settings.SkillMode;
-            SkillBarOn.UiKitSelected = Settings.SkillBar;
-            SkillBarOff.UiKitSelected = !Settings.SkillBar;
-            EffectOn.UiKitSelected = Settings.Effect;
-            EffectOff.UiKitSelected = !Settings.Effect;
-            DropViewOn.UiKitSelected = Settings.DropView;
-            DropViewOff.UiKitSelected = !Settings.DropView;
-            NameViewOn.UiKitSelected = Settings.NameView;
-            NameViewOff.UiKitSelected = !Settings.NameView;
-            HPViewOn.UiKitSelected = Settings.HPView;
-            HPViewOff.UiKitSelected = !Settings.HPView;
-            NewMoveOn.UiKitSelected = Settings.NewMove;
-            NewMoveOff.UiKitSelected = !Settings.NewMove;
-            ObserveOn.UiKitSelected = GameScene.AllowObserve;
-            ObserveOff.UiKitSelected = !GameScene.AllowObserve;
+            if (_previewMode) return;
+
+            SkillModeOn.Selected = !Settings.SkillMode;
+            SkillModeOff.Selected = Settings.SkillMode;
+            SkillBarOn.Selected = Settings.SkillBar;
+            SkillBarOff.Selected = !Settings.SkillBar;
+            EffectOn.Selected = Settings.Effect;
+            EffectOff.Selected = !Settings.Effect;
+            DropViewOn.Selected = Settings.DropView;
+            DropViewOff.Selected = !Settings.DropView;
+            NameViewOn.Selected = Settings.NameView;
+            NameViewOff.Selected = !Settings.NameView;
+            HPViewOn.Selected = Settings.HPView;
+            HPViewOff.Selected = !Settings.HPView;
+            NewMoveOn.Selected = Settings.NewMove;
+            NewMoveOff.Selected = !Settings.NewMove;
+            ObserveOn.Selected = GameScene.AllowObserve;
+            ObserveOff.Selected = !GameScene.AllowObserve;
+
+            _nameViewCheck.Checked = Settings.NameView;
+            _dropViewCheck.Checked = Settings.DropView;
+            _effectCheck.Checked = Settings.Effect;
 
             _sfxBar.Ratio = Settings.Volume / 100f;
             _sfxBar.LabelText = $"{Settings.Volume}%";
             SoundBar.Hint = $"{Settings.Volume}%";
+            _sfxMuteCheck.Checked = Settings.Volume == 0;
 
             _bgmBar.Ratio = Settings.MusicVolume / 100f;
             _bgmBar.LabelText = $"{Settings.MusicVolume}%";
             MusicSoundBar.Hint = $"{Settings.MusicVolume}%";
+            _bgmMuteCheck.Checked = Settings.MusicVolume == 0;
 
-            bool zh = UiKitSkin.IsChinese();
-            LangZhButton.UiKitSelected = zh;
-            LangEnButton.UiKitSelected = !zh;
+            bool zh = UiKit.IsChinese();
+            LangZhButton.Selected = zh;
+            LangEnButton.Selected = !zh;
+
+            for (int i = 0; i < _uiScaleButtons.Length; i++)
+                if (_uiScaleButtons[i] != null)
+                    _uiScaleButtons[i].Selected = MathF.Abs(UiScalePresets[i] - Settings.UiScale) < 0.03f;
+
+            for (int i = 0; i < QuickBinds.Length && i < _shortcutButtons.Length; i++)
+                _shortcutButtons[i].Text = ResolveKeybindLabel(QuickBinds[i].Option, QuickBinds[i].FallbackKey);
 
             AutoPotCheckBox.Checked = Settings.AutoPotEnabled;
+            AutoLootCheckBox.Checked = Settings.AutoLoot;
             AutoCastCheckBox.Checked = Settings.AutoCastEnabled;
             ComboCheckBox.Checked = Settings.ComboEnabled;
             _hpPctLabel.Text = $"{Settings.AutoPotHpPercent}%";
             _mpPctLabel.Text = $"{Settings.AutoPotMpPercent}%";
         }
+
+        /// <summary>Populates this live OptionDialog with blueprint preview state for /ui/components.</summary>
+        public void ApplyPreviewData()
+        {
+            _previewMode = true;
+            Movable = false;
+            Visible = true;
+            Title = "系统设置 · 画面 / 音效 / 快捷键";
+            SwitchTab(0);
+            LangZhButton.Selected = true;
+            LangEnButton.Selected = false;
+            for (int i = 0; i < _uiScaleButtons.Length; i++)
+                if (_uiScaleButtons[i] != null)
+                    _uiScaleButtons[i].Selected = MathF.Abs(UiScalePresets[i] - Settings.DefaultUiScale) < 0.03f;
+            _retinaCheck.Checked = true;
+            _nameViewCheck.Checked = true;
+            _dropViewCheck.Checked = true;
+            _effectCheck.Checked = true;
+            _bgmBar.Ratio = 0.65f;
+            _bgmBar.LabelText = "65%";
+            _bgmMuteCheck.Checked = false;
+            _sfxBar.Ratio = 0.85f;
+            _sfxBar.LabelText = "85%";
+            _sfxMuteCheck.Checked = false;
+            string[] previewKeys = { "F9", "F10", "F11", "J", "B", "M", "Tab", "Space" };
+            for (int i = 0; i < previewKeys.Length && i < _shortcutButtons.Length; i++)
+                _shortcutButtons[i].Text = previewKeys[i];
+        }
     }
 
-    public sealed class MenuDialog : MirImageControl
+    public sealed class MenuDialog : MirWindowFrame
     {
-        public MirButton ExitButton,
+        public MirSkinButton ExitButton,
                          LogOutButton,
                          HelpButton,
                          KeyboardLayoutButton,
@@ -2530,56 +3138,61 @@ namespace Client.MirScenes.Dialogs
         {
             const int w = 170, h = 368;
             Parent = GameScene.Scene;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Sort = true;
             Visible = false;
             Movable = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("系统菜单", "Menu"), out _, WindowFooterStyle.Slim, showWatermark: false, showHeader: true);
+            Title = UiKit.L("系统菜单", "Menu");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth - w - 8, GameScene.Scene.MainDialog.Location.Y - h + 14);
-            var c = layout.Content;
-            UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
 
             int y = c.Y + 4;
             int bw = c.Width - 12;
             const int bh = 22;
             const int step = 24;
 
-            MirButton AddItem(string text, string hint, Action onClick, MirButtonVariant variant = MirButtonVariant.Slim)
+            MirSkinButton AddItem(string text, string hint, Action onClick, MirButtonVariant variant = MirButtonVariant.Slim)
             {
-                var btn = UiKitSkin.CreateButton(this, new Point(c.X + 6, y), new Size(bw, bh), text, variant, onClick);
-                btn.Hint = hint;
+                var btn = new MirSkinButton { Parent = this, Variant = variant, Location = new Point(c.X + 6, y), Size = new Size(bw, bh), Text = text, Hint = hint };
+                btn.Click += (o, e) => onClick();
                 y += step;
                 return btn;
             }
 
-            GuildButton = AddItem(UiKitSkin.L("行会管理", "Guild"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildKey, CMain.InputKeys.GetKey(KeybindOptions.Guilds)),
+            GuildButton = AddItem(UiKit.L("行会管理", "Guild"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildKey, CMain.InputKeys.GetKey(KeybindOptions.Guilds)),
                 () => { if (GameScene.Scene.GuildDialog.Visible) GameScene.Scene.GuildDialog.Hide(); else GameScene.Scene.GuildDialog.Show(); });
-            GroupButton = AddItem(UiKitSkin.L("队伍成员", "Group"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupsKey, CMain.InputKeys.GetKey(KeybindOptions.Group)),
+            GroupButton = AddItem(UiKit.L("队伍成员", "Group"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupsKey, CMain.InputKeys.GetKey(KeybindOptions.Group)),
                 () => { if (GameScene.Scene.GroupDialog.Visible) GameScene.Scene.GroupDialog.Hide(); else GameScene.Scene.GroupDialog.Show(); });
-            FriendButton = AddItem(UiKitSkin.L("好友名单", "Friends"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendsKey, CMain.InputKeys.GetKey(KeybindOptions.Friends)),
+            FriendButton = AddItem(UiKit.L("好友名单", "Friends"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendsKey, CMain.InputKeys.GetKey(KeybindOptions.Friends)),
                 () => { if (GameScene.Scene.FriendDialog.Visible) GameScene.Scene.FriendDialog.Hide(); else GameScene.Scene.FriendDialog.Show(); });
-            RelationshipButton = AddItem(UiKitSkin.L("婚姻伴侣", "Relationship"), string.Format(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RelationshipKey), CMain.InputKeys.GetKey(KeybindOptions.Relationship)),
+            RelationshipButton = AddItem(UiKit.L("婚姻伴侣", "Relationship"), string.Format(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RelationshipKey), CMain.InputKeys.GetKey(KeybindOptions.Relationship)),
                 () => { if (GameScene.Scene.RelationshipDialog.Visible) GameScene.Scene.RelationshipDialog.Hide(); else GameScene.Scene.RelationshipDialog.Show(); });
-            MentorButton = AddItem(UiKitSkin.L("师徒关系", "Mentor"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorKey, CMain.InputKeys.GetKey(KeybindOptions.Mentor)),
+            MentorButton = AddItem(UiKit.L("师徒关系", "Mentor"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorKey, CMain.InputKeys.GetKey(KeybindOptions.Mentor)),
                 () => { if (GameScene.Scene.MentorDialog.Visible) GameScene.Scene.MentorDialog.Hide(); else GameScene.Scene.MentorDialog.Show(); });
-            RankingButton = AddItem(UiKitSkin.L("全服排行", "Rankings"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RankingKey, CMain.InputKeys.GetKey(KeybindOptions.Ranking)),
+            RankingButton = AddItem(UiKit.L("全服排行", "Rankings"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RankingKey, CMain.InputKeys.GetKey(KeybindOptions.Ranking)),
                 () => { if (GameScene.Scene.RankingDialog.Visible) GameScene.Scene.RankingDialog.Hide(); else GameScene.Scene.RankingDialog.Show(); });
-            RideButton = AddItem(UiKitSkin.L("坐骑骑术", "Mount"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MountKey, CMain.InputKeys.GetKey(KeybindOptions.MountWindow)),
+            RideButton = AddItem(UiKit.L("坐骑骑术", "Mount"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MountKey, CMain.InputKeys.GetKey(KeybindOptions.MountWindow)),
                 () => { if (GameScene.Scene.MountDialog.Visible) GameScene.Scene.MountDialog.Hide(); else GameScene.Scene.MountDialog.Show(); });
-            FishingButton = AddItem(UiKitSkin.L("垂钓休闲", "Fishing"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FishingKey, CMain.InputKeys.GetKey(KeybindOptions.Fishing)),
+            FishingButton = AddItem(UiKit.L("垂钓休闲", "Fishing"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FishingKey, CMain.InputKeys.GetKey(KeybindOptions.Fishing)),
                 () => { if (GameScene.Scene.FishingDialog.Visible) GameScene.Scene.FishingDialog.Hide(); else GameScene.Scene.FishingDialog.Show(); });
-            IntelligentCreatureButton = AddItem(UiKitSkin.L("随身灵宠", "Pet"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturesKey, CMain.InputKeys.GetKey(KeybindOptions.Creature)),
+            IntelligentCreatureButton = AddItem(UiKit.L("随身灵宠", "Pet"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturesKey, CMain.InputKeys.GetKey(KeybindOptions.Creature)),
                 () => { if (GameScene.Scene.IntelligentCreatureDialog.Visible) GameScene.Scene.IntelligentCreatureDialog.Hide(); else GameScene.Scene.IntelligentCreatureDialog.Show(); });
-            KeyboardLayoutButton = AddItem(UiKitSkin.L("快捷键配置", "Keybinds"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardKeybind, CMain.InputKeys.GetKey(KeybindOptions.Keybind)),
+            KeyboardLayoutButton = AddItem(UiKit.L("快捷键配置", "Keybinds"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardKeybind, CMain.InputKeys.GetKey(KeybindOptions.Keybind)),
                 () => { if (GameScene.Scene.KeyboardLayoutDialog.Visible) GameScene.Scene.KeyboardLayoutDialog.Hide(); else GameScene.Scene.KeyboardLayoutDialog.Show(); });
-            HelpButton = AddItem(UiKitSkin.L("游戏帮助", "Help"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HelpKey, CMain.InputKeys.GetKey(KeybindOptions.Help)),
+            HelpButton = AddItem(UiKit.L("游戏帮助", "Help"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HelpKey, CMain.InputKeys.GetKey(KeybindOptions.Help)),
                 () => { if (GameScene.Scene.HelpDialog.Visible) GameScene.Scene.HelpDialog.Hide(); else GameScene.Scene.HelpDialog.Show(); });
-            LogOutButton = AddItem(UiKitSkin.L("返回选角", "Log Out"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOutKey, CMain.InputKeys.GetKey(KeybindOptions.Logout)),
+            LogOutButton = AddItem(UiKit.L("返回选角", "Log Out"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOutKey, CMain.InputKeys.GetKey(KeybindOptions.Logout)),
                 () => GameScene.Scene.LogOut());
-            ExitButton = AddItem(UiKitSkin.L("退出游戏", "Exit Game"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExitKey, CMain.InputKeys.GetKey(KeybindOptions.Exit)),
+            ExitButton = AddItem(UiKit.L("退出游戏", "Exit Game"), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExitKey, CMain.InputKeys.GetKey(KeybindOptions.Exit)),
                 () => GameScene.Scene.QuitGame(), MirButtonVariant.Accent);
 
-            CraftingButton = new MirButton { Parent = this, Visible = false };
+            CraftingButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
         }
     }
     public sealed class MagicButton : MirControl
@@ -2596,7 +3209,7 @@ namespace Client.MirScenes.Dialogs
         string[] Prefixes = new string[] { "", "CTRL", "Shift" };
 
         private MirSkinProgressBar _masteryBar;
-        private MirButton _keyCapButton;
+        private MirSkinButton _keyCapButton;
 
         public MagicButton()
         {
@@ -2671,7 +3284,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(50, 4),
                 Size = new Size(106, 17),
                 Font = new Font(Settings.FontName, 8.5F, FontStyle.Bold),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -2683,7 +3296,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(156, 5),
                 Size = new Size(44, 16),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.PositiveColour,
+                ForeColour = UiKit.PositiveColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -2696,7 +3309,7 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(160, 16),
                 DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 7.5F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
             };
@@ -2711,7 +3324,15 @@ namespace Client.MirScenes.Dialogs
                 Ratio = 0f,
             };
 
-            _keyCapButton = UiKitSkin.CreateButton(this, new Point(Size.Width - 54, 12), new Size(46, 19), "--", MirButtonVariant.Slim, OpenAssignKey);
+            _keyCapButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(Size.Width - 54, 12),
+                Size = new Size(46, 19),
+                Text = "--",
+                Variant = MirButtonVariant.Slim,
+            };
+            _keyCapButton.Click += (o, e) => OpenAssignKey();
 
             KeyLabel = new MirLabel
             {
@@ -2755,19 +3376,19 @@ namespace Client.MirScenes.Dialogs
             switch (Magic.Level)
             {
                 case 0:
-                    ExpLabel.Text = UiKitSkin.L($"熟练度 {Magic.Experience} / {Magic.Need1}", $"{Magic.Experience} / {Magic.Need1}");
+                    ExpLabel.Text = UiKit.L($"熟练度 {Magic.Experience} / {Magic.Need1}", $"{Magic.Experience} / {Magic.Need1}");
                     ratio = Magic.Need1 > 0 ? Math.Clamp(Magic.Experience / (float)Magic.Need1, 0f, 1f) : 0f;
                     break;
                 case 1:
-                    ExpLabel.Text = UiKitSkin.L($"熟练度 {Magic.Experience} / {Magic.Need2}", $"{Magic.Experience} / {Magic.Need2}");
+                    ExpLabel.Text = UiKit.L($"熟练度 {Magic.Experience} / {Magic.Need2}", $"{Magic.Experience} / {Magic.Need2}");
                     ratio = Magic.Need2 > 0 ? Math.Clamp(Magic.Experience / (float)Magic.Need2, 0f, 1f) : 0f;
                     break;
                 case 2:
-                    ExpLabel.Text = UiKitSkin.L($"熟练度 {Magic.Experience} / {Magic.Need3}", $"{Magic.Experience} / {Magic.Need3}");
+                    ExpLabel.Text = UiKit.L($"熟练度 {Magic.Experience} / {Magic.Need3}", $"{Magic.Experience} / {Magic.Need3}");
                     ratio = Magic.Need3 > 0 ? Math.Clamp(Magic.Experience / (float)Magic.Need3, 0f, 1f) : 0f;
                     break;
                 case 3:
-                    ExpLabel.Text = UiKitSkin.L("熟练度 圆满", "Mastery Max");
+                    ExpLabel.Text = UiKit.L("熟练度 圆满", "Mastery Max");
                     ratio = 1f;
                     break;
             }
@@ -2778,7 +3399,7 @@ namespace Client.MirScenes.Dialogs
                 _masteryBar.Tone = ratio >= 1f ? MirProgressTone.Gold : MirProgressTone.Xp;
             }
 
-            string keyTxt = Magic.Key == 0 ? UiKitSkin.L("未绑", "--") : string.Format("{0}{1}F{2}",
+            string keyTxt = Magic.Key == 0 ? UiKit.L("未绑", "--") : string.Format("{0}{1}F{2}",
                 Prefixes[(Magic.Key - 1) / 8],
                 Magic.Key > 8 ? " " : string.Empty,
                 (Magic.Key - 1) % 8 + 1);
@@ -2786,7 +3407,7 @@ namespace Client.MirScenes.Dialogs
             if (_keyCapButton != null)
             {
                 _keyCapButton.Text = keyTxt;
-                _keyCapButton.UiKitSelected = Selected;
+                _keyCapButton.Selected = Selected;
             }
 
             switch (magic.Spell)
@@ -3146,13 +3767,13 @@ namespace Client.MirScenes.Dialogs
             }
         }
     }
-    public sealed class AssignKeyPanel : MirImageControl
+    public sealed class AssignKeyPanel : MirWindowFrame
     {
-        public MirButton SaveButton, NoneButton;
+        public MirSkinButton SaveButton, NoneButton;
         public UserObject Actor;
         public MirLabel TitleLabel;
         public MirImageControl MagicImage;
-        public MirButton[] FKeys;
+        public MirSkinButton[] FKeys;
 
         public ClientMagic Magic;
         public byte Key;
@@ -3165,15 +3786,20 @@ namespace Client.MirScenes.Dialogs
             KeyOffset = keyOffset;
 
             const int w = 432, h = 208;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Modal = true;
             Parent = GameScene.Scene;
             Visible = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("设置技能快捷键", "Assign Skill Hotkey"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Title = UiKit.L("设置技能快捷键", "Assign Skill Hotkey");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
-            UiKitSkin.CreateCloseButton(this, w, Dispose);
+            CloseClicked += (o, e) => Dispose();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             MagicImage = new MirImageControl
             {
@@ -3189,42 +3815,49 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Size = new Size(c.Width - 66, 28),
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 NotControl = true,
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SelectKey, magic.Name)
             };
 
-            FKeys = new MirButton[keyStrings.Length];
+            FKeys = new MirSkinButton[keyStrings.Length];
             int btnW = (c.Width - 16 - 7 * 4) / 8;
             for (byte i = 0; i < FKeys.Length; i++)
             {
                 int col = i % 8;
                 int row = i / 8;
                 int num = i + keyOffset;
-                FKeys[i] = UiKitSkin.CreateButton(this, new Point(c.X + 8 + col * (btnW + 4), c.Y + 46 + row * 34), new Size(btnW, 28),
-                    keyStrings[i].Replace(Environment.NewLine, " "), MirButtonVariant.Slim, () => Key = (byte)num);
+                FKeys[i] = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Slim,
+                    Location = new Point(c.X + 8 + col * (btnW + 4), c.Y + 46 + row * 34),
+                    Size = new Size(btnW, 28),
+                    Text = keyStrings[i].Replace(Environment.NewLine, " "),
+                };
+                FKeys[i].Click += (o, e) => Key = (byte)num;
             }
 
-            NoneButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(100, 22),
-                UiKitSkin.L("清除绑定", "Unbind"), MirButtonVariant.Standard, () => Key = 0);
+            NoneButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(100, 22), Text = UiKit.L("清除绑定", "Unbind") };
+            NoneButton.Click += (o, e) => Key = 0;
 
-            SaveButton = UiKitSkin.CreateButton(this, new Point(f.Right - 108, f.Y + 1), new Size(100, 22),
-                UiKitSkin.L("保存快捷键", "Save"), MirButtonVariant.Accent, () =>
+            SaveButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 108, f.Y + 1), Size = new Size(100, 22), Text = UiKit.L("保存快捷键", "Save") };
+            SaveButton.Click += (o, e) =>
+            {
+                for (int i = 0; i < Actor.Magics.Count; i++)
                 {
-                    for (int i = 0; i < Actor.Magics.Count; i++)
-                    {
-                        if (Actor.Magics[i].Key == Key)
-                            Actor.Magics[i].Key = 0;
-                    }
+                    if (Actor.Magics[i].Key == Key)
+                        Actor.Magics[i].Key = 0;
+                }
 
-                    Network.Enqueue(new C.MagicKey { Spell = Magic.Spell, Key = Key, OldKey = Magic.Key });
-                    Magic.Key = Key;
-                    foreach (SkillBarDialog Bar in GameScene.Scene.SkillBarDialogs)
-                        Bar.Update();
+                Network.Enqueue(new C.MagicKey { Spell = Magic.Spell, Key = Key, OldKey = Magic.Key });
+                Magic.Key = Key;
+                foreach (SkillBarDialog Bar in GameScene.Scene.SkillBarDialogs)
+                    Bar.Update();
 
-                    Dispose();
-                });
+                Dispose();
+            };
 
             BeforeDraw += AssignKeyPanel_BeforeDraw;
         }
@@ -3233,21 +3866,21 @@ namespace Client.MirScenes.Dialogs
         {
             for (int i = 0; i < FKeys.Length; i++)
             {
-                FKeys[i].UiKitSelected = false;
-                FKeys[i].UiKitActive = false;
+                FKeys[i].Selected = false;
+                FKeys[i].Active = false;
                 FKeys[i].Visible = true;
             }
 
             int key = Key - KeyOffset;
             if (key < 0 || key >= FKeys.Length) return;
 
-            FKeys[key].UiKitSelected = true;
-            FKeys[key].UiKitActive = true;
+            FKeys[key].Selected = true;
+            FKeys[key].Active = true;
         }
     }
     public sealed class DuraStatusDialog : MirImageControl
     {
-        public MirButton Character;
+        public MirSkinButton Character;
 
         public DuraStatusDialog()
         {
@@ -3255,9 +3888,19 @@ namespace Client.MirScenes.Dialogs
             DrawControlTexture = false;
             BackColour = Color.Transparent;
             Size = new Size(44, 20);
-            Location = new Point(GameScene.Scene.MiniMapDialog.Location.X + GameScene.Scene.MiniMapDialog.Size.Width - 46, GameScene.Scene.MiniMapDialog.Location.Y + GameScene.Scene.MiniMapDialog.Size.Height + 2);
+            int miniX = GameScene.Scene?.MiniMapDialog?.Location.X ?? (Settings.ScreenWidth - 232);
+            Location = new Point(Math.Max(4, miniX - 48), 52);
 
-            Character = UiKitSkin.CreateButton(this, new Point(0, 0), new Size(44, 19), UiKitSkin.L("耐久", "Dura"), MirButtonVariant.Slim, () =>
+            Character = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Slim,
+                Location = new Point(0, 0),
+                Size = new Size(44, 19),
+                Text = UiKit.L("耐久", "Dura"),
+                Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DuraPanel),
+            };
+            Character.Click += (o, e) =>
             {
                 if (GameScene.Scene.CharacterDuraPanel.Visible)
                 {
@@ -3269,8 +3912,7 @@ namespace Client.MirScenes.Dialogs
                     GameScene.Scene.CharacterDuraPanel.Show();
                     Settings.DuraView = true;
                 }
-            });
-            Character.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DuraPanel);
+            };
         }
 
     }
@@ -3285,7 +3927,8 @@ namespace Client.MirScenes.Dialogs
             BackColour = Color.Transparent;
             Size = new Size(64, 88);
             Movable = false;
-            Location = new Point(Settings.ScreenWidth - 68, 200);
+            int miniX = GameScene.Scene?.MiniMapDialog?.Location.X ?? (Settings.ScreenWidth - 232);
+            Location = new Point(Math.Max(4, miniX - 68), 76);
 
             BeforeDraw += (o, e) =>
             {
@@ -3513,13 +4156,13 @@ namespace Client.MirScenes.Dialogs
         {
             if (!Visible) return;
             Visible = false;
-            GameScene.Scene.DuraStatusPanel.Character.Index = 2113;
+            GameScene.Scene.DuraStatusPanel.Character.Selected = false;
         }
         public override void Show()
         {
             if (Visible) return;
             Visible = true;
-            GameScene.Scene.DuraStatusPanel.Character.Index = 2110;
+            GameScene.Scene.DuraStatusPanel.Character.Selected = true;
 
             GetCharacterDura();
         }

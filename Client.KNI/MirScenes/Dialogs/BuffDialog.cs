@@ -9,9 +9,12 @@ namespace Client.MirScenes.Dialogs
     {
         public List<ClientBuff> Buffs = new List<ClientBuff>();
 
-        protected MirButton _expandCollapseButton;
+        protected MirSkinButton _expandCollapseButton;
         protected MirLabel _buffCountLabel;
         protected List<MirImageControl> _buffList = new List<MirImageControl>();
+        private readonly List<MirControl> _previewTiles = new List<MirControl>();
+        private bool _previewCardMode;
+        private MirWindowFrame _previewFrame;
         protected bool _fadedOut, _fadedIn;
         protected int _buffCount;
         protected long _nextFadeTime;
@@ -32,8 +35,8 @@ namespace Client.MirScenes.Dialogs
             DrawControlTexture = false;
             BackColour = Color.Transparent;
             Movable = false;
-            Size = new Size(44, 34);
-            Location = new Point(Settings.ScreenWidth - 196, 4);
+            Size = new Size(60, 36);
+            Location = new Point(Settings.UiScreenWidth - 298, 6);
             Sort = true;
 
             Opacity = 0f;
@@ -41,13 +44,21 @@ namespace Client.MirScenes.Dialogs
 
             BeforeDraw += (o, e) =>
             {
-                if (!Visible || Opacity <= 0.05f || _buffCount <= 0) return;
-                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X - 2, DisplayLocation.Y - 2,
-                    Size.Width + 4, Size.Height + 4, opacity: Math.Clamp(Opacity * 0.9f, 0f, 0.9f));
+                if (!Visible || _buffCount <= 0) return;
+                float bgOpacity = _previewCardMode ? 0.90f : Math.Clamp(0.86f + Opacity * 0.12f, 0.86f, 0.98f);
+                UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X, DisplayLocation.Y,
+                    Size.Width, Size.Height, opacity: bgOpacity);
             };
 
-            _expandCollapseButton = UiKitSkin.CreateButton(this, new Point(28, 1), new Size(15, 15), "▾", MirButtonVariant.Slim);
-            _expandCollapseButton.Opacity = 0f;
+            _expandCollapseButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(36, 9),
+                Size = new Size(18, 18),
+                Variant = MirButtonVariant.Slim,
+                Text = "▾",
+                Visible = false,
+            };
             _expandCollapseButton.Click += (o, e) =>
             {
                 if (_buffCount == 1)
@@ -74,6 +85,126 @@ namespace Client.MirScenes.Dialogs
                 ForeColour = Color.Yellow,
                 OutLineColour = Color.Black,
             };
+        }
+
+        public void ApplyPreviewData((int Icon, string Time, bool Debuff)[] demoBuffs)
+        {
+            _previewCardMode = true;
+            Opacity = 1f;
+            Visible = true;
+            _expandCollapseButton.Visible = false;
+            _buffCountLabel.Visible = false;
+            Size = new Size(272, 118);
+
+            if (_previewFrame == null || _previewFrame.IsDisposed)
+            {
+                _previewFrame = new MirWindowFrame
+                {
+                    Parent = this,
+                    Location = Point.Empty,
+                    Size = Size,
+                    FooterStyle = WindowFooterStyle.Slim,
+                    ShowWatermark = false,
+                    ShowCloseButton = false,
+                    Movable = false,
+                    Title = UiKit.L("增益 / 异常状态 (Buffs)", "Active Buffs / Debuffs"),
+                };
+            }
+            foreach (var t in _previewTiles) t.Dispose();
+            _previewTiles.Clear();
+
+            var bc = _previewFrame.ContentBounds;
+            for (int i = 0; i < demoBuffs.Length; i++)
+            {
+                var b = demoBuffs[i];
+                var slot = new MirItemSlot
+                {
+                    Parent = _previewFrame,
+                    Location = new Point(bc.X + 6 + i * 48, bc.Y + 6),
+                    Size = new Size(42, 38),
+                    Selected = !b.Debuff && i == 0,
+                    NotControl = true,
+                };
+                _ = new MirSpriteBox
+                {
+                    Parent = slot,
+                    Location = new Point(3, 3),
+                    Size = new Size(36, 32),
+                    Library = Libraries.MagIcon,
+                    Index = b.Icon,
+                    ScaleToFit = true,
+                };
+                var lbl = new MirLabel
+                {
+                    Parent = _previewFrame,
+                    AutoSize = false,
+                    Location = new Point(bc.X + 6 + i * 48, bc.Y + 46),
+                    Size = new Size(42, 16),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 7.5F, FontStyle.Bold),
+                    ForeColour = b.Debuff ? Color.FromArgb(255, 116, 108) : Color.FromArgb(148, 228, 166),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = b.Time,
+                };
+                _previewTiles.Add(slot);
+                _previewTiles.Add(lbl);
+            }
+        }
+
+        public void ApplyCompactPreviewData((int Icon, string Time, bool Debuff)[] demoBuffs)
+        {
+            _previewCardMode = true;
+            Opacity = 1f;
+            Visible = true;
+            _expandCollapseButton.Visible = false;
+            _buffCountLabel.Visible = false;
+            _previewFrame?.Dispose();
+            _previewFrame = null;
+            foreach (var t in _previewTiles) t.Dispose();
+            _previewTiles.Clear();
+
+            int count = demoBuffs?.Length ?? 0;
+            _buffCount = Math.Max(1, count);
+            int w = Math.Max(44, count * 32 + 6);
+            Size = new Size(w, 42);
+
+            for (int i = 0; i < count; i++)
+            {
+                var b = demoBuffs[i];
+                var slot = new MirItemSlot
+                {
+                    Parent = this,
+                    Location = new Point(4 + i * 32, 3),
+                    Size = new Size(28, 24),
+                    Selected = !b.Debuff && i == 0,
+                    NotControl = true,
+                };
+                _ = new MirSpriteBox
+                {
+                    Parent = slot,
+                    Location = new Point(2, 2),
+                    Size = new Size(24, 20),
+                    Library = Libraries.MagIcon,
+                    Index = b.Icon,
+                    ScaleToFit = true,
+                };
+                var lbl = new MirLabel
+                {
+                    Parent = this,
+                    AutoSize = false,
+                    Location = new Point(2 + i * 32, 27),
+                    Size = new Size(32, 13),
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                    Font = new Font(Settings.FontName, 6.5F, FontStyle.Bold),
+                    ForeColour = b.Debuff ? Color.FromArgb(255, 116, 108) : Color.FromArgb(148, 228, 166),
+                    OutLine = true,
+                    NotControl = true,
+                    Text = b.Time,
+                };
+                _previewTiles.Add(slot);
+                _previewTiles.Add(lbl);
+            }
         }
 
         public void CreateBuff(ClientBuff buff)
@@ -117,6 +248,7 @@ namespace Client.MirScenes.Dialogs
 
         public void Process()
         {
+            if (_previewCardMode) return;
             if (!Visible) return;
 
             if (_buffList.Count != _buffCount)
@@ -145,14 +277,19 @@ namespace Client.MirScenes.Dialogs
                     buffLibrary = Libraries.Prguse2;
                 }
 
-                var location = new Point(Size.Width - 10 - 23 - (i * 23) + ((10 * 23) * (i / 10)), 6 + ((i / 10) * 24));
+                int col = i % 10;
+                int row = i / 10;
+                int ix = ExpandedBuffWindow
+                    ? Math.Max(6, (Size.Width - 28) - (col + 1) * 26)
+                    : 6;
+                int iy = 6 + row * 26;
 
-                image.Location = new Point(location.X, location.Y);
+                image.Location = new Point(ix, iy);
                 image.Hint = ExpandedBuffWindow ? BuffString(buff) : CombinedBuffText();
                 image.Index = buffImage;
                 image.Library = buffLibrary;
 
-                if (ExpandedBuffWindow || !ExpandedBuffWindow && i == 0)
+                if (ExpandedBuffWindow || (!ExpandedBuffWindow && i == 0))
                 {
                     image.Visible = true;
                     image.Opacity = 1f;
@@ -172,18 +309,14 @@ namespace Client.MirScenes.Dialogs
                     image.Index = -1;
             }
 
-            if (IsMouseOver(CMain.MPoint))
-            { 
+            if (IsMouseOver(CMain.UiMPoint))
+            {
                 if (_buffCount == 0 || (!_fadedIn && CMain.Time <= _nextFadeTime))
                     return;
 
-                Opacity += FadeRate;
-                _expandCollapseButton.Opacity += FadeRate;
-
-                if (Opacity > 1f)
+                Opacity = MathF.Min(1f, Opacity + FadeRate);
+                if (Opacity >= 1f)
                 {
-                    Opacity = 1f;
-                    _expandCollapseButton.Opacity = 1f;
                     _fadedIn = true;
                     _fadedOut = false;
                 }
@@ -195,17 +328,13 @@ namespace Client.MirScenes.Dialogs
                 if (!_fadedOut && CMain.Time <= _nextFadeTime)
                     return;
 
-                Opacity -= FadeRate;
-                _expandCollapseButton.Opacity -= FadeRate;
-
-                if (Opacity < 0f)
+                Opacity = MathF.Max(0f, Opacity - FadeRate);
+                if (Opacity <= 0f)
                 {
-                    Opacity = 0f;
-                    _expandCollapseButton.Opacity = 0f;
                     _fadedOut = true;
                     _fadedIn = false;
                 }
-                    
+
                 _nextFadeTime = CMain.Time + FadeDelay;
             }
         }
@@ -214,61 +343,45 @@ namespace Client.MirScenes.Dialogs
         {
             _buffCount = _buffList.Count;
 
-            var baseImage = 20;
-            var heightOffset = Location.Y;
-
-            //foreach (var dialog in GameScene.Scene.BuffDialogs)
-            //{
-            //    if (dialog.Category == Category) break;
-
-            //    if (dialog.Buffs.Count > 0)
-            //    {
-            //        heightOffset += dialog.Size.Height;
-            //    }
-            //}
-
-            if (_buffCount > 0 && ExpandedBuffWindow)
+            if (_buffCount <= 0)
             {
-                var oldWidth = Size.Width;
-
-                if (_buffCount <= 10)
-                    Index = baseImage + _buffCount - 1;
-                else if (_buffCount > 10)
-                    Index = baseImage + 10;
-                else if (_buffCount > 20)
-                    Index = baseImage + 11;
-                else if (_buffCount > 30)
-                    Index = baseImage + 12;
-                else if (_buffCount > 40)
-                    Index = baseImage + 13;
-
-                var newX = Location.X - Size.Width + oldWidth;
-                var newY = heightOffset;
-                Location = new Point(newX, newY);
-
+                _expandCollapseButton.Visible = false;
                 _buffCountLabel.Visible = false;
-
-                _expandCollapseButton.Location = new Point(Size.Width - 15, 0);
-                Size = new Size((_buffCount > 10 ? 10 : _buffCount) * 23, 24 + (_buffCount / 10) * 24);
+                Size = new Size(0, 0);
+                GameScene.Scene?.DockRightInnerHud();
+                return;
             }
-            else if (_buffCount > 0 && !ExpandedBuffWindow)
-            {
-                var oldWidth = Size.Width;
 
-                Index = 20;
-            
-                var newX = Location.X - Size.Width + oldWidth;
-                var newY = heightOffset;
-                Location = new Point(newX, newY);
+            if (ExpandedBuffWindow)
+            {
+                int cols = Math.Min(10, _buffCount);
+                int rows = (_buffCount + 9) / 10;
+                int w = 6 + cols * 26 + 4 + 18 + 6;
+                int h = 6 + rows * 26 + 4;
+
+                Size = new Size(w, h);
+                _buffCountLabel.Visible = false;
+                _expandCollapseButton.Visible = true;
+                _expandCollapseButton.Text = "▾";
+                _expandCollapseButton.Location = new Point(w - 24, (h - _expandCollapseButton.Size.Height) / 2);
+            }
+            else
+            {
+                const int w = 60;
+                const int h = 36;
+                Size = new Size(w, h);
 
                 _buffCountLabel.Visible = true;
                 _buffCountLabel.Text = $"{_buffCount}";
-                _buffCountLabel.Location = new Point(Size.Width / 2 - _buffCountLabel.Size.Width / 2, Size.Height / 2 - 10);
+                _buffCountLabel.Location = new Point(6 + (24 - _buffCountLabel.Size.Width) / 2, 6 + (24 - _buffCountLabel.Size.Height) / 2);
                 _buffCountLabel.BringToFront();
 
-                _expandCollapseButton.Location = new Point(Size.Width - 15, 0);
-                Size = new Size(44, 34);
+                _expandCollapseButton.Visible = true;
+                _expandCollapseButton.Text = "▸";
+                _expandCollapseButton.Location = new Point(w - 24, (h - _expandCollapseButton.Size.Height) / 2);
             }
+
+            GameScene.Scene?.DockRightInnerHud();
         }
 
         public string BuffString(ClientBuff buff)
@@ -546,7 +659,7 @@ namespace Client.MirScenes.Dialogs
     {
         public List<ClientPoisonBuff> Buffs = new List<ClientPoisonBuff>();
 
-        private MirButton _expandCollapseButton;
+        private MirSkinButton _expandCollapseButton;
         private MirLabel _buffCountLabel;
         private List<MirImageControl> _buffList = new List<MirImageControl>();
         private bool _fadedOut, _fadedIn;
@@ -563,7 +676,7 @@ namespace Client.MirScenes.Dialogs
             BackColour = Color.Transparent;
             Movable = false;
             Size = new Size(44, 34);
-            Location = new Point(Settings.ScreenWidth - 196, 42);
+            Location = new Point(Settings.ScreenWidth - 280, 42);
             Sort = true;
 
             Opacity = 0f;
@@ -576,7 +689,14 @@ namespace Client.MirScenes.Dialogs
                     Size.Width + 4, Size.Height + 4, opacity: Math.Clamp(Opacity * 0.9f, 0f, 0.9f));
             };
 
-            _expandCollapseButton = UiKitSkin.CreateButton(this, new Point(28, 1), new Size(15, 15), "▾", MirButtonVariant.Slim);
+            _expandCollapseButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(28, 1),
+                Size = new Size(15, 15),
+                Variant = MirButtonVariant.Slim,
+                Text = "▾",
+            };
             _expandCollapseButton.Opacity = 0f;
             _expandCollapseButton.Click += (o, e) =>
             {

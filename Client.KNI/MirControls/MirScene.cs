@@ -40,7 +40,19 @@ namespace Client.MirControls
                 CMain.DebugBaseLabel.Draw();
 
             if (CMain.HintBaseLabel != null && !CMain.HintBaseLabel.IsDisposed)
-                CMain.HintBaseLabel.Draw();
+            {
+                float uiScale = Settings.ActiveUiScale;
+                if (MathF.Abs(uiScale - 1f) > 0.001f)
+                {
+                    DXManager.SetUiDrawScale(uiScale);
+                    try { CMain.HintBaseLabel.Draw(); }
+                    finally { DXManager.SetUiDrawScale(1.0f); }
+                }
+                else
+                {
+                    CMain.HintBaseLabel.Draw();
+                }
+            }
 
             OnShown();
         }
@@ -74,24 +86,29 @@ namespace Client.MirControls
             surface.Dispose();
         }
 
+        private static MouseEventArgs ScaleForTarget(MirControl target, MouseEventArgs e)
+        {
+            return target is MirScenes.MapControl ? e : CMain.ToUiMouseEvent(e);
+        }
+
         public override void OnMouseDown(MouseEventArgs e)
         {
             if (!Enabled)
                 return;
 
             if (MouseControl != null && MouseControl != this)
-                MouseControl.OnMouseDown(e);
+                MouseControl.OnMouseDown(ScaleForTarget(MouseControl, e));
             else
-                base.OnMouseDown(e);
+                base.OnMouseDown(CMain.ToUiMouseEvent(e));
         }
         public override void OnMouseUp(MouseEventArgs e)
         {
             if (!Enabled)
                 return;
             if (MouseControl != null && MouseControl != this)
-                MouseControl.OnMouseUp(e);
+                MouseControl.OnMouseUp(ScaleForTarget(MouseControl, e));
             else
-                base.OnMouseUp(e);
+                base.OnMouseUp(CMain.ToUiMouseEvent(e));
         }
         public override void OnMouseMove(MouseEventArgs e)
         {
@@ -99,7 +116,7 @@ namespace Client.MirControls
                 return;
 
             if (MouseControl != null && MouseControl != this && MouseControl.Moving)
-                MouseControl.OnMouseMove(e);
+                MouseControl.OnMouseMove(ScaleForTarget(MouseControl, e));
             else
                 base.OnMouseMove(e);
         }
@@ -109,9 +126,9 @@ namespace Client.MirControls
                 return;
 
             if (MouseControl != null && MouseControl != this)
-                MouseControl.OnMouseWheel(e);
+                MouseControl.OnMouseWheel(ScaleForTarget(MouseControl, e));
             else
-                base.OnMouseWheel(e);
+                base.OnMouseWheel(CMain.ToUiMouseEvent(e));
         }
 
         public override void OnMouseClick(MouseEventArgs e)
@@ -129,10 +146,10 @@ namespace Client.MirControls
             else
                 _lastClickTime = 0;
 
-            if (ActiveControl != null && ActiveControl.IsMouseOver(CMain.MPoint) && ActiveControl != this)
-                ActiveControl.OnMouseClick(e);
+            if (ActiveControl != null && ActiveControl.IsMouseOver(CMain.UiMPoint) && ActiveControl != this)
+                ActiveControl.OnMouseClick(ScaleForTarget(ActiveControl, e));
             else
-                base.OnMouseClick(e);
+                base.OnMouseClick(CMain.ToUiMouseEvent(e));
 
             _clickedControl = ActiveControl;
 
@@ -147,19 +164,21 @@ namespace Client.MirControls
             _lastClickTime = 0;
             _buttons = MouseButtons.None;
 
-            if (ActiveControl != null && ActiveControl.IsMouseOver(CMain.MPoint) && ActiveControl != this)
+            if (ActiveControl != null && ActiveControl.IsMouseOver(CMain.UiMPoint) && ActiveControl != this)
             {
+                var evt = ScaleForTarget(ActiveControl, e);
                 if (ActiveControl == _clickedControl)
-                    ActiveControl.OnMouseDoubleClick(e);
+                    ActiveControl.OnMouseDoubleClick(evt);
                 else
-                    ActiveControl.OnMouseClick(e);
+                    ActiveControl.OnMouseClick(evt);
             }
             else
             {
+                var evt = CMain.ToUiMouseEvent(e);
                 if (ActiveControl == _clickedControl)
-                    base.OnMouseDoubleClick(e);
+                    base.OnMouseDoubleClick(evt);
                 else
-                    base.OnMouseClick(e);
+                    base.OnMouseClick(evt);
             }
         }
 

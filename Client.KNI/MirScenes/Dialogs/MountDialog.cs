@@ -8,10 +8,10 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class MountDialog : MirImageControl
+    public sealed class MountDialog : MirWindowFrame
     {
         public MirLabel MountName, MountLoyalty;
-        public MirButton CloseButton, MountButton, HelpButton;
+        public MirSkinButton CloseButton, MountButton, HelpButton;
         private MirAnimatedControl MountImage;
         public MirItemCell[] Grid;
 
@@ -21,17 +21,23 @@ namespace Client.MirScenes.Dialogs
         public MountDialog()
         {
             const int w = 316, h = 394;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("坐骑装备", "Mount");
+            Size = new Size(w, h);
             Location = new Point(10, 30);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("坐骑装备", "Mount"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            _contentRect = layout.Content;
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
+            _contentRect = c;
             BeforeDraw += MountDialog_BeforeDraw;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             MountName = new MirLabel
             {
@@ -39,7 +45,7 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(c.Width - 16, 18),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
                 Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
@@ -49,7 +55,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 8, c.Y + 22),
                 Size = new Size(c.Width - 16, 16),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter,
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
@@ -101,16 +107,17 @@ namespace Client.MirScenes.Dialogs
                 };
             }
 
-            HelpButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(76, 22), UiKitSkin.L("坐骑说明", "Help"), MirButtonVariant.Slim, () =>
-                GameScene.Scene.HelpDialog.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Mounts)));
+            HelpButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(76, 22), Text = UiKit.L("坐骑说明", "Help") };
+            HelpButton.Click += (o, e) => GameScene.Scene.HelpDialog.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Mounts));
 
-            MountButton = UiKitSkin.CreateButton(this, new Point(f.Right - 104, f.Y + 1), new Size(96, 22), UiKitSkin.L("骑乘 / 下马", "Ride"), MirButtonVariant.Accent, () =>
+            MountButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.Right - 104, f.Y + 1), Size = new Size(96, 22), Text = UiKit.L("骑乘 / 下马", "Ride") };
+            MountButton.Click += (o, e) =>
             {
                 if (CanRide())
                 {
                     Ride();
                 }
-            });
+            };
         }
 
         void MountDialog_BeforeDraw(object sender, EventArgs e)

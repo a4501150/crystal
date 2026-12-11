@@ -7,12 +7,12 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class HeroInventoryDialog : MirImageControl
+    public sealed class HeroInventoryDialog : MirWindowFrame
     {
         public MirImageControl[] LockBar = new MirImageControl[4];
         public MirImageControl HPLockBar, MPLockBar;
         public MirItemCell[] Grid;
-        public MirButton HPButton, MPButton;
+        public MirSkinButton HPButton, MPButton;
         public MirLabel AutoHPPercentLabel, AutoMPPercentLabel;
         public MirItemCell HPItem, MPItem;
 
@@ -20,21 +20,27 @@ namespace Client.MirScenes.Dialogs
         private uint AutoHPPercent => GameScene.Hero?.AutoHPPercent ?? 0;
         private uint AutoMPPercent => GameScene.Hero?.AutoMPPercent ?? 0;
 
-        public MirButton CloseButton;
+        public MirSkinButton CloseButton;
 
         public HeroInventoryDialog()
         {
             const int w = 356, h = 304;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
             Visible = false;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("英雄包裹", "Hero Inventory"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("英雄包裹", "Hero Inventory");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
+
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             // 8x5 grid container
             _ = new MirInsetBox
@@ -128,13 +134,13 @@ namespace Client.MirScenes.Dialogs
                 DXManager.FillRect(MPLockBar.DisplayRectangle, Color.FromArgb(150, 14, 11, 8));
             };
 
-            HPButton = UiKitSkin.CreateButton(this, new Point(c.X + 10, autoY + 6), new Size(64, 22), UiKitSkin.L("红药线", "HP %"), MirButtonVariant.Slim, () =>
+            HPButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 10, autoY + 6), Size = new Size(64, 22), Text = UiKit.L("红药线", "HP %"), Visible = false };
+            HPButton.Click += (o, e) =>
             {
                 MirAmountBox amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterValue), 116, 99);
-                amountBox.OKButton.Click += (o, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.HP, Value = amountBox.Amount });
+                amountBox.OKButton.Click += (o1, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.HP, Value = amountBox.Amount });
                 amountBox.Show();
-            });
-            HPButton.Visible = false;
+            };
 
             AutoHPPercentLabel = new MirLabel
             {
@@ -142,7 +148,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 76, autoY + 6),
                 AutoSize = false,
                 Size = new Size(40, 22),
-                ForeColour = UiKitSkin.DangerColour,
+                ForeColour = UiKit.DangerColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Visible = false
@@ -159,13 +165,13 @@ namespace Client.MirScenes.Dialogs
                 Visible = false
             };
 
-            MPButton = UiKitSkin.CreateButton(this, new Point(c.X + 174, autoY + 6), new Size(64, 22), UiKitSkin.L("蓝药线", "MP %"), MirButtonVariant.Slim, () =>
+            MPButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.X + 174, autoY + 6), Size = new Size(64, 22), Text = UiKit.L("蓝药线", "MP %"), Visible = false };
+            MPButton.Click += (o, e) =>
             {
                 MirAmountBox amountBox = new MirAmountBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EnterValue), 116, 99);
-                amountBox.OKButton.Click += (o, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.MP, Value = amountBox.Amount });
+                amountBox.OKButton.Click += (o1, a) => Network.Enqueue(new C.SetAutoPotValue { Stat = Stat.MP, Value = amountBox.Amount });
                 amountBox.Show();
-            });
-            MPButton.Visible = false;
+            };
 
             AutoMPPercentLabel = new MirLabel
             {
@@ -173,7 +179,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 240, autoY + 6),
                 AutoSize = false,
                 Size = new Size(40, 22),
-                ForeColour = UiKitSkin.CreditValueColour,
+                ForeColour = UiKit.CreditValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
                 Visible = false
@@ -195,8 +201,8 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(f.X + 8, f.Y + 2),
                 Size = new Size(f.Width - 16, 20),
-                Text = UiKitSkin.L("提示: 拖入药水设置英雄自动补给", "Drag potions into auto-pot slots"),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                Text = UiKit.L("提示: 拖入药水设置英雄自动补给", "Drag potions into auto-pot slots"),
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 NotControl = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter
@@ -276,7 +282,7 @@ namespace Client.MirScenes.Dialogs
     public sealed class HeroBeltDialog : MirImageControl
     {
         public MirLabel[] Key = new MirLabel[2];
-        public MirButton CloseButton, RotateButton;
+        public MirSkinButton CloseButton, RotateButton;
         public MirItemCell[] Grid;
         private bool _vertical = false;
 
@@ -313,7 +319,7 @@ namespace Client.MirScenes.Dialogs
                     Parent = this,
                     Size = new Size(18, 14),
                     Location = new Point(10 + i * 42, 6),
-                    ForeColour = UiKitSkin.GoldTitleColour,
+                    ForeColour = UiKit.GoldTitleColour,
                     Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
                     OutLine = true,
                     NotControl = true,
@@ -321,11 +327,11 @@ namespace Client.MirScenes.Dialogs
                 };
             }
 
-            RotateButton = UiKitSkin.CreateButton(this, new Point(94, 5), new Size(24, 17), "↻", MirButtonVariant.Slim, Flip);
-            RotateButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate);
+            RotateButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(94, 5), Size = new Size(24, 17), Text = "↻", Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Rotate) };
+            RotateButton.Click += (o, e) => Flip();
 
-            CloseButton = UiKitSkin.CreateButton(this, new Point(94, 24), new Size(24, 17), "×", MirButtonVariant.Slim, Hide);
-            CloseButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CloseKey), CMain.InputKeys.GetKey(KeybindOptions.Belt));
+            CloseButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(94, 24), Size = new Size(24, 17), Text = "×", Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.CloseKey), CMain.InputKeys.GetKey(KeybindOptions.Belt)) };
+            CloseButton.Click += (o, e) => Hide();
         }
 
         private void BeltPanel_BeforeDraw(object sender, EventArgs e)
@@ -375,7 +381,7 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class HeroMenuPanel : MirImageControl
     {
-        public MirButton HeroMagicsButton, HeroInventoryButton, HeroEquipmentButton;
+        public MirSkinButton HeroMagicsButton, HeroInventoryButton, HeroEquipmentButton;
 
         public HeroMenuPanel(MirControl parent)
         {
@@ -392,7 +398,8 @@ namespace Client.MirScenes.Dialogs
                 UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
             };
 
-            HeroMagicsButton = UiKitSkin.CreateButton(this, new Point(5, 5), new Size(24, 20), UiKitSkin.L("技", "S"), MirButtonVariant.Slim, () =>
+            HeroMagicsButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(5, 5), Size = new Size(24, 20), Text = UiKit.L("技", "S"), Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroSkills), CMain.InputKeys.GetKey(KeybindOptions.HeroSkills)) };
+            HeroMagicsButton.Click += (o, e) =>
             {
                 if (GameScene.Scene.HeroDialog.Visible && GameScene.Scene.HeroDialog.SkillPage.Visible)
                     GameScene.Scene.HeroDialog.Hide();
@@ -401,16 +408,13 @@ namespace Client.MirScenes.Dialogs
                     GameScene.Scene.HeroDialog.Show();
                     GameScene.Scene.HeroDialog.ShowSkillPage();
                 }
-            });
-            HeroMagicsButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroSkills), CMain.InputKeys.GetKey(KeybindOptions.HeroSkills));
+            };
 
-            HeroInventoryButton = UiKitSkin.CreateButton(this, new Point(5, 28), new Size(24, 20), UiKitSkin.L("包", "B"), MirButtonVariant.Slim, () =>
-            {
-                GameScene.Scene.HeroInventoryDialog.Visible = !GameScene.Scene.HeroInventoryDialog.Visible;
-            });
-            HeroInventoryButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroInventory), CMain.InputKeys.GetKey(KeybindOptions.HeroInventory));
+            HeroInventoryButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(5, 28), Size = new Size(24, 20), Text = UiKit.L("包", "B"), Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroInventory), CMain.InputKeys.GetKey(KeybindOptions.HeroInventory)) };
+            HeroInventoryButton.Click += (o, e) => GameScene.Scene.HeroInventoryDialog.Visible = !GameScene.Scene.HeroInventoryDialog.Visible;
 
-            HeroEquipmentButton = UiKitSkin.CreateButton(this, new Point(5, 51), new Size(24, 20), UiKitSkin.L("装", "E"), MirButtonVariant.Slim, () =>
+            HeroEquipmentButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(5, 51), Size = new Size(24, 20), Text = UiKit.L("装", "E"), Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroCharacter), CMain.InputKeys.GetKey(KeybindOptions.HeroEquipment)) };
+            HeroEquipmentButton.Click += (o, e) =>
             {
                 if (GameScene.Scene.HeroDialog.Visible && GameScene.Scene.HeroDialog.CharacterPage.Visible)
                     GameScene.Scene.HeroDialog.Hide();
@@ -419,8 +423,7 @@ namespace Client.MirScenes.Dialogs
                     GameScene.Scene.HeroDialog.Show();
                     GameScene.Scene.HeroDialog.ShowCharacterPage();
                 }
-            });
-            HeroEquipmentButton.Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroCharacter), CMain.InputKeys.GetKey(KeybindOptions.HeroEquipment));
+            };
         }
 
         public void Toggle()
@@ -503,7 +506,7 @@ namespace Client.MirScenes.Dialogs
                 AutoSize = false,
                 Size = new Size(28, 16),
                 Location = new Point(8, 58),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 Font = new Font(Settings.FontName, 7.5F, FontStyle.Bold),
                 OutLine = true,
                 DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
@@ -516,7 +519,7 @@ namespace Client.MirScenes.Dialogs
                 AutoSize = false,
                 Size = new Size(146, 16),
                 Location = new Point(38, 58),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
@@ -659,7 +662,7 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class HeroBehaviourPanel : MirImageControl
     {
-        private MirButton[] BehaviourButtons;
+        private MirSkinButton[] BehaviourButtons;
         public HeroBehaviourPanel()
         {
             AutoSize = false;
@@ -674,18 +677,25 @@ namespace Client.MirScenes.Dialogs
                 UiKit.DrawNineSlice(UiThemeKind.OrnateBronze, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
             };
 
-            string[] shortLabels = UiKitSkin.IsChinese()
+            string[] shortLabels = UiKit.IsChinese()
                 ? new[] { "攻", "守", "随", "定" }
                 : new[] { "A", "D", "F", "S" };
 
-            BehaviourButtons = new MirButton[4];
+            BehaviourButtons = new MirSkinButton[4];
 
             for (int i = 0; i < BehaviourButtons.Length; i++)
             {
                 HeroBehaviour hb = (HeroBehaviour)i;
-                BehaviourButtons[i] = UiKitSkin.CreateButton(this, new Point(4 + 29 * i, 3), new Size(27, 18), shortLabels[i], MirButtonVariant.Slim, () => SetBehaviour(hb));
-                BehaviourButtons[i].Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroBehaviourFormat), Enum.Parse<HeroBehaviour>(i.ToString()).ToLocalizedString());
-                BehaviourButtons[i].AllowDisabledMouseOver = true;
+                BehaviourButtons[i] = new MirSkinButton
+                {
+                    Parent = this,
+                    Variant = MirButtonVariant.Slim,
+                    Location = new Point(4 + 29 * i, 3),
+                    Size = new Size(27, 18),
+                    Text = shortLabels[i],
+                    Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.HeroBehaviourFormat), Enum.Parse<HeroBehaviour>(i.ToString()).ToLocalizedString()),
+                };
+                BehaviourButtons[i].Click += (o, e) => SetBehaviour(hb);
             }
         }
 
@@ -699,34 +709,40 @@ namespace Client.MirScenes.Dialogs
             {
                 bool active = (byte)behaviour == i;
                 BehaviourButtons[i].Enabled = !active;
-                BehaviourButtons[i].UiKitSelected = active;
+                BehaviourButtons[i].Selected = active;
             }
         }
     }
-    public sealed class HeroManageDialog : MirImageControl
+    public sealed class HeroManageDialog : MirWindowFrame
     {
         public HeroManageAvatar CurrentAvatar;
         public HeroManageAvatar[] Avatars = new HeroManageAvatar[8];
-        public MirButton CloseButton;
+        public MirSkinButton CloseButton;
         private Rectangle _contentRect;
 
         public HeroManageDialog()
         {
             const int w = 368, h = 204;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("英雄切换管理", "Hero Management"), out _, WindowFooterStyle.Slim, showWatermark: true, showHeader: true);
+            Title = UiKit.L("英雄切换管理", "Hero Management");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            _contentRect = layout.Content;
-            var c = layout.Content;
+            CloseClicked += (o, e) => Hide();
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            _contentRect = c;
 
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(76, 18), Text = UiKitSkin.L("当前英雄", "Active"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
+
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 8, c.Y + 6), Size = new Size(76, 18), Text = UiKit.L("当前英雄", "Active"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter, NotControl = true };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 26), Size = new Size(76, 114), NotControl = true };
 
-            _ = new MirLabel { Parent = this, Location = new Point(c.X + 94, c.Y + 6), Size = new Size(240, 18), Text = UiKitSkin.L("寄放英雄 (点击切换)", "Stored Heroes (Click to Switch)"), ForeColour = UiKitSkin.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, NotControl = true };
+            _ = new MirLabel { Parent = this, Location = new Point(c.X + 94, c.Y + 6), Size = new Size(240, 18), Text = UiKit.L("寄放英雄 (点击切换)", "Stored Heroes (Click to Switch)"), ForeColour = UiKit.GoldTitleColour, Font = new Font(Settings.FontName, 8F, FontStyle.Bold), OutLine = true, DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter, NotControl = true };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 92, c.Y + 26), Size = new Size(c.Width - 100, 114), NotControl = true };
 
             CurrentAvatar = new HeroManageAvatar() { Parent = this, Location = new Point(c.X + 20, c.Y + 56) };

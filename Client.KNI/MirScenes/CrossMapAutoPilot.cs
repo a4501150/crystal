@@ -2003,80 +2003,112 @@ namespace Client.MirScenes
     }
 
     /// <summary>
-    /// Compact top-center HUD status pill displayed only while <see cref="CrossMapAutoPilot"/>
-    /// is actively navigating. Clicking Cancel stops auto-pathing immediately.
+    /// Compact HUD status card displayed while <see cref="CrossMapAutoPilot"/> is actively navigating
+    /// (<c>272x100</c> headerless <see cref="MirWindowFrame"/> matching <c>component-uikit-hud-chat</c> 1:1).
     /// </summary>
-    public sealed class AutoPathBanner : MirControl
+    public sealed class AutoPathBanner : MirWindowFrame
     {
-        private readonly MirLabel _statusLabel;
-        private readonly MirLabel _cancelButton;
-        private string _lastText = string.Empty;
+        private readonly MirLabel _headerLabel;
+        private readonly MirLabel _targetLabel;
+        private readonly MirSkinButton _cancelButton;
+        private readonly MirSkinProgressBar _progressBar;
+        private bool _previewMode;
+        private string _lastTarget = string.Empty;
 
         public AutoPathBanner()
         {
-            Size = new Size(340, 26);
-            Location = new Point((Settings.ScreenWidth - 340) / 2, 12);
-            BackColour = Color.Transparent;
-            DrawControlTexture = false;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = false;
+            ShowWatermark = false;
+            ShowCloseButton = false;
+            Movable = true;
+            Size = new Size(272, 100);
+            Location = new Point((Settings.ScreenWidth - 272) / 2, 144);
             Visible = false;
 
-            _statusLabel = new MirLabel
+            var nc = ContentBounds;
+
+            _headerLabel = new MirLabel
             {
                 Parent = this,
-                Location = new Point(10, 4),
-                Size = new Size(274, 18),
+                AutoSize = false,
+                Location = new Point(nc.X + 6, nc.Y + 2),
+                Size = new Size(176, 18),
                 DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
-                Font = new Font(Settings.FontName, 8.5F),
-                ForeColour = Color.FromArgb(245, 214, 134),
-                BackColour = Color.Transparent,
+                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
+                ForeColour = Color.FromArgb(255, 224, 134),
+                OutLine = true,
+                NotControl = true,
+                Text = UiKit.L("跨图自动寻路中", "Auto-Pathing"),
+            };
+
+            _cancelButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Accent,
+                Location = new Point(nc.Right - 58, nc.Y),
+                Size = new Size(54, 18),
+                Text = UiKit.L("取消", "Stop"),
+            };
+            _cancelButton.Click += (o, e) => GameScene.Scene?.AutoPilot?.Cancel();
+
+            _targetLabel = new MirLabel
+            {
+                Parent = this,
+                AutoSize = false,
+                Location = new Point(nc.X + 6, nc.Y + 24),
+                Size = new Size(nc.Width - 12, 18),
+                DrawFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left,
+                Font = new Font(Settings.FontName, 7.5F),
+                ForeColour = Color.FromArgb(216, 220, 228),
                 OutLine = true,
                 NotControl = true,
             };
 
-            _cancelButton = new MirLabel
+            _progressBar = new MirSkinProgressBar
             {
                 Parent = this,
-                Location = new Point(288, 3),
-                Size = new Size(46, 20),
-                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
-                Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = Color.FromArgb(255, 196, 178),
-                BackColour = Color.Transparent,
-                OutLine = true,
-                Text = "取消",
+                Style = MirProgressStyle.Slim,
+                Tone = MirProgressTone.Gold,
+                Location = new Point(nc.X + 6, nc.Y + 46),
+                Size = new Size(nc.Width - 12, 10),
+                Ratio = 0.5f,
             };
-            _cancelButton.Click += (o, e) => GameScene.Scene?.AutoPilot?.Cancel();
-            _cancelButton.MouseEnter += (o, e) => _cancelButton.ForeColour = Color.White;
-            _cancelButton.MouseLeave += (o, e) => _cancelButton.ForeColour = Color.FromArgb(255, 196, 178);
+        }
+
+        public void ApplyPreviewData(int remainingHops, string targetText, float progressRatio)
+        {
+            _previewMode = true;
+            _headerLabel.Text = UiKit.L($"跨图自动寻路中 · 剩余 {remainingHops} 跳", $"Auto-Path · {remainingHops} hops left");
+            _targetLabel.Text = targetText;
+            _progressBar.Ratio = progressRatio;
+            _cancelButton.Text = UiKit.L("取消", "Stop");
+            Visible = true;
         }
 
         public void Refresh()
         {
+            if (_previewMode) return;
             var pilot = GameScene.Scene?.AutoPilot;
             bool active = pilot != null && pilot.IsActive;
             Visible = active;
             if (!active)
                 return;
 
+            int rem = Math.Max(0, pilot.TotalHops - pilot.CurrentHopIndex);
+            _headerLabel.Text = UiKit.L($"跨图自动寻路中 · 剩余 {rem} 跳", $"Auto-Path · {rem} hops left");
+            float ratio = pilot.TotalHops > 0
+                ? Math.Clamp((pilot.CurrentHopIndex + 0.5f) / pilot.TotalHops, 0.08f, 1f)
+                : 0.5f;
+            _progressBar.Ratio = ratio;
+
             string text = pilot.CurrentStatusText;
-            if (text != _lastText)
+            if (text != _lastTarget)
             {
-                _lastText = text;
-                _statusLabel.Text = text;
+                _lastTarget = text;
+                _targetLabel.Text = text;
             }
-
-            bool zh = string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
-            _cancelButton.Text = zh ? "取消" : "Stop";
-        }
-
-        protected internal override void DrawControl()
-        {
-            if (!Visible) return;
-
-            UiKit.DrawNineSlice(UiKit.DefaultTheme, "tooltip", DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, opacity: 0.94f);
-            UiKit.DrawThreeSliceH(UiKit.DefaultTheme, "btn_accent_normal", DisplayLocation.X + 288, DisplayLocation.Y + 3, 46, 20);
-
-            base.DrawControl();
+            _cancelButton.Text = UiKit.L("取消", "Stop");
         }
     }
 }

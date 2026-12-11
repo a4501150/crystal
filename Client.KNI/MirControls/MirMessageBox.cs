@@ -1,14 +1,13 @@
-﻿using Client.MirGraphics;
-using Client.MirUi;
+﻿using Client.MirUi;
 
 namespace Client.MirControls
 {
     public enum MirMessageBoxButtons { OK, OKCancel, YesNo, YesNoCancel, Cancel }
 
-    public sealed class MirMessageBox : MirImageControl
+    public sealed class MirMessageBox : MirWindowFrame
     {
         public MirLabel Label;
-        public MirButton OKButton, CancelButton, NoButton, YesButton;
+        public MirSkinButton OKButton, CancelButton, NoButton, YesButton;
         public MirMessageBoxButtons Buttons;
         public bool AllowKeyPress = true;
 
@@ -21,11 +20,16 @@ namespace Client.MirControls
             AllowKeyPress = allowKeys;
 
             const int w = 420, h = 196;
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("系统提示", "Notice"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = true;
+            ShowHeader = true;
+            ShowCloseButton = false;
+            Title = UiKit.L("系统提示", "Notice");
+            Size = new Size(w, h);
+            Location = new Point((Settings.UiScreenWidth - w) / 2, (Settings.UiScreenHeight - h) / 2);
 
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
             var bodyWell = new MirInsetBox
             {
                 Parent = this,
@@ -42,36 +46,50 @@ namespace Client.MirControls
                 Size = new Size(bodyWell.Size.Width - 24, bodyWell.Size.Height - 16),
                 Parent = bodyWell,
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = Color.FromArgb(232, 228, 218),
                 Font = new Font(Settings.FontName, 9F),
                 OutLine = true,
                 NotControl = true,
-                Text = message
+                Text = message,
             };
 
             int by = f.Y + 1;
             const int bw = 88, bh = 22;
 
+            MirSkinButton MakeBtn(int bx, string text, MirButtonVariant variant)
+            {
+                var btn = new MirSkinButton
+                {
+                    Parent = this,
+                    Location = new Point(bx, by),
+                    Size = new Size(bw, bh),
+                    Text = text,
+                    Variant = variant,
+                };
+                btn.Click += (o, e) => Dispose();
+                return btn;
+            }
+
             switch (Buttons)
             {
                 case MirMessageBoxButtons.OK:
-                    OKButton = UiKitSkin.CreateButton(this, new Point((w - bw) / 2, by), new Size(bw, bh), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
+                    OKButton = MakeBtn((w - bw) / 2, UiKit.L("确 定", "OK"), MirButtonVariant.Standard);
                     break;
                 case MirMessageBoxButtons.OKCancel:
-                    OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - bw - 8, by), new Size(bw, bh), UiKitSkin.L("确 定", "OK"), MirButtonVariant.Standard, Dispose);
-                    CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, by), new Size(bw, bh), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
+                    OKButton = MakeBtn(w / 2 - bw - 8, UiKit.L("确 定", "OK"), MirButtonVariant.Standard);
+                    CancelButton = MakeBtn(w / 2 + 8, UiKit.L("取 消", "Cancel"), MirButtonVariant.Standard);
                     break;
                 case MirMessageBoxButtons.YesNo:
-                    YesButton = UiKitSkin.CreateButton(this, new Point(w / 2 - bw - 8, by), new Size(bw, bh), UiKitSkin.L("是", "Yes"), MirButtonVariant.Accent, Dispose);
-                    NoButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, by), new Size(bw, bh), UiKitSkin.L("否", "No"), MirButtonVariant.Standard, Dispose);
+                    YesButton = MakeBtn(w / 2 - bw - 8, UiKit.L("是", "Yes"), MirButtonVariant.Accent);
+                    NoButton = MakeBtn(w / 2 + 8, UiKit.L("否", "No"), MirButtonVariant.Standard);
                     break;
                 case MirMessageBoxButtons.YesNoCancel:
-                    YesButton = UiKitSkin.CreateButton(this, new Point(w / 2 - bw - bw / 2 - 12, by), new Size(bw, bh), UiKitSkin.L("是", "Yes"), MirButtonVariant.Accent, Dispose);
-                    NoButton = UiKitSkin.CreateButton(this, new Point((w - bw) / 2, by), new Size(bw, bh), UiKitSkin.L("否", "No"), MirButtonVariant.Standard, Dispose);
-                    CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + bw / 2 + 12, by), new Size(bw, bh), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
+                    YesButton = MakeBtn(w / 2 - bw - bw / 2 - 12, UiKit.L("是", "Yes"), MirButtonVariant.Accent);
+                    NoButton = MakeBtn((w - bw) / 2, UiKit.L("否", "No"), MirButtonVariant.Standard);
+                    CancelButton = MakeBtn(w / 2 + bw / 2 + 12, UiKit.L("取 消", "Cancel"), MirButtonVariant.Standard);
                     break;
                 case MirMessageBoxButtons.Cancel:
-                    CancelButton = UiKitSkin.CreateButton(this, new Point((w - bw) / 2, by), new Size(bw, bh), UiKitSkin.L("取 消", "Cancel"), MirButtonVariant.Standard, Dispose);
+                    CancelButton = MakeBtn((w - bw) / 2, UiKit.L("取 消", "Cancel"), MirButtonVariant.Standard);
                     break;
             }
         }
@@ -81,13 +99,12 @@ namespace Client.MirControls
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
             Highlight();
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
                 TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
+                if (T != null && T.Tag != null)
                     ((MirTextBox)T.Tag).DialogChanged();
             }
         }
@@ -131,7 +148,6 @@ namespace Client.MirControls
                             break;
                     }
                 }
-
                 else if (e.KeyChar == (char)Keys.Enter)
                 {
                     switch (Buttons)
@@ -144,7 +160,6 @@ namespace Client.MirControls
                         case MirMessageBoxButtons.YesNo:
                             if (YesButton != null && !YesButton.IsDisposed) YesButton.InvokeMouseClick(null);
                             break;
-
                     }
                 }
                 e.Handled = true;
@@ -165,7 +180,6 @@ namespace Client.MirControls
 
         protected override void Dispose(bool disposing)
         {
-
             base.Dispose(disposing);
 
             if (!disposing) return;
@@ -179,9 +193,9 @@ namespace Client.MirControls
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
-                TextBox T = (TextBox) Program.Form.Controls[i];
+                TextBox T = Program.Form.Controls[i] as TextBox;
                 if (T != null && T.Tag != null)
-                    ((MirTextBox) T.Tag).DialogChanged();
+                    ((MirTextBox)T.Tag).DialogChanged();
             }
         }
 

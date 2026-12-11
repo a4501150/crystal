@@ -219,9 +219,27 @@ namespace Client.MirGraphics
             }
         }
 
+        public static float UiDrawScale { get; private set; } = 1.0f;
+        public static Vector2 UiDrawOrigin { get; private set; } = Vector2.Zero;
+
+        public static void SetUiDrawScale(float scale, float originX = 0f, float originY = 0f)
+        {
+            float clamped = MathF.Max(0.25f, scale);
+            if (MathF.Abs(UiDrawScale - clamped) <= 0.0005f &&
+                MathF.Abs(UiDrawOrigin.X - originX) <= 0.01f &&
+                MathF.Abs(UiDrawOrigin.Y - originY) <= 0.01f)
+                return;
+            CloseBatch();
+            UiDrawScale = clamped;
+            UiDrawOrigin = new Vector2(originX, originY);
+        }
+
         static void OpenBatch(BlendState state, SamplerState sampler = null)
         {
             sampler ??= SamplerState.PointClamp;
+            bool uiScaled = MathF.Abs(UiDrawScale - 1f) > 0.001f || UiDrawOrigin != Vector2.Zero;
+            if (uiScaled && sampler == SamplerState.PointClamp)
+                sampler = SamplerState.LinearClamp;
 
             if (BatchOpen && (state != CurrentBlendState || sampler != CurrentSamplerState))
                 CloseBatch();
@@ -231,8 +249,14 @@ namespace Client.MirGraphics
             CurrentBlendState = state;
             CurrentSamplerState = sampler;
 
-            float scale = CurrentSurface?.ContentScale ?? DpiScale;
-            Matrix? transform = scale > 1.001f ? Matrix.CreateScale(scale) : (Matrix?)null;
+            float surfaceScale = CurrentSurface?.ContentScale ?? DpiScale;
+            float scale = surfaceScale * UiDrawScale;
+            Matrix? transform = null;
+            if (MathF.Abs(scale - 1f) > 0.001f || UiDrawOrigin != Vector2.Zero)
+            {
+                transform = Matrix.CreateScale(scale) *
+                    Matrix.CreateTranslation(UiDrawOrigin.X * surfaceScale, UiDrawOrigin.Y * surfaceScale, 0f);
+            }
             SpriteBatch.Begin(SpriteSortMode.Deferred, state, sampler, DepthStencilState.None, RasterizerState.CullNone, null, transform);
             BatchOpen = true;
         }
@@ -445,6 +469,8 @@ namespace Client.MirGraphics
         public static void BeginFrame()
         {
             CloseBatch();
+            UiDrawScale = 1.0f;
+            UiDrawOrigin = Vector2.Zero;
             GraphicsDevice.SetRenderTarget(null);
             CurrentSurface = MainSurface;
             SyncMainViewport();

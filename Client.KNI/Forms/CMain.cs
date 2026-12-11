@@ -31,6 +31,23 @@ namespace Client
         public static MirLabel DebugTextLabel, HintTextLabel, ScreenshotTextLabel;
         public static System.Drawing.Graphics Graphics;
         public static Point MPoint;
+        public static Point UiMPoint => ToUiPoint(MPoint);
+
+        public static Point ToUiPoint(Point screenPoint)
+        {
+            float s = Settings.ActiveUiScale;
+            if (MathF.Abs(s - 1f) <= 0.001f) return screenPoint;
+            return new Point((int)MathF.Round(screenPoint.X / s), (int)MathF.Round(screenPoint.Y / s));
+        }
+
+        public static MouseEventArgs ToUiMouseEvent(MouseEventArgs e)
+        {
+            if (e == null) return null;
+            float s = Settings.ActiveUiScale;
+            if (MathF.Abs(s - 1f) <= 0.001f) return e;
+            return new MouseEventArgs(e.Button, e.Clicks,
+                (int)MathF.Round(e.X / s), (int)MathF.Round(e.Y / s), e.Delta);
+        }
 
         public readonly static Stopwatch Timer = Stopwatch.StartNew();
         public readonly static DateTime StartTime = DateTime.UtcNow;
@@ -200,28 +217,42 @@ namespace Client
             _activeControl = value;
 
             // Enable macOS IME only while a text field is focused so gameplay hotkeys stay crisp.
+            if (_graphics != null)
+            {
+                try
+                {
+                    if (_activeControl is System.Windows.Forms.TextBox tb && !tb.IsDisposed)
+                    {
+                        if (tb.Tag is MirTextBox mtb)
+                            UpdateTextInputRect(mtb);
+                        SdlNative.SDL_StartTextInput();
+                    }
+                    else
+                    {
+                        SdlNative.SDL_StopTextInput();
+                    }
+                }
+                catch { }
+            }
+        }
+
+        public static void UpdateTextInputRect(MirTextBox mtb)
+        {
+            if (mtb == null || mtb.IsDisposed || mtb.TextBox == null || !mtb.TextBox.Focused) return;
+            if (Program.Form?._graphics == null) return;
             try
             {
-                if (_activeControl is System.Windows.Forms.TextBox tb && !tb.IsDisposed)
+                var loc = mtb.DisplayLocation;
+                var caret = mtb.GetCaretScreenOffset();
+                float s = Settings.ActiveUiScale;
+                var rect = new SdlNative.SDL_Rect
                 {
-                    if (tb.Tag is MirTextBox mtb)
-                    {
-                        var loc = mtb.DisplayLocation;
-                        var rect = new SdlNative.SDL_Rect
-                        {
-                            X = loc.X,
-                            Y = loc.Y,
-                            W = Math.Max(1, mtb.Size.Width),
-                            H = Math.Max(1, mtb.Size.Height),
-                        };
-                        SdlNative.SDL_SetTextInputRect(ref rect);
-                    }
-                    SdlNative.SDL_StartTextInput();
-                }
-                else
-                {
-                    SdlNative.SDL_StopTextInput();
-                }
+                    X = (int)MathF.Round((loc.X + Math.Max(0, caret.X)) * s),
+                    Y = (int)MathF.Round((loc.Y + Math.Max(0, caret.Y)) * s),
+                    W = Math.Max(1, (int)MathF.Round((mtb.Size.Width - Math.Max(0, caret.X)) * s)),
+                    H = Math.Max(1, (int)MathF.Round(mtb.Size.Height * s)),
+                };
+                SdlNative.SDL_SetTextInputRect(ref rect);
             }
             catch { }
         }
@@ -418,10 +449,14 @@ namespace Client
             Network.Process();
 
 #if DEBUG
+            long debugDeadline = Timer.ElapsedMilliseconds + 25;
             while (Client.Debug.DebugServer.TickQueue.TryDequeue(out var debugAction))
             {
                 try { debugAction(); }
                 catch (Exception ex) { Console.WriteLine("[DebugBridge] tick error: " + ex.Message); }
+                Time = Timer.ElapsedMilliseconds;
+                Network.Process();
+                if (Time >= debugDeadline) break;
             }
 #endif
 
@@ -432,6 +467,8 @@ namespace Client
 #endif
                 MirScene.ActiveScene.Process();
             }
+
+            MirTextBox.TickActiveCaretBlink();
 
             for (int i = 0; i < MirAnimatedControl.Animations.Count; i++)
                 MirAnimatedControl.Animations[i].UpdateOffSet();
@@ -856,13 +893,25 @@ namespace Client
             }
         }
 
+        private static bool IsVirtualKeypadControl(MirControl control)
+        {
+            for (var p = control; p != null; p = p.Parent)
+                if (p is MirScenes.LoginScene.InputKeyDialog)
+                    return true;
+            return false;
+        }
+
         public static void CMain_MouseDown(object sender, MouseEventArgs e)
         {
             if (Program.Form.ActiveControl is System.Windows.Forms.TextBox activeTextBox)
             {
                 MirTextBox textBox = activeTextBox.Tag as MirTextBox;
+                bool keepFocus = MirControl.MouseControl != null &&
+                    (MirControl.MouseControl == textBox ||
+                     (textBox?.Parent is MirUi.MirSkinInput skinInput && MirControl.MouseControl == skinInput) ||
+                     IsVirtualKeypadControl(MirControl.MouseControl));
 
-                if (textBox != null && textBox.CanLoseFocus)
+                if (textBox != null && textBox.CanLoseFocus && !keepFocus)
                     Program.Form.ActiveControl = null;
             }
 
@@ -1042,12 +1091,12 @@ namespace Client
             HintTextLabel.Text = MirControl.MouseControl.Hint;
             HintBaseLabel.Size = new System.Drawing.Size(HintTextLabel.Size.Width + 16, HintTextLabel.Size.Height + 12);
 
-            Point point = MPoint.Add(-HintBaseLabel.Size.Width, 20);
+            Point point = UiMPoint.Add(-HintBaseLabel.Size.Width, 20);
 
-            if (point.X + HintBaseLabel.Size.Width >= Settings.ScreenWidth)
-                point.X = Settings.ScreenWidth - HintBaseLabel.Size.Width - 1;
-            if (point.Y + HintBaseLabel.Size.Height >= Settings.ScreenHeight)
-                point.Y = Settings.ScreenHeight - HintBaseLabel.Size.Height - 1;
+            if (point.X + HintBaseLabel.Size.Width >= Settings.UiScreenWidth)
+                point.X = Settings.UiScreenWidth - HintBaseLabel.Size.Width - 1;
+            if (point.Y + HintBaseLabel.Size.Height >= Settings.UiScreenHeight)
+                point.Y = Settings.UiScreenHeight - HintBaseLabel.Size.Height - 1;
 
             if (point.X < 0)
                 point.X = 0;

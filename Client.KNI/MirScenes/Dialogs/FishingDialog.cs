@@ -8,10 +8,10 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class FishingDialog : MirImageControl
+    public sealed class FishingDialog : MirWindowFrame
     {
         public MirLabel TitleLabel;
-        public MirButton CloseButton;
+        public MirSkinButton CloseButton;
         public MirItemCell[] Grid;
 
         public MirControl FishingRod;
@@ -19,15 +19,22 @@ namespace Client.MirScenes.Dialogs
         public FishingDialog()
         {
             const int w = 232, h = 308;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("钓具装备", "Fishing Gear"), out TitleLabel, WindowFooterStyle.Slim, showWatermark: true, showHeader: true);
+            Title = UiKit.L("钓具装备", "Fishing Gear");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
             BeforeDraw += FishingDialog_BeforeDraw;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            TitleLabel = new MirLabel { Parent = this, Visible = false, NotControl = true };
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             _ = new MirInsetBox
             {
@@ -105,6 +112,7 @@ namespace Client.MirScenes.Dialogs
 
             if (MapObject.User.HasFishingRod && item != null)
             {
+                Title = item.FriendlyName;
                 TitleLabel.Text = item.FriendlyName;
             }
         }
@@ -155,12 +163,12 @@ namespace Client.MirScenes.Dialogs
             return null;
         }
     }
-    public sealed class FishingStatusDialog : MirImageControl
+    public sealed class FishingStatusDialog : MirWindowFrame
     {
         public MirImageControl TitleLabel, AutoCastBox, ESCTick, ESCExit, FishDisableButton;
         public MirControl ChanceBar, ProgressBar;
         public MirLabel ChanceLabel;
-        public MirButton CloseButton, AutoCastButton, FishButton, ESCExitButton;
+        public MirSkinButton CloseButton, AutoCastButton, FishButton, ESCExitButton;
 
         public int ChancePercent = 0, ProgressPercent = 0;
 
@@ -169,25 +177,31 @@ namespace Client.MirScenes.Dialogs
         public bool bEscExit = false;
 
         private MirSkinProgressBar _chanceProgress, _castProgress;
-        private MirCheckBox _escCheckBox;
+        private MirSkinCheckBox _escCheckBox;
 
         public FishingStatusDialog()
         {
             const int w = 268, h = 158;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("垂钓进度", "Fishing"), out _, WindowFooterStyle.HeavyBar, showWatermark: false, showHeader: true);
+            Title = UiKit.L("垂钓进度", "Fishing");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, 300);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Cancel();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
             BeforeDraw += FishingStatusDialog_BeforeDraw;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Cancel);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            _escCheckBox = UiKitSkin.CreateCheckBox(this, new Point(c.X + 10, c.Y + 6), new Size(c.Width - 20, 18), UiKitSkin.L("按 ESC 结束垂钓", "ESC to Exit Fishing"), false);
-            _escCheckBox.Click += (o, e) =>
+            _escCheckBox = new MirSkinCheckBox { Parent = this, Location = new Point(c.X + 10, c.Y + 6), Size = new Size(c.Width - 20, 18), Text = UiKit.L("按 ESC 结束垂钓", "ESC to Exit Fishing"), Checked = false };
+            _escCheckBox.CheckedChanged += (o, e) =>
             {
                 bEscExit = _escCheckBox.Checked;
                 ESCTick.Visible = bEscExit;
@@ -222,23 +236,21 @@ namespace Client.MirScenes.Dialogs
             AutoCastBox = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             ESCTick = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
             ESCExit = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            ESCExitButton = new MirButton { Parent = this, Visible = false, NotControl = true };
+            ESCExitButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
-            FishButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(104, 22), UiKitSkin.L("拉杆起鱼", "Catch Fish"), MirButtonVariant.Accent, () =>
-            {
-                Network.Enqueue(new C.FishingCast { CastOut = false });
-            });
-            FishButton.Visible = false;
+            FishButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(104, 22), Text = UiKit.L("拉杆起鱼", "Catch Fish"), Visible = false };
+            FishButton.Click += (o, e) => Network.Enqueue(new C.FishingCast { CastOut = false });
 
-            AutoCastButton = UiKitSkin.CreateButton(this, new Point(f.Right - 112, f.Y + 1), new Size(104, 22), UiKitSkin.L("自动抛竿", "Auto Cast"), MirButtonVariant.Slim, () =>
+            AutoCastButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.Right - 112, f.Y + 1), Size = new Size(104, 22), Text = UiKit.L("自动抛竿", "Auto Cast") };
+            AutoCastButton.Click += (o, e) =>
             {
                 if (_canAutoCast)
                 {
                     _autoCast = !_autoCast;
-                    AutoCastButton.UiKitActive = _autoCast;
+                    AutoCastButton.Active = _autoCast;
                     Network.Enqueue(new C.FishingChangeAutocast { AutoCast = _autoCast });
                 }
-            });
+            };
         }
 
         void FishingStatusDialog_BeforeDraw(object sender, EventArgs e)
@@ -248,7 +260,7 @@ namespace Client.MirScenes.Dialogs
                 _chanceProgress.Ratio = Math.Clamp(ChancePercent / 100f, 0f, 1f);
                 _chanceProgress.LabelText = !string.IsNullOrEmpty(ChanceLabel.Text)
                     ? ChanceLabel.Text
-                    : UiKitSkin.L($"上钩概率 {ChancePercent}%", $"Chance {ChancePercent}%");
+                    : UiKit.L($"上钩概率 {ChancePercent}%", $"Chance {ChancePercent}%");
             }
             if (_castProgress != null)
             {
@@ -268,14 +280,14 @@ namespace Client.MirScenes.Dialogs
                 {
                     _canAutoCast = true;
                     AutoCastButton.Visible = true;
-                    AutoCastButton.UiKitActive = _autoCast;
+                    AutoCastButton.Active = _autoCast;
                 }
             }
 
             if (_autoCast && !_canAutoCast)
             {
                 _autoCast = false;
-                AutoCastButton.UiKitActive = false;
+                AutoCastButton.Active = false;
                 Network.Enqueue(new C.FishingChangeAutocast { AutoCast = _autoCast });
             }
         }

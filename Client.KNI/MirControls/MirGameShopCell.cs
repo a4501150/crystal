@@ -13,10 +13,10 @@ namespace Client.MirControls
         public GameShopItem Item;
         public UserItem ShowItem;
         Rectangle ItemDisplayArea;
-        public MirButton BuyItem, PreviewItem;
+        public MirSkinButton BuyItem, PreviewItem;
         public MirImageControl ViewerBackground;
         public byte Quantity = 1;
-        public MirButton quantityUp, quantityDown;
+        public MirSkinButton quantityUp, quantityDown;
         public MirLabel quantity;
         public GameShopViewer Viewer;
 
@@ -36,7 +36,7 @@ namespace Client.MirControls
 
             MouseLeave += (o, e) =>
             {
-                GameScene.Scene.DisposeItemLabel();
+                GameScene.Scene?.DisposeItemLabel();
                 GameScene.HoverItem = null;
                 ShowItem = null;
             };
@@ -49,7 +49,7 @@ namespace Client.MirControls
                 Parent = this,
                 NotControl = true,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
             };
 
@@ -61,7 +61,7 @@ namespace Client.MirControls
                 Parent = this,
                 NotControl = true,
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold),
-                ForeColour = UiKitSkin.CreditValueColour,
+                ForeColour = UiKit.CreditValueColour,
                 OutLine = true,
             };
 
@@ -73,7 +73,7 @@ namespace Client.MirControls
                 Parent = this,
                 NotControl = true,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
             };
 
@@ -83,10 +83,10 @@ namespace Client.MirControls
                 Location = new Point(53, 35),
                 Parent = this,
                 NotControl = true,
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 Font = new Font(Settings.FontName, 7F),
-                Text = UiKitSkin.L("库存:", "Stock:")
+                Text = UiKit.L("库存:", "Stock:")
             };
 
             stockLabel = new MirLabel
@@ -96,7 +96,7 @@ namespace Client.MirControls
                 Location = new Point(94, 35),
                 Parent = this,
                 NotControl = true,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 Font = new Font(Settings.FontName, 7F),
             };
@@ -108,14 +108,16 @@ namespace Client.MirControls
                 Location = new Point(16, 56),
                 Parent = this,
                 NotControl = true,
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 Font = new Font(Settings.FontName, 7F, FontStyle.Bold),
             };
 
-            BuyItem = UiKitSkin.CreateButton(this, new Point(46, 120), new Size(72, 20), UiKitSkin.L("购 买", "Buy"), MirButtonVariant.Accent, BuyProduct);
+            BuyItem = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(46, 120), Size = new Size(72, 20), Text = UiKit.L("购 买", "Buy") };
+            BuyItem.Click += (o, e) => BuyProduct();
 
-            PreviewItem = UiKitSkin.CreateButton(this, new Point(6, 120), new Size(36, 20), UiKitSkin.L("试", "Try"), MirButtonVariant.Slim, () =>
+            PreviewItem = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(6, 120), Size = new Size(36, 20), Text = UiKit.L("试", "Try"), Visible = false };
+            PreviewItem.Click += (o, e) =>
             {
                 GameScene.Scene.GameShopDialog.Viewer.Dispose();
                 GameScene.Scene.GameShopDialog.Viewer = new GameShopViewer
@@ -126,24 +128,25 @@ namespace Client.MirControls
                 };
                 GameScene.Scene.GameShopDialog.Viewer.ViewerItem = Item;
                 GameScene.Scene.GameShopDialog.Viewer.UpdateViewer();
-            });
-            PreviewItem.Visible = false;
+            };
 
-            quantityDown = UiKitSkin.CreateButton(this, new Point(53, 53), new Size(18, 17), "−", MirButtonVariant.Slim, () =>
+            quantityDown = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(53, 53), Size = new Size(18, 17), Text = "−" };
+            quantityDown.Click += (o, e) =>
             {
                 if (CMain.Shift) Quantity -= 10;
                 else Quantity--;
                 if (Quantity <= 1 || Quantity > 99) Quantity = 1;
-            });
+            };
 
-            quantityUp = UiKitSkin.CreateButton(this, new Point(99, 53), new Size(18, 17), "+", MirButtonVariant.Slim, () =>
+            quantityUp = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(99, 53), Size = new Size(18, 17), Text = "+" };
+            quantityUp.Click += (o, e) =>
             {
                 if (CMain.Shift) Quantity += 10;
                 else Quantity++;
                 if (((decimal)(Quantity * Item.Count) / Item.Info.StackSize) > 5) Quantity = ((5 * Item.Info.StackSize) / Item.Count) > 99 ? (byte)99 : (byte)((5 * Item.Info.StackSize) / Item.Count);
                 if (Quantity >= 99) Quantity = 99;
                 if (Item.Stock != 0 && Quantity > Item.Stock) Quantity = (byte)Item.Stock;
-            });
+            };
 
             quantity = new MirLabel
             {
@@ -221,12 +224,12 @@ namespace Client.MirControls
                 ShowItem = null;
             }
 
-            if (ShowItem == null && ItemDisplayArea.Contains(CMain.MPoint))
+            if (ShowItem == null && ItemDisplayArea.Contains(CMain.UiMPoint))
             {
                 ShowItem = new UserItem(Item.Info) { MaxDura = Item.Info.Durability, CurrentDura = Item.Info.Durability, Count = Item.Count };
                 GameScene.Scene.CreateItemLabel(ShowItem);
             }
-            else if (ShowItem != null && !ItemDisplayArea.Contains(CMain.MPoint))
+            else if (ShowItem != null && !ItemDisplayArea.Contains(CMain.UiMPoint))
             {
                 GameScene.Scene.DisposeItemLabel();
                 GameScene.HoverItem = null;
@@ -282,7 +285,7 @@ namespace Client.MirControls
 
     }
 
-    public sealed class GameShopViewer : MirImageControl
+    public sealed class GameShopViewer : MirWindowFrame
     {
 
         public MirAnimatedControl PreviewImage, WeaponImage, WeaponImage2, MountImage;
@@ -291,17 +294,23 @@ namespace Client.MirControls
         public int Direction = 6;
         public GameShopItem ViewerItem;
 
-        public MirButton RightDirection, LeftDirection, CloseButton;
+        public MirSkinButton RightDirection, LeftDirection, CloseButton;
 
 
         public GameShopViewer()
         {
             const int w = 262, h = 294;
+            FooterStyle = WindowFooterStyle.HeavyBarClean;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
+            Title = UiKit.L("外观预览", "Preview");
+            Size = new Size(w, h);
             Location = new Point(405, 108);
-            _ = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("外观预览", "Preview"), out _, WindowFooterStyle.HeavyBarClean, showWatermark: false, showHeader: true);
+            CloseClicked += (o, e) => Visible = false;
             BeforeDraw += GameShopViewer_BeforeDraw;
 
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, () => Visible = false);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             WeaponImage = new MirAnimatedControl
             {
@@ -357,15 +366,13 @@ namespace Client.MirControls
                 NotControl = true,
             };
 
-            RightDirection = new MirButton
+            RightDirection = new MirSkinButton
             {
-                Index = 243,
-                HoverIndex = 244,
-                PressedIndex = 245,
-                Library = Libraries.Prguse2,
+                Variant = MirButtonVariant.Slim,
                 Parent = this,
-                Location = new Point(160, 282),
-                Sound = SoundList.ButtonA,
+                Location = new Point(156, 260),
+                Size = new Size(34, 20),
+                Text = "▶",
             };
             RightDirection.Click += (o, e) =>
             {
@@ -375,15 +382,13 @@ namespace Client.MirControls
                 UpdateViewer();
             };
 
-            LeftDirection = new MirButton
+            LeftDirection = new MirSkinButton
             {
-                Index = 240,
-                HoverIndex = 241,
-                PressedIndex = 242,
-                Library = Libraries.Prguse2,
+                Variant = MirButtonVariant.Slim,
                 Parent = this,
-                Location = new Point(81, 282),
-                Sound = SoundList.ButtonA,
+                Location = new Point(72, 260),
+                Size = new Size(34, 20),
+                Text = "◀",
             };
             LeftDirection.Click += (o, e) =>
             {

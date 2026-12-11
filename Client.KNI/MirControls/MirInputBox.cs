@@ -1,26 +1,29 @@
-﻿using Client.MirGraphics;
-using Client.MirUi;
+﻿using Client.MirUi;
 
 namespace Client.MirControls
 {
-    public sealed class MirInputBox : MirImageControl
+    public sealed class MirInputBox : MirWindowFrame
     {
         public readonly MirLabel CaptionLabel;
-        public readonly MirButton OKButton, CancelButton;
-        public readonly MirTextBox InputTextBox;
-
+        public readonly MirSkinButton OKButton, CancelButton;
+        public readonly MirSkinInput InputTextBox;
 
         public MirInputBox(string message)
         {
+            const int w = 340, h = 166;
             Modal = true;
             Movable = false;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowWatermark = true;
+            ShowHeader = true;
+            ShowCloseButton = true;
+            Title = UiKit.L("输入内容", "Input");
+            Size = new Size(w, h);
+            Location = new Point((Settings.UiScreenWidth - w) / 2, (Settings.UiScreenHeight - h) / 2);
+            CloseClicked += DisposeDialog;
 
-            const int w = 340, h = 166;
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("输入内容", "Input"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             CaptionLabel = new MirLabel
             {
@@ -29,19 +32,40 @@ namespace Client.MirControls
                 Size = new Size(c.Width - 16, 42),
                 Parent = this,
                 BackColour = Color.Transparent,
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = Color.FromArgb(232, 228, 218),
                 Font = new Font(Settings.FontName, 8.5F),
                 OutLine = true,
                 NotControl = true,
                 Text = message,
             };
 
-            InputTextBox = UiKitSkin.CreateInputBox(this, new Point(c.X + 12, c.Y + 54), new Size(c.Width - 24, 26), out _, maxLength: 50, password: false);
-            InputTextBox.SetFocus();
+            InputTextBox = new MirSkinInput
+            {
+                Parent = this,
+                Location = new Point(c.X + 12, c.Y + 54),
+                Size = new Size(c.Width - 24, 26),
+                MaxLength = 50,
+                CanLoseFocus = false,
+            };
             InputTextBox.TextBox.KeyPress += MirInputBox_KeyPress;
 
-            OKButton = UiKitSkin.CreateButton(this, new Point(w / 2 - 96, f.Y + 1), new Size(88, 22), UiKitSkin.L("确 定", "OK"));
-            CancelButton = UiKitSkin.CreateButton(this, new Point(w / 2 + 8, f.Y + 1), new Size(88, 22), UiKitSkin.L("取 消", "Cancel"));
+            OKButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 - 96, f.Y + 1),
+                Size = new Size(88, 22),
+                Text = UiKit.L("确 定", "OK"),
+                Variant = MirButtonVariant.Standard,
+            };
+
+            CancelButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(w / 2 + 8, f.Y + 1),
+                Size = new Size(88, 22),
+                Text = UiKit.L("取 消", "Cancel"),
+                Variant = MirButtonVariant.Standard,
+            };
             CancelButton.Click += DisposeDialog;
         }
 
@@ -49,7 +73,7 @@ namespace Client.MirControls
         {
             if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton != null && !OKButton.IsDisposed && OKButton.Enabled)
                     OKButton.InvokeMouseClick(EventArgs.Empty);
                 e.Handled = true;
             }
@@ -86,9 +110,8 @@ namespace Client.MirControls
             }
             else if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton != null && !OKButton.IsDisposed && OKButton.Enabled)
                     OKButton.InvokeMouseClick(EventArgs.Empty);
-
             }
             e.Handled = true;
         }
@@ -98,15 +121,16 @@ namespace Client.MirControls
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
             Highlight();
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
                 TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
+                if (T != null && T.Tag != null)
                     ((MirTextBox)T.Tag).DialogChanged();
             }
+
+            InputTextBox.SetFocus();
         }
 
 
@@ -120,8 +144,8 @@ namespace Client.MirControls
 
             for (int i = 0; i < Program.Form.Controls.Count; i++)
             {
-                TextBox T = (TextBox)Program.Form.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
+                TextBox T = Program.Form.Controls[i] as TextBox;
+                if (T != null && T.Tag != null)
                     ((MirTextBox)T.Tag).DialogChanged();
             }
         }

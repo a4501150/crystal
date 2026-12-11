@@ -60,16 +60,21 @@ namespace Client.MirControls
             }
         }
 
+        /// <summary>Optional isolated item array override used by offscreen blueprint previews.</summary>
+        public UserItem[] CustomItemArray;
+
         public UserItem[] ItemArray
         {
             get
             {
+                if (CustomItemArray != null)
+                    return CustomItemArray;
                 switch (GridType)
                 {
                     case MirGridType.Inventory:
-                        return MapObject.User.Inventory;
+                        return MapObject.User?.Inventory;
                     case MirGridType.Equipment:
-                        return MapObject.User.Equipment;
+                        return MapObject.User?.Equipment;
                     case MirGridType.Storage:
                         return GameScene.Storage;
                     case MirGridType.Inspect:
@@ -77,15 +82,15 @@ namespace Client.MirControls
                     case MirGridType.GuildStorage:
                         return GameScene.GuildStorage;
                     case MirGridType.Trade:
-                        return GameScene.User.Trade;
+                        return GameScene.User?.Trade;
                     case MirGridType.GuestTrade:
                         return GuestTradeDialog.GuestItems;
                     case MirGridType.Mount:
-                        return MapObject.User.Equipment[(int)EquipmentSlot.Mount]?.Slots;
+                        return MapObject.User?.Equipment[(int)EquipmentSlot.Mount]?.Slots;
                     case MirGridType.Fishing:
-                        return MapObject.User.Equipment[(int)EquipmentSlot.Weapon]?.Slots;
+                        return MapObject.User?.Equipment[(int)EquipmentSlot.Weapon]?.Slots;
                     case MirGridType.QuestInventory:
-                        return MapObject.User.QuestInventory;
+                        return MapObject.User?.QuestInventory;
                     case MirGridType.AwakenItem:
                         return NPCAwakeDialog.Items;
                     case MirGridType.Mail:
@@ -97,11 +102,11 @@ namespace Client.MirControls
                     case MirGridType.Socket:
                         return GameScene.SelectedItem?.Slots;
                     case MirGridType.HeroEquipment:
-                        return MapObject.Hero.Equipment;
+                        return MapObject.Hero?.Equipment;
                     case MirGridType.HeroInventory:
-                        return MapObject.Hero.Inventory;
+                        return MapObject.Hero?.Inventory;
                     case MirGridType.HeroHPItem:
-                        return MapObject.Hero.HPItem;
+                        return MapObject.Hero?.HPItem;
                     case MirGridType.HeroMPItem:
                         return MapObject.Hero.MPItem;
 

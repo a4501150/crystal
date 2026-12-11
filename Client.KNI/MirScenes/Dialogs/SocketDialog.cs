@@ -5,24 +5,28 @@ using Client.MirUi;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class SocketDialog : MirImageControl
+    public sealed class SocketDialog : MirWindowFrame
     {
         public MirItemCell[] Grid;
-        public MirButton CloseButton;
-        private MirLabel _titleLabel;
+        public MirSkinButton CloseButton;
         private MirInsetBox _gridInset;
 
         public SocketDialog()
         {
             const int w = 264, h = 128;
+            FooterStyle = WindowFooterStyle.Slim;
+            ShowHeader = true;
+            ShowWatermark = false;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
             Location = new Point(0, 0);
+            Title = UiKit.L("装备镶嵌槽", "Item Sockets");
+            Size = new Size(w, h);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("装备镶嵌槽", "Item Sockets"), out _titleLabel, WindowFooterStyle.Slim, showWatermark: false, showHeader: true);
-            var c = layout.Content;
-
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             _gridInset = new MirInsetBox
             {
@@ -60,8 +64,7 @@ namespace Client.MirScenes.Dialogs
             if (GameScene.SelectedItem != null)
             {
                 count = GameScene.SelectedItem.Slots.Length;
-                if (_titleLabel != null)
-                    _titleLabel.Text = $"{GameScene.SelectedItem.FriendlyName} ({count})";
+                Title = $"{GameScene.SelectedItem.FriendlyName} ({count})";
             }
 
             int rows = count > 6 ? 2 : 1;
@@ -70,10 +73,7 @@ namespace Client.MirScenes.Dialogs
             int newH = rows == 2 ? 128 : 92;
             Size = new Size(newW, newH);
 
-            var layout = UiKit.GetWindowLayout(UiThemeKind.OrnateBronze, newW, newH, WindowFooterStyle.Slim, true);
-            var c = layout.Content;
-            if (_titleLabel != null) _titleLabel.Size = new Size(Math.Max(40, newW - 64), Math.Max(18, layout.Header.Height));
-            CloseButton.Location = new Point(newW - 28, 7);
+            var c = ContentBounds;
             if (_gridInset != null)
             {
                 _gridInset.Location = new Point(c.X + 4, c.Y + 4);

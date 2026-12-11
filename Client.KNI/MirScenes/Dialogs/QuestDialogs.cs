@@ -13,9 +13,9 @@ using Font = System.Drawing.Font;
 using Client.MirUi;
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class QuestListDialog : MirImageControl
+    public sealed class QuestListDialog : MirWindowFrame
     {
-        private readonly MirButton _acceptButton, _finishButton;
+        private readonly MirSkinButton _acceptButton, _finishButton;
         private MirLabel _availableQuestLabel;
 
         public List<ClientQuestProgress> Quests = new List<ClientQuestProgress>();
@@ -35,19 +35,27 @@ namespace Client.MirScenes.Dialogs
         public QuestListDialog()
         {
             const int w = 328, h = 486;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
+            CenterTitle = false;
             Movable = true;
             Sort = true;
-            Location = new Point(Math.Min(Settings.ScreenWidth - w - 10, GameScene.Scene.NPCDialog.Size.Width + 24), 16);
+            Title = UiKit.L("NPC 任务列表", "NPC Quests");
+            Size = new Size(w, h);
+            Location = new Point(Math.Min(Settings.ScreenWidth - w - 10, (GameScene.Scene?.NPCDialog?.Size.Width ?? 486) + 24), 16);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("NPC 任务列表", "NPC Quests"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true, centerTitle: false);
-            var c = layout.Content;
-            var f = layout.Footer;
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 28, 92), NotControl = true };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 100), Size = new Size(c.Width - 28, 166), NotControl = true };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 270), Size = new Size(c.Width - 8, 132), NotControl = true };
 
-            MirButton upQuestButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 4), new Size(18, 18), "▲", MirButtonVariant.Slim, () =>
+            var upQuestButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 4), Size = new Size(18, 18), Text = "▲" };
+            upQuestButton.Click += (o, e) =>
             {
                 if (SelectedQuest != null)
                 {
@@ -56,9 +64,10 @@ namespace Client.MirScenes.Dialogs
                     else StartIndex--;
                 }
                 RefreshInterface();
-            });
+            };
 
-            MirButton downQuestButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 78), new Size(18, 18), "▼", MirButtonVariant.Slim, () =>
+            var downQuestButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 78), Size = new Size(18, 18), Text = "▼" };
+            downQuestButton.Click += (o, e) =>
             {
                 if (SelectedQuest != null)
                 {
@@ -67,40 +76,34 @@ namespace Client.MirScenes.Dialogs
                     else StartIndex++;
                 }
                 RefreshInterface();
-            });
-            _ = upQuestButton;
-            _ = downQuestButton;
+            };
 
-            _acceptButton = UiKitSkin.CreateButton(this, new Point(f.X + 12, f.Y + 1), new Size(106, 22),
-                UiKitSkin.L("接受任务", "Accept"), MirButtonVariant.Accent, () =>
+            _acceptButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 12, f.Y + 1), Size = new Size(106, 22), Text = UiKit.L("接受任务", "Accept") };
+            _acceptButton.Click += (o, e) =>
+            {
+                if (Reward == null || SelectedQuest.Taken) return;
+                Network.Enqueue(new C.AcceptQuest { NPCIndex = SelectedQuest.QuestInfo.NPCIndex, QuestIndex = SelectedQuest.QuestInfo.Index });
+            };
+
+            _finishButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 12, f.Y + 1), Size = new Size(106, 22), Text = UiKit.L("完成交付", "Complete"), Visible = false };
+            _finishButton.Click += (o, e) =>
+            {
+                if (Reward == null || !SelectedQuest.Completed) return;
+                if (Reward.SelectedItemIndex < 0 && SelectedQuest.QuestInfo.RewardsSelectItem.Count > 0)
                 {
-                    if (Reward == null || SelectedQuest.Taken) return;
-                    Network.Enqueue(new C.AcceptQuest { NPCIndex = SelectedQuest.QuestInfo.NPCIndex, QuestIndex = SelectedQuest.QuestInfo.Index });
-                });
+                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouMustSelectRewardItem));
+                    messageBox.Show();
+                    return;
+                }
+                Network.Enqueue(new C.FinishQuest { QuestIndex = SelectedQuest.QuestInfo.Index, SelectedItemIndex = Reward.SelectedItemIndex });
+            };
 
-            _finishButton = UiKitSkin.CreateButton(this, new Point(f.X + 12, f.Y + 1), new Size(106, 22),
-                UiKitSkin.L("完成交付", "Complete"), MirButtonVariant.Accent, () =>
-                {
-                    if (Reward == null || !SelectedQuest.Completed) return;
-                    if (Reward.SelectedItemIndex < 0 && SelectedQuest.QuestInfo.RewardsSelectItem.Count > 0)
-                    {
-                        MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouMustSelectRewardItem));
-                        messageBox.Show();
-                        return;
-                    }
-                    Network.Enqueue(new C.FinishQuest { QuestIndex = SelectedQuest.QuestInfo.Index, SelectedItemIndex = Reward.SelectedItemIndex });
-                });
-            _finishButton.Visible = false;
+            var closeBtn = new MirSkinButton { Parent = this, Location = new Point(f.Right - 102, f.Y + 1), Size = new Size(90, 22), Text = UiKit.L("关 闭", "Close") };
+            closeBtn.Click += (o, e) => Hide();
 
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 102, f.Y + 1), new Size(90, 22),
-                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
-
-            MirButton upButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 100), new Size(18, 18), "▲", MirButtonVariant.Slim);
-            MirButton downButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 248), new Size(18, 18), "▼", MirButtonVariant.Slim);
-            MirButton positionBar = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 120), new Size(18, 20), "", MirButtonVariant.Slim);
-            positionBar.Movable = true;
-            positionBar.Sound = SoundList.None;
-            positionBar.Visible = false;
+            var upButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 100), Size = new Size(18, 18), Text = "▲" };
+            var downButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 248), Size = new Size(18, 18), Text = "▼" };
+            var positionBar = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 120), Size = new Size(18, 20), Text = "", Movable = true, Sound = SoundList.None, Visible = false };
 
             Message = new QuestMessage(upButton, downButton, positionBar, 10)
             {
@@ -123,7 +126,7 @@ namespace Client.MirScenes.Dialogs
             _availableQuestLabel = new MirLabel
             {
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 Parent = this,
                 AutoSize = true,
@@ -131,9 +134,8 @@ namespace Client.MirScenes.Dialogs
                 NotControl = true,
             };
 
-            UiKitSkin.CreateCloseButton(this, w, Hide);
-            _ = UiKitSkin.CreateButton(this, new Point(w - 54, 7), new Size(22, 20), "?", MirButtonVariant.Slim,
-                () => GameScene.Scene.HelpDialog.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Quests)));
+            var helpBtn = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(w - 54, 7), Size = new Size(20, 19), Text = "?" };
+            helpBtn.Click += (o, e) => GameScene.Scene?.HelpDialog?.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Quests));
         }
 
         public override void Show()
@@ -337,9 +339,9 @@ namespace Client.MirScenes.Dialogs
         }
 
     }
-    public sealed class QuestDetailDialog : MirImageControl
+    public sealed class QuestDetailDialog : MirWindowFrame
     {
-        private readonly MirButton _shareButton, _pauseButton, _cancelButton;
+        private readonly MirSkinButton _shareButton, _pauseButton, _cancelButton;
 
         public ClientQuestProgress Quest;
         public QuestMessage Message;
@@ -348,24 +350,26 @@ namespace Client.MirScenes.Dialogs
         public QuestDetailDialog()
         {
             const int w = 328, h = 486;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("任务详情与奖励", "Quest Details");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth / 2 + 12, 56);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("任务详情与奖励", "Quest Details"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 4), Size = new Size(c.Width - 28, 260), NotControl = true };
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 4, c.Y + 268), Size = new Size(c.Width - 8, 134), NotControl = true };
 
-            MirButton upButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 4), new Size(18, 18), "▲", MirButtonVariant.Slim);
-            MirButton downButton = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 246), new Size(18, 18), "▼", MirButtonVariant.Slim);
-            MirButton positionBar = UiKitSkin.CreateButton(this, new Point(c.Right - 22, c.Y + 24), new Size(18, 20), "", MirButtonVariant.Slim);
-            positionBar.Movable = true;
-            positionBar.Sound = SoundList.None;
-            positionBar.Visible = false;
+            var upButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 4), Size = new Size(18, 18), Text = "▲" };
+            var downButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 246), Size = new Size(18, 18), Text = "▼" };
+            var positionBar = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(c.Right - 22, c.Y + 24), Size = new Size(18, 20), Text = "", Movable = true, Sound = SoundList.None, Visible = false };
 
             Message = new QuestMessage(upButton, downButton, positionBar, 15, true)
             {
@@ -384,25 +388,25 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(c.X + 6, c.Y + 270)
             };
 
-            _shareButton = UiKitSkin.CreateButton(this, new Point(f.X + 8, f.Y + 1), new Size(92, 22),
-                UiKitSkin.L("共享任务", "Share"), MirButtonVariant.Standard, () => Network.Enqueue(new C.ShareQuest { QuestIndex = Quest.Id }));
+            _shareButton = new MirSkinButton { Parent = this, Location = new Point(f.X + 8, f.Y + 1), Size = new Size(92, 22), Text = UiKit.L("共享任务", "Share") };
+            _shareButton.Click += (o, e) => Network.Enqueue(new C.ShareQuest { QuestIndex = Quest.Id });
 
-            _pauseButton = new MirButton { Parent = this, Visible = false };
+            _pauseButton = new MirSkinButton { Parent = this, Visible = false };
 
-            _cancelButton = UiKitSkin.CreateButton(this, new Point(f.X + 106, f.Y + 1), new Size(96, 22),
-                UiKitSkin.L("放弃任务", "Abandon"), MirButtonVariant.Accent, () =>
+            _cancelButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 106, f.Y + 1), Size = new Size(96, 22), Text = UiKit.L("放弃任务", "Abandon") };
+            _cancelButton.Click += (o, e) =>
+            {
+                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AskCancelQuest), MirMessageBoxButtons.YesNo);
+                messageBox.YesButton.Click += (o1, a) =>
                 {
-                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AskCancelQuest), MirMessageBoxButtons.YesNo);
-                    messageBox.YesButton.Click += (o1, a) =>
-                    {
-                        Network.Enqueue(new C.AbandonQuest { QuestIndex = Quest.Id });
-                        Hide();
-                    };
-                    messageBox.Show();
-                });
+                    Network.Enqueue(new C.AbandonQuest { QuestIndex = Quest.Id });
+                    Hide();
+                };
+                messageBox.Show();
+            };
 
-            _ = UiKitSkin.CreateButton(this, new Point(f.Right - 82, f.Y + 1), new Size(74, 22),
-                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+            var closeBtn = new MirSkinButton { Parent = this, Location = new Point(f.Right - 82, f.Y + 1), Size = new Size(74, 22), Text = UiKit.L("关 闭", "Close") };
+            closeBtn.Click += (o, e) => Hide();
         }
 
         public void DisplayQuestDetails(ClientQuestProgress quest)
@@ -417,7 +421,7 @@ namespace Client.MirScenes.Dialogs
         }
 
     }
-    public sealed class QuestDiaryDialog : MirImageControl
+    public sealed class QuestDiaryDialog : MirWindowFrame
     {
         public List<ClientQuestProgress> Quests = new List<ClientQuestProgress>();
         public List<QuestGroupQuestItem> TaskGroups = new List<QuestGroupQuestItem>();
@@ -438,27 +442,34 @@ namespace Client.MirScenes.Dialogs
         private MirItemSlot[] _rewardSlots;
         private UserItem[] _rewardItems;
         private MirSkinCheckBox _trackCheckBox;
-        private MirButton _autoPilotButton, _shareButton, _abandonButton, _closeButton;
+        private MirSkinButton _autoPilotButton, _shareButton, _abandonButton, _closeButton;
+        private int _detailRx, _detailTopY;
 
-        private int _filterTab; // 0=InProgress, 1=All, 2=Ready, 3=Completed
+        private int _filterTab; // 0=InProgress, 1=Main, 2=Daily/Ready, 3=Completed
         private int _scrollOffset;
         private ClientQuestProgress _selectedQuest;
         private List<ClientQuestProgress> _filteredList = new List<ClientQuestProgress>();
+        private bool _previewMode;
         private const int VisibleCards = 6;
 
         public QuestDiaryDialog()
         {
             const int w = 486, h = 520;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
+            Title = UiKit.L("任务日志 · 玛法编年史", "Quest Log · Chronicles");
+            Size = new Size(w, h);
             Location = new Point(Settings.ScreenWidth / 2 - w / 2, 48);
+            CloseClicked += (o, e) => Hide();
 
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("任务日志 · 玛法编年史", "Quest Log · Chronicles"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
-            var c = layout.Content;
-            var f = layout.Footer;
-            UiKitSkin.CreateCloseButton(this, w, Hide);
+            var c = ContentBounds;
+            var f = FooterBounds;
 
-            // Top MirSkinTabBar (exact BuildQuestLogBlueprint parity)
+            // Top MirSkinTabBar (1:1 BuildQuestLogBlueprint)
             _tabBar = new MirSkinTabBar
             {
                 Parent = this,
@@ -466,12 +477,13 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(c.Width - 8, 23),
             };
             _tabBar.SetTabs(
-                UiKitSkin.L("进行中 (0)", "Active (0)"),
-                UiKitSkin.L("全部任务", "All"),
-                UiKitSkin.L("可交付", "Ready"),
-                UiKitSkin.L("已完成 (0)", "Done (0)"));
+                UiKit.L("进行中 (0)", "Active (0)"),
+                UiKit.L("主线剧情", "Story"),
+                UiKit.L("日常悬赏", "Daily"),
+                UiKit.L("已完成 (0)", "Done (0)"));
             _tabBar.SelectedChanged += (o, idx) =>
             {
+                if (_previewMode) return;
                 _filterTab = idx;
                 _scrollOffset = 0;
                 DisplayQuests();
@@ -479,55 +491,47 @@ namespace Client.MirScenes.Dialogs
 
             int topY = c.Y + 33;
             int bodyH = c.Height - 40;
-            int leftW = 196;
+            const int leftW = 196;
 
-            // Left pane: compact search + scrollable quest cards
-            _searchInput = new MirSkinInput
-            {
-                Parent = this,
-                Location = new Point(c.X + 4, topY),
-                Size = new Size(leftW, 22),
-                Placeholder = UiKitSkin.L("搜索任务...", "Search quests..."),
-                MaxLength = 24,
-            };
-            SearchTextBox = _searchInput.InnerTextBox;
-            SearchTextBox.TextBox.TextChanged += (o, e) => { _scrollOffset = 0; DisplayQuests(); };
-
-            int listY = topY + 26;
-            int listH = bodyH - 26;
+            // Left pane: scrollable quest cards (1:1 BuildQuestLogBlueprint)
             var qList = new MirInsetBox
             {
                 Parent = this,
-                Location = new Point(c.X + 4, listY),
-                Size = new Size(leftW - 14, listH),
+                Location = new Point(c.X + 4, topY),
+                Size = new Size(leftW - 14, bodyH),
                 NotControl = true,
             };
             _scrollBar = new MirSkinScrollBar
             {
                 Parent = this,
-                Location = new Point(c.X + 4 + leftW - 12, listY),
-                Size = new Size(12, listH),
+                Location = new Point(c.X + 4 + leftW - 12, topY),
+                Size = new Size(12, bodyH),
                 Maximum = 0,
                 Value = 0,
             };
             _scrollBar.ValueChanged += (o, val) =>
             {
+                if (_previewMode) return;
                 _scrollOffset = val;
                 RefreshCards();
             };
             MouseWheel += (o, e) =>
             {
+                if (_previewMode) return;
                 int delta = e.Delta < 0 ? 1 : -1;
                 _scrollBar.Value = Math.Clamp(_scrollBar.Value + delta, 0, _scrollBar.Maximum);
             };
+
+            _searchInput = new MirSkinInput { Parent = this, Visible = false, NotControl = true };
+            SearchTextBox = _searchInput.InnerTextBox;
 
             _questCards = new MirHighlightCard[VisibleCards];
             _questCardTitles = new MirLabel[VisibleCards];
             _questCardTags = new MirLabel[VisibleCards];
             _cardQuests = new ClientQuestProgress[VisibleCards];
 
-            int cardH = 48;
-            int cardPitch = Math.Max(50, (listH - 12) / VisibleCards);
+            const int cardH = 48;
+            const int cardPitch = 54;
             for (int i = 0; i < VisibleCards; i++)
             {
                 int idx = i;
@@ -549,13 +553,13 @@ namespace Client.MirScenes.Dialogs
                 };
                 _questCardTitles[i] = new MirLabel
                 {
-                    Parent = card, AutoSize = false, Location = new Point(8, 4), Size = new Size(card.Size.Width - 16, 17),
-                    Font = new Font(Settings.FontName, 8F, FontStyle.Bold), ForeColour = UiKitSkin.WarmBodyColour, OutLine = true, NotControl = true,
+                    Parent = card, AutoSize = false, Location = new Point(8, 6), Size = new Size(card.Size.Width - 16, 17),
+                    Font = new Font(Settings.FontName, 8F, FontStyle.Bold), ForeColour = UiKit.WarmBodyColour, OutLine = true, NotControl = true,
                 };
                 _questCardTags[i] = new MirLabel
                 {
-                    Parent = card, AutoSize = false, Location = new Point(8, 22), Size = new Size(card.Size.Width - 16, 15),
-                    Font = new Font(Settings.FontName, 7F), ForeColour = UiKitSkin.MutedLabelColour, OutLine = true, NotControl = true,
+                    Parent = card, AutoSize = false, Location = new Point(8, 26), Size = new Size(card.Size.Width - 16, 15),
+                    Font = new Font(Settings.FontName, 7F), ForeColour = UiKit.MutedLabelColour, OutLine = true, NotControl = true,
                 };
                 _questCards[i] = card;
             }
@@ -564,7 +568,7 @@ namespace Client.MirScenes.Dialogs
             int divX = c.X + leftW + 8;
             _ = new MirDivider { Parent = this, Orientation = DividerOrientation.Vertical, Location = new Point(divX, topY), Size = new Size(6, bodyH) };
 
-            // Right detail pane (exact BuildQuestLogBlueprint layout)
+            // Right detail pane (1:1 BuildQuestLogBlueprint)
             int rx = divX + 10;
             int rw = c.Right - rx - 4;
             _detailHeader = new MirSectionHeader
@@ -572,7 +576,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 Location = new Point(rx, topY),
                 Size = new Size(rw, 22),
-                Text = UiKitSkin.L("任务详情", "Quest Details"),
+                Text = UiKit.L("任务详情", "Quest Details"),
             };
 
             var descBox = new MirInsetBox
@@ -585,9 +589,9 @@ namespace Client.MirScenes.Dialogs
             _detailDescLabel = new MirLabel
             {
                 Parent = descBox, AutoSize = false, Location = new Point(10, 8), Size = new Size(rw - 20, 98),
-                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.WarmBodyColour,
+                DrawFormat = TextFormatFlags.WordBreak, Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.WarmBodyColour,
                 OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("当前暂无选中任务。", "Select a quest on the left to inspect details."),
+                Text = UiKit.L("当前暂无选中任务。", "Select a quest on the left to inspect details."),
             };
 
             _progressTitleLabel = new MirLabel
@@ -595,7 +599,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this, AutoSize = false, Location = new Point(rx, topY + 150), Size = new Size(rw, 18),
                 Font = new Font(Settings.FontName, 8F, FontStyle.Bold), ForeColour = Color.FromArgb(238, 218, 162),
                 OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("当前进度", "Current Progress"),
+                Text = UiKit.L("当前进度", "Current Progress"),
             };
 
             _progressBar = new MirSkinProgressBar
@@ -610,11 +614,13 @@ namespace Client.MirScenes.Dialogs
             _rewardSummaryLabel = new MirLabel
             {
                 Parent = this, AutoSize = false, Location = new Point(rx, topY + 210), Size = new Size(rw, 18),
-                Font = new Font(Settings.FontName, 8F), ForeColour = UiKitSkin.GoldValueColour,
+                Font = new Font(Settings.FontName, 8F), ForeColour = UiKit.GoldValueColour,
                 OutLine = true, NotControl = true,
-                Text = UiKitSkin.L("完成奖励：--", "Rewards: --"),
+                Text = UiKit.L("完成奖励：--", "Rewards: --"),
             };
 
+            _detailRx = rx;
+            _detailTopY = topY;
             _rewardSlots = new MirItemSlot[4];
             _rewardItems = new UserItem[4];
             for (int i = 0; i < 4; i++)
@@ -625,6 +631,7 @@ namespace Client.MirScenes.Dialogs
                     Parent = this,
                     Location = new Point(rx + i * 44, topY + 234),
                     ItemImageIndex = -1,
+                    Visible = false,
                 };
                 slot.MouseEnter += (o, e) =>
                 {
@@ -642,61 +649,144 @@ namespace Client.MirScenes.Dialogs
             _trackCheckBox = new MirSkinCheckBox
             {
                 Parent = this,
-                Location = new Point(rx, topY + 282),
+                Location = new Point(rx, topY + 236),
                 Size = new Size(rw, 18),
-                Text = UiKitSkin.L("在右侧追踪栏置顶显示", "Pin to Quest Tracker"),
+                Text = UiKit.L("在任务追踪栏置顶显示", "Pin to Quest Tracker"),
                 Checked = false,
             };
             _trackCheckBox.Click += (o, e) =>
             {
-                if (_selectedQuest == null || !_selectedQuest.Taken) return;
+                if (_previewMode || _selectedQuest == null || !_selectedQuest.Taken) return;
                 if (_trackCheckBox.Checked)
                     GameScene.Scene?.QuestTrackingDialog?.AddQuest(_selectedQuest);
                 else
                     GameScene.Scene?.QuestTrackingDialog?.RemoveQuest(_selectedQuest);
             };
 
-            _autoPilotButton = UiKitSkin.CreateButton(this, new Point(rx, topY + 314), new Size(rw, 33),
-                UiKitSkin.L("跨图自动寻路前往", "Cross-Map Auto-Pilot"), MirButtonVariant.Hero, () =>
-                {
-                    if (_selectedQuest != null)
-                        GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(_selectedQuest);
-                });
+            _autoPilotButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Hero,
+                Location = new Point(rx, topY + 268),
+                Size = new Size(rw, 33),
+                Text = UiKit.L("跨图自动寻路前往", "Cross-Map Auto-Pilot"),
+            };
+            _autoPilotButton.Click += (o, e) =>
+            {
+                if (!_previewMode && _selectedQuest != null)
+                    GameScene.Scene?.AutoPilot?.StartQuestAutoPilot(_selectedQuest);
+            };
 
-            // Footer
-            _shareButton = UiKitSkin.CreateButton(this, new Point(f.X + 4, f.Y + 1), new Size(100, 22),
-                UiKitSkin.L("共享任务", "Share Quest"), MirButtonVariant.Standard, () =>
-                {
-                    if (_selectedQuest != null && _selectedQuest.Taken)
-                        Network.Enqueue(new C.ShareQuest { QuestIndex = _selectedQuest.Id });
-                });
+            // Footer (1:1 BuildQuestLogBlueprint)
+            _shareButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.X + 4, f.Y + 1),
+                Size = new Size(100, 22),
+                Text = UiKit.L("追踪设置", "Share / Track"),
+            };
+            _shareButton.Click += (o, e) =>
+            {
+                if (_previewMode) return;
+                if (_selectedQuest != null && _selectedQuest.Taken)
+                    Network.Enqueue(new C.ShareQuest { QuestIndex = _selectedQuest.Id });
+                else if (GameScene.Scene?.QuestTrackingDialog != null)
+                    GameScene.Scene.QuestTrackingDialog.Visible = !GameScene.Scene.QuestTrackingDialog.Visible;
+            };
 
-            _abandonButton = UiKitSkin.CreateButton(this, new Point(f.X + 110, f.Y + 1), new Size(94, 22),
-                UiKitSkin.L("放弃任务", "Abandon"), MirButtonVariant.Accent, () =>
+            _abandonButton = new MirSkinButton
+            {
+                Parent = this,
+                Variant = MirButtonVariant.Accent,
+                Location = new Point(f.X + 110, f.Y + 1),
+                Size = new Size(94, 22),
+                Text = UiKit.L("放弃任务", "Abandon"),
+            };
+            _abandonButton.Click += (o, e) =>
+            {
+                if (_previewMode || _selectedQuest == null || !_selectedQuest.Taken) return;
+                var captured = _selectedQuest;
+                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AskCancelQuest), MirMessageBoxButtons.YesNo);
+                messageBox.YesButton.Click += (o1, a) => Network.Enqueue(new C.AbandonQuest { QuestIndex = captured.Id });
+                messageBox.Show();
+            };
+
+            _closeButton = new MirSkinButton
+            {
+                Parent = this,
+                Location = new Point(f.Right - 86, f.Y + 1),
+                Size = new Size(82, 22),
+                Text = UiKit.L("关 闭", "Close"),
+            };
+            _closeButton.Click += (o, e) => Hide();
+        }
+
+        public void ApplyPreviewData(List<ClientQuestProgress> demoQuests, int completedCount, int[] rewardImages = null, int[] rewardCounts = null)
+        {
+            _previewMode = true;
+            Visible = true;
+            Quests = demoQuests ?? new List<ClientQuestProgress>();
+            _filteredList = Quests.ToList();
+            _selectedQuest = _filteredList.Count > 0 ? _filteredList[0] : null;
+            _scrollOffset = 0;
+
+            _tabBar.SetTabText(0, UiKit.L($"进行中 ({Quests.Count})", $"Active ({Quests.Count})"));
+            _tabBar.SetTabText(3, UiKit.L($"已完成 ({completedCount})", $"Done ({completedCount})"));
+            _tabBar.SelectedIndex = 0;
+
+            _scrollBar.Maximum = 10;
+            _scrollBar.Value = 1;
+
+            RefreshCards();
+            RefreshDetailPane();
+            _trackCheckBox.Enabled = true;
+            _trackCheckBox.Checked = true;
+            _autoPilotButton.Enabled = true;
+            _shareButton.Enabled = true;
+            _abandonButton.Enabled = true;
+
+            if (rewardImages != null)
+            {
+                int shown = Math.Min(4, rewardImages.Length);
+                for (int i = 0; i < 4; i++)
                 {
-                    if (_selectedQuest == null || !_selectedQuest.Taken) return;
-                    var captured = _selectedQuest;
-                    MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AskCancelQuest), MirMessageBoxButtons.YesNo);
-                    messageBox.YesButton.Click += (o1, a) =>
+                    if (i < shown)
                     {
-                        Network.Enqueue(new C.AbandonQuest { QuestIndex = captured.Id });
-                    };
-                    messageBox.Show();
-                });
+                        _rewardSlots[i].ItemImageIndex = rewardImages[i];
+                        _rewardSlots[i].Count = (rewardCounts != null && i < rewardCounts.Length) ? rewardCounts[i] : 1;
+                        _rewardSlots[i].Selected = (i == 0);
+                    }
+                    else
+                    {
+                        _rewardSlots[i].ItemImageIndex = -1;
+                        _rewardSlots[i].Count = 0;
+                        _rewardSlots[i].Selected = false;
+                    }
+                }
+                ReflowRewardControls(shown);
+            }
+        }
 
-            _closeButton = UiKitSkin.CreateButton(this, new Point(f.Right - 86, f.Y + 1), new Size(82, 22),
-                UiKitSkin.L("关 闭", "Close"), MirButtonVariant.Standard, Hide);
+        private void ReflowRewardControls(int visibleRewardCount)
+        {
+            int count = Math.Clamp(visibleRewardCount, 0, _rewardSlots.Length);
+            for (int i = 0; i < _rewardSlots.Length; i++)
+                _rewardSlots[i].Visible = i < count;
+
+            int checkY = count > 0 ? _detailTopY + 282 : _detailTopY + 236;
+            _trackCheckBox.Location = new Point(_detailRx, checkY);
+            _autoPilotButton.Location = new Point(_detailRx, checkY + 32);
         }
 
         public void DisplayQuests()
         {
-            if (GameScene.User == null) return;
+            if (_previewMode || GameScene.User == null) return;
 
             Quests = GameScene.User.CurrentQuests ?? new List<ClientQuestProgress>();
             int activeCount = Quests.Count;
             int doneCount = GameScene.User.CompletedQuests?.Count ?? 0;
-            _tabBar?.SetTabText(0, UiKitSkin.L($"进行中 ({activeCount})", $"Active ({activeCount})"));
-            _tabBar?.SetTabText(3, UiKitSkin.L($"已完成 ({doneCount})", $"Done ({doneCount})"));
+            _tabBar?.SetTabText(0, UiKit.L($"进行中 ({activeCount})", $"Active ({activeCount})"));
+            _tabBar?.SetTabText(3, UiKit.L($"已完成 ({doneCount})", $"Done ({doneCount})"));
 
             IEnumerable<ClientQuestProgress> source;
             if (_filterTab == 3)
@@ -708,23 +798,17 @@ namespace Client.MirScenes.Dialogs
             }
             else if (_filterTab == 2)
             {
-                source = Quests.Where(x => x.Completed);
+                var daily = Quests.Where(x => x.QuestInfo != null && (x.QuestInfo.Type == QuestType.Daily || x.QuestInfo.Type == QuestType.Repeatable)).ToList();
+                source = daily.Count > 0 ? daily : Quests.Where(x => x.Completed);
             }
-            else if (_filterTab == 0)
+            else if (_filterTab == 1)
             {
-                source = Quests.Where(x => !x.Completed).Concat(Quests.Where(x => x.Completed));
+                var story = Quests.Where(x => x.QuestInfo != null && x.QuestInfo.Type == QuestType.General).ToList();
+                source = story.Count > 0 ? story : Quests;
             }
             else
             {
-                source = Quests;
-            }
-
-            string q = (SearchTextBox?.Text ?? string.Empty).Trim();
-            if (q.Length > 0)
-            {
-                source = source.Where(x =>
-                    (x.QuestInfo?.Name ?? string.Empty).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    (x.QuestInfo?.Group ?? string.Empty).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+                source = Quests.Where(x => !x.Completed).Concat(Quests.Where(x => x.Completed));
             }
 
             _filteredList = source.ToList();
@@ -763,10 +847,10 @@ namespace Client.MirScenes.Dialogs
                 _questCardTitles[i].Text = q.QuestInfo?.Name ?? $"Quest #{q.Id}";
                 _questCardTitles[i].ForeColour = sel ? Color.FromArgb(255, 228, 134) : Color.FromArgb(234, 234, 238);
 
-                string grp = string.IsNullOrWhiteSpace(q.QuestInfo?.Group) ? UiKitSkin.L("主线", "Main") : q.QuestInfo.Group;
+                string grp = string.IsNullOrWhiteSpace(q.QuestInfo?.Group) ? UiKit.L("主线", "Main") : q.QuestInfo.Group;
                 string status = !q.Taken && q.Completed
-                    ? UiKitSkin.L("已完成", "Done")
-                    : (q.Completed ? UiKitSkin.L("✓可交", "✓Ready") : (q.TaskList != null && q.TaskList.Count > 0 ? q.TaskList[0] : UiKitSkin.L("进行中", "Active")));
+                    ? UiKit.L("已完成", "Done")
+                    : (q.Completed ? UiKit.L("✓可交", "✓Ready") : (q.TaskList != null && q.TaskList.Count > 0 ? q.TaskList[0] : UiKit.L("进行中", "Active")));
                 if (status.Length > 14) status = status.Substring(0, 14) + "…";
                 _questCardTags[i].Text = $"{grp} · {status}";
                 _questCardTags[i].ForeColour = q.Completed ? Color.FromArgb(132, 232, 148) : Color.FromArgb(174, 182, 196);
@@ -777,13 +861,14 @@ namespace Client.MirScenes.Dialogs
         {
             if (_selectedQuest?.QuestInfo == null)
             {
-                _detailHeader.Text = UiKitSkin.L("任务详情", "Quest Details");
-                _detailDescLabel.Text = UiKitSkin.L("暂无任务可显示。与主城 NPC 对话即可接取任务。", "No quests to display. Speak to town NPCs to accept quests.");
-                _progressTitleLabel.Text = UiKitSkin.L("当前进度：--", "Progress: --");
+                _detailHeader.Text = UiKit.L("任务详情", "Quest Details");
+                _detailDescLabel.Text = UiKit.L("暂无任务可显示。与主城 NPC 对话即可接取任务。", "No quests to display. Speak to town NPCs to accept quests.");
+                _progressTitleLabel.Text = UiKit.L("当前进度：--", "Progress: --");
                 _progressBar.Ratio = 0f;
                 _progressBar.LabelText = "--";
-                _rewardSummaryLabel.Text = UiKitSkin.L("完成奖励：--", "Rewards: --");
+                _rewardSummaryLabel.Text = UiKit.L("完成奖励：--", "Rewards: --");
                 for (int i = 0; i < 4; i++) { _rewardItems[i] = null; _rewardSlots[i].ItemImageIndex = -1; _rewardSlots[i].Count = 0; }
+                ReflowRewardControls(0);
                 _trackCheckBox.Checked = false;
                 _trackCheckBox.Enabled = false;
                 _autoPilotButton.Enabled = false;
@@ -797,18 +882,18 @@ namespace Client.MirScenes.Dialogs
 
             var descLines = new List<string>();
             if (qi.Description != null && qi.Description.Count > 0)
-                descLines.Add(string.Join(" ", qi.Description.Where(l => !string.IsNullOrWhiteSpace(l)).Take(3)));
+                descLines.Add(string.Join("\n", qi.Description.Where(l => !string.IsNullOrWhiteSpace(l)).Take(4)));
             if (qi.ReturnDescription != null && qi.ReturnDescription.Count > 0)
                 descLines.Add(QuestTrackingDialog.FormatTaskLine(qi.ReturnDescription[0], _selectedQuest));
-            _detailDescLabel.Text = descLines.Count > 0 ? string.Join("\n\n", descLines) : UiKitSkin.L("按照任务目标完成委托并向 NPC 交付。", "Complete the objectives and return to the NPC.");
+            _detailDescLabel.Text = descLines.Count > 0 ? string.Join("\n\n", descLines) : UiKit.L("按照任务目标完成委托并向 NPC 交付。", "Complete the objectives and return to the NPC.");
 
             string firstTask = _selectedQuest.TaskList != null && _selectedQuest.TaskList.Count > 0
                 ? QuestTrackingDialog.FormatTaskLine(_selectedQuest.TaskList[0], _selectedQuest)
-                : (qi.TaskDescription != null && qi.TaskDescription.Count > 0 ? qi.TaskDescription[0] : UiKitSkin.L("前往指定地点完成目标", "Complete objective"));
-            _progressTitleLabel.Text = UiKitSkin.L($"当前进度：{firstTask}", $"Progress: {firstTask}");
+                : (qi.TaskDescription != null && qi.TaskDescription.Count > 0 ? qi.TaskDescription[0] : UiKit.L("前往指定地点完成目标", "Complete objective"));
+            _progressTitleLabel.Text = UiKit.L($"当前进度：{firstTask}", $"Progress: {firstTask}");
 
             float ratio = _selectedQuest.Completed ? 1f : 0f;
-            string barText = _selectedQuest.Completed ? UiKitSkin.L("✓ 已达成 (100%)", "✓ Complete (100%)") : UiKitSkin.L("进行中", "In Progress");
+            string barText = _selectedQuest.Completed ? UiKit.L("✓ 已达成 (100%)", "✓ Complete (100%)") : UiKit.L("进行中", "In Progress");
             var m = Regex.Match(firstTask, @"(\d+)\s*/\s*(\d+)");
             if (m.Success && int.TryParse(m.Groups[1].Value, out int cur) && int.TryParse(m.Groups[2].Value, out int max) && max > 0)
             {
@@ -820,19 +905,22 @@ namespace Client.MirScenes.Dialogs
             _progressBar.LabelText = barText;
 
             var rewParts = new List<string>();
-            if (qi.RewardExp > 0) rewParts.Add(UiKitSkin.L($"经验 +{qi.RewardExp:N0}", $"EXP +{qi.RewardExp:N0}"));
-            if (qi.RewardGold > 0) rewParts.Add(UiKitSkin.L($"金币 +{qi.RewardGold:N0}", $"Gold +{qi.RewardGold:N0}"));
-            if (qi.RewardCredit > 0) rewParts.Add(UiKitSkin.L($"元宝 +{qi.RewardCredit:N0}", $"Credit +{qi.RewardCredit:N0}"));
+            if (qi.RewardExp > 0) rewParts.Add(UiKit.L($"经验 +{qi.RewardExp:N0}", $"EXP +{qi.RewardExp:N0}"));
+            if (qi.RewardGold > 0) rewParts.Add(UiKit.L($"金币 +{qi.RewardGold:N0}", $"Gold +{qi.RewardGold:N0}"));
+            if (qi.RewardCredit > 0) rewParts.Add(UiKit.L($"元宝 +{qi.RewardCredit:N0}", $"Credit +{qi.RewardCredit:N0}"));
             _rewardSummaryLabel.Text = rewParts.Count > 0
-                ? UiKitSkin.L("完成奖励：", "Rewards: ") + string.Join("  ·  ", rewParts)
-                : UiKitSkin.L("完成奖励：任务道具", "Rewards: Quest Items");
+                ? UiKit.L("完成奖励：", "Rewards: ") + string.Join("  ·  ", rewParts)
+                : UiKit.L("完成奖励：任务道具", "Rewards: Quest Items");
 
             var rewardList = new List<QuestItemReward>();
-            if (qi.RewardsFixedItem != null) rewardList.AddRange(qi.RewardsFixedItem);
-            if (qi.RewardsSelectItem != null) rewardList.AddRange(qi.RewardsSelectItem);
+            if (qi.RewardsFixedItem != null)
+                rewardList.AddRange(qi.RewardsFixedItem.Where(r => r?.Item != null));
+            if (qi.RewardsSelectItem != null)
+                rewardList.AddRange(qi.RewardsSelectItem.Where(r => r?.Item != null));
+            int shownRewards = Math.Min(4, rewardList.Count);
             for (int i = 0; i < 4; i++)
             {
-                if (i < rewardList.Count && rewardList[i]?.Item != null)
+                if (i < shownRewards)
                 {
                     var ui = new UserItem(rewardList[i].Item) { Count = rewardList[i].Count };
                     _rewardItems[i] = ui;
@@ -848,6 +936,7 @@ namespace Client.MirScenes.Dialogs
                     _rewardSlots[i].Selected = false;
                 }
             }
+            ReflowRewardControls(shownRewards);
 
             bool isTaken = _selectedQuest.Taken;
             _trackCheckBox.Enabled = isTaken;
@@ -892,7 +981,7 @@ namespace Client.MirScenes.Dialogs
         public Font QuestFont = new Font(Settings.FontName, 8F);
 
         private const int HeaderHeight = 20;
-        private const int PanelWidth = 220;
+        private const int PanelWidth = 238;
 
         private readonly MirLabel _titleLabel;
         private readonly MirLabel _advancedButton;
@@ -900,7 +989,7 @@ namespace Client.MirScenes.Dialogs
         public QuestTrackingDialog()
         {
             Movable = true;
-            Location = new Point(Settings.ScreenWidth - PanelWidth - 6, 224);
+            Location = new Point(6, 10);
             Sort = false;
             Visible = false;
             Size = new Size(PanelWidth, HeaderHeight);
@@ -1011,6 +1100,77 @@ namespace Client.MirScenes.Dialogs
             DXManager.FillRect(new Rectangle(x + 1, y + HeaderHeight - 1, Size.Width - 2, 1), Color.FromArgb(180, 140, 108, 54));
 
             base.DrawControl();
+        }
+
+        public void ApplyPreviewData((string Title, string Progress, Color TitleColor, Color ProgressColor)[] entries)
+        {
+            foreach (MirLabel label in TaskLines)
+                label.Dispose();
+            TaskLines.Clear();
+
+            bool zh = string.Equals(Settings.Language, "Chinese", StringComparison.OrdinalIgnoreCase);
+            _titleLabel.Text = zh ? "任务追踪" : "Quest Tracking";
+            _advancedButton.Text = zh ? "进阶" : "Adv";
+            _advancedButton.ForeColour = Color.FromArgb(255, 226, 148);
+
+            string goCue = zh ? " [寻路]" : " [Go]";
+            string detailCue = zh ? "详情" : "Info";
+            Color detailColour = Color.FromArgb(222, 202, 146);
+
+            int y = 0;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var entry = entries[i];
+                TaskLines.Add(new MirLabel
+                {
+                    Text = entry.Title + goCue,
+                    AutoSize = true,
+                    BackColour = Color.Transparent,
+                    Font = QuestFont,
+                    ForeColour = entry.TitleColor,
+                    Location = new Point(6, HeaderHeight + 4 + y),
+                    OutLine = true,
+                    Parent = this,
+                    NotControl = true,
+                    Visible = true,
+                });
+                TaskLines.Add(new MirLabel
+                {
+                    Text = detailCue,
+                    AutoSize = true,
+                    BackColour = Color.Transparent,
+                    Font = QuestFont,
+                    ForeColour = detailColour,
+                    Location = new Point(PanelWidth - 36, HeaderHeight + 4 + y),
+                    OutLine = true,
+                    Parent = this,
+                    NotControl = true,
+                    Visible = true,
+                });
+                y += 18;
+
+                if (!string.IsNullOrEmpty(entry.Progress))
+                {
+                    TaskLines.Add(new MirLabel
+                    {
+                        Text = "  " + entry.Progress,
+                        AutoSize = true,
+                        BackColour = Color.Transparent,
+                        Font = QuestFont,
+                        ForeColour = entry.ProgressColor,
+                        Location = new Point(6, HeaderHeight + 4 + y),
+                        OutLine = true,
+                        Parent = this,
+                        NotControl = true,
+                        Visible = true,
+                    });
+                    y += 18;
+                }
+                y += 6;
+            }
+
+            Size = new Size(PanelWidth, HeaderHeight + y + 6);
+            Visible = true;
         }
 
         public void DisplayQuests()
@@ -1325,7 +1485,7 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(42, 17),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 7.5F),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
@@ -1337,7 +1497,7 @@ namespace Client.MirScenes.Dialogs
                 Size = new Size(204, 17),
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Font = new Font(Settings.FontName, 8F),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 Parent = this,
                 NotControl = true,
@@ -1350,7 +1510,7 @@ namespace Client.MirScenes.Dialogs
         {
             if (!Visible) return;
             var rect = new Rectangle(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height);
-            UiKitSkin.DrawListRow(rect, Selected, MouseControl == this);
+            UiKit.DrawListRow(rect, Selected, MouseControl == this);
             base.DrawControl();
         }
 
@@ -1369,7 +1529,7 @@ namespace Client.MirScenes.Dialogs
             IconImage.Visible = true;
 
             NameLabel.Text = Quest.QuestInfo.Name;
-            NameLabel.ForeColour = Selected ? UiKitSkin.GoldTitleColour : UiKitSkin.WarmBodyColour;
+            NameLabel.ForeColour = Selected ? UiKit.GoldTitleColour : UiKit.WarmBodyColour;
             RequirementLabel.Text = Quest.QuestInfo.MinLevelNeeded > 0 ? "Lv " + Quest.QuestInfo.MinLevelNeeded : "";
         }
 
@@ -1389,7 +1549,7 @@ namespace Client.MirScenes.Dialogs
     public sealed class QuestMessage : MirControl
     {
         public ClientQuestProgress Quest;
-        public MirButton ScrollUpButton, ScrollDownButton, PositionBar;
+        public MirControl ScrollUpButton, ScrollDownButton, PositionBar;
 
         private static readonly Regex C = new Regex(@"{(.*?/.*?)}");
 
@@ -1412,7 +1572,7 @@ namespace Client.MirScenes.Dialogs
         private static string ReturnTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.QuestReturn);
         private static string TimeLimitTitle => GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TimeLimit);
 
-        public QuestMessage(MirButton scrollUpButton, MirButton scrollDownButton, MirButton positionBar, int lineCount, bool displayProgress = false)
+        public QuestMessage(MirControl scrollUpButton, MirControl scrollDownButton, MirControl positionBar, int lineCount, bool displayProgress = false)
         {
             ScrollUpButton = scrollUpButton;
             ScrollDownButton = scrollDownButton;

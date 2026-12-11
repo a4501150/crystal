@@ -7,10 +7,10 @@ using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
 {
-    public sealed class MentorDialog : MirImageControl
+    public sealed class MentorDialog : MirWindowFrame
     {
         public MirImageControl TitleLabel;
-        public MirButton CloseButton, AllowButton, AddButton, RemoveButton;
+        public MirSkinButton CloseButton, AllowButton, AddButton, RemoveButton;
         public MirLabel MentorNameLabel, MentorLevelLabel, MentorOnlineLabel, StudentNameLabel, StudentLevelLabel, StudentOnlineLabel, MentorLabel, StudentLabel, MenteeEXPLabel;
 
         public string MentorName;
@@ -22,32 +22,38 @@ namespace Client.MirScenes.Dialogs
         public MentorDialog()
         {
             const int w = 308, h = 264;
+            FooterStyle = WindowFooterStyle.HeavyBar;
+            ShowHeader = true;
+            ShowWatermark = true;
+            ShowCloseButton = true;
             Movable = true;
             Sort = true;
-
-            var layout = UiKitSkin.ApplyWindow(this, w, h, UiKitSkin.L("师徒关系", "Mentorship"), out _, WindowFooterStyle.HeavyBar, showWatermark: true, showHeader: true);
+            Title = UiKit.L("师徒关系", "Mentorship");
+            Size = new Size(w, h);
             Location = new Point((Settings.ScreenWidth - w) / 2, (Settings.ScreenHeight - h) / 2);
-            var c = layout.Content;
-            var f = layout.Footer;
+            CloseClicked += (o, e) => Hide();
+
+            var c = ContentBounds;
+            var f = FooterBounds;
 
             TitleLabel = new MirImageControl { Parent = this, DrawImage = false, Visible = false, NotControl = true };
-            CloseButton = UiKitSkin.CreateCloseButton(this, w, Hide);
+            CloseButton = new MirSkinButton { Parent = this, Visible = false, NotControl = true };
 
             // Mentor card
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 8), Size = new Size(c.Width - 16, 62), NotControl = true };
             // Mentee card
             _ = new MirInsetBox { Parent = this, Location = new Point(c.X + 8, c.Y + 78), Size = new Size(c.Width - 16, 62), NotControl = true };
 
-            AllowButton = UiKitSkin.CreateButton(this, new Point(f.X + 6, f.Y + 1), new Size(88, 22), UiKitSkin.L("允许拜师", "Allow"), MirButtonVariant.Slim, () =>
+            AllowButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.X + 6, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("允许拜师", "Allow"), Active = _allowMentorRequests, Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorRequests) };
+            AllowButton.Click += (o, e) =>
             {
                 _allowMentorRequests = !_allowMentorRequests;
-                AllowButton.UiKitActive = _allowMentorRequests;
+                AllowButton.Active = _allowMentorRequests;
                 Network.Enqueue(new C.AllowMentor());
-            });
-            AllowButton.UiKitActive = _allowMentorRequests;
-            AllowButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorRequests);
+            };
 
-            AddButton = UiKitSkin.CreateButton(this, new Point(f.X + 98, f.Y + 1), new Size(88, 22), UiKitSkin.L("拜师收徒", "Add"), MirButtonVariant.Accent, () =>
+            AddButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Accent, Location = new Point(f.X + 98, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("拜师收徒", "Add"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddMentor) };
+            AddButton.Click += (o, e) =>
             {
                 if (MentorLevel != 0)
                 {
@@ -63,10 +69,10 @@ namespace Client.MirScenes.Dialogs
                     inputBox.Dispose();
                 };
                 inputBox.Show();
-            });
-            AddButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AddMentor);
+            };
 
-            RemoveButton = UiKitSkin.CreateButton(this, new Point(f.Right - 94, f.Y + 1), new Size(88, 22), UiKitSkin.L("解除关系", "Remove"), MirButtonVariant.Slim, () =>
+            RemoveButton = new MirSkinButton { Parent = this, Variant = MirButtonVariant.Slim, Location = new Point(f.Right - 94, f.Y + 1), Size = new Size(88, 22), Text = UiKit.L("解除关系", "Remove"), Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveMentorMentee) };
+            RemoveButton.Click += (o, e) =>
             {
                 if (string.IsNullOrEmpty(MentorName))
                 {
@@ -78,14 +84,13 @@ namespace Client.MirScenes.Dialogs
                 messageBox.YesButton.Click += (oo, ee) => Network.Enqueue(new C.CancelMentor { });
                 messageBox.NoButton.Click += (oo, ee) => { messageBox.Dispose(); };
                 messageBox.Show();
-            });
-            RemoveButton.Hint = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.RemoveMentorMentee);
+            };
 
             MentorLabel = new MirLabel
             {
                 Location = new Point(c.X + 16, c.Y + 12),
                 Size = new Size(160, 18),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -98,7 +103,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 16, c.Y + 34),
                 Size = new Size(130, 24),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -110,7 +115,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 148, c.Y + 36),
                 Size = new Size(56, 20),
-                ForeColour = UiKitSkin.PositiveColour,
+                ForeColour = UiKit.PositiveColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -124,7 +129,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.Right - 72, c.Y + 34),
                 Size = new Size(56, 24),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -136,7 +141,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 16, c.Y + 82),
                 Size = new Size(160, 18),
-                ForeColour = UiKitSkin.GoldTitleColour,
+                ForeColour = UiKit.GoldTitleColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -149,7 +154,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 16, c.Y + 104),
                 Size = new Size(130, 24),
-                ForeColour = UiKitSkin.WarmBodyColour,
+                ForeColour = UiKit.WarmBodyColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -161,7 +166,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 148, c.Y + 106),
                 Size = new Size(56, 20),
-                ForeColour = UiKitSkin.PositiveColour,
+                ForeColour = UiKit.PositiveColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -175,7 +180,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.Right - 72, c.Y + 104),
                 Size = new Size(56, 24),
-                ForeColour = UiKitSkin.GoldValueColour,
+                ForeColour = UiKit.GoldValueColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.Right | TextFormatFlags.VerticalCenter,
                 Parent = this,
@@ -187,7 +192,7 @@ namespace Client.MirScenes.Dialogs
             {
                 Location = new Point(c.X + 12, c.Y + 148),
                 Size = new Size(c.Width - 24, 22),
-                ForeColour = UiKitSkin.MutedLabelColour,
+                ForeColour = UiKit.MutedLabelColour,
                 OutLine = true,
                 DrawFormat = TextFormatFlags.VerticalCenter,
                 Parent = this,
