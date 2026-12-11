@@ -1468,8 +1468,11 @@ renderScales(); renderAll();
             }
         }
 
-        // measured frame sources for the NineSlice component: interior patch
-        // rects are the largest flat material regions (Prguse 950/960/961 are
+        // measured frame sources for the NineSlice component. 950/960: flat
+        // leather (lum≈20) → large 128px patches. 961: large-scale floral
+        // mottle — a 128px window lands on the dark gaps between flower
+        // clusters and tiles into visible black bands, so it keeps a 64px
+        // window where the pattern reads as texture (Prguse 950/960/961 are
         // 316x466; zone separators at y~296 and ~380, grid zone above y~140)
         static Client.MirUi.FrameSource SliceSource(int index)
         {
@@ -1477,7 +1480,7 @@ renderScales(); renderAll();
             {
                 case 950: return Client.MirUi.FrameSource.Prguse(950, new System.Drawing.Rectangle(40, 150, 128, 128));
                 case 960: return Client.MirUi.FrameSource.Prguse(960, new System.Drawing.Rectangle(40, 60, 128, 128));
-                case 961: return Client.MirUi.FrameSource.Prguse(961, new System.Drawing.Rectangle(40, 200, 128, 128));
+                case 961: return Client.MirUi.FrameSource.Prguse(961, new System.Drawing.Rectangle(40, 220, 64, 64));
                 default: return Client.MirUi.FrameSource.Prguse(index, new System.Drawing.Rectangle(40, 60, 128, 128));
             }
         }
@@ -1600,18 +1603,17 @@ renderScales(); renderAll();
                     // to debug piece sourcing (baked content / offsets).
                     canvas.Dispose();
                     canvas = null;
-                    if (!Libraries.Prguse.TryGetAtlasFrameRegion(960, out var tex, out var fr, out var scale))
+                    if (!Libraries.Prguse.TryGetAtlasFrameRegion(961, out var tex, out var fr, out var scale))
                     {
-                        error = "frame 960 not in atlas";
+                        error = "frame 961 not in atlas";
                         return null;
                     }
-                    var canvas2 = new ComponentCanvas(780, 520);
-                    var off = Libraries.Prguse.GetOffSet(960);
-                    var size = Libraries.Prguse.GetSize(960);
+                    var canvas2 = new ComponentCanvas(900, 620);
+                    var off = Libraries.Prguse.GetOffSet(961);
+                    var size = Libraries.Prguse.GetSize(961);
                     int fw = (int)(fr.Width / scale), fh = (int)(fr.Height / scale);
-                    Console.WriteLine($"[SliceDebug] 960: fr(px)={fr.X},{fr.Y},{fr.Width},{fr.Height} scale={scale} regionLogical={fw}x{fh} off=({off.X},{off.Y}) size={size.Width}x{size.Height}");
                     int texX = fr.X, texY = fr.Y;
-                    var patch = SliceSource(960).InteriorPatch;
+                    var patch = SliceSource(961).InteriorPatch;
                     canvas2.Painter = r =>
                     {
                         void Piece(int sx, int sy, int sw, int sh, int dx, int dy, int zoom)
@@ -1629,20 +1631,22 @@ renderScales(); renderAll();
                         // full atlas region at 1x, lime pixel = region origin
                         Piece(0, 0, fw, fh, r.X + 20, r.Y + 60, 1);
                         DXManager.FillRect(new System.Drawing.Rectangle(r.X + 20, r.Y + 60, 4, 4), System.Drawing.Color.Lime);
-                        // TL corner x3, strip tile x3, BL corner x3
-                        Piece(0, 0, 26, 26, r.X + fw + 50, r.Y + 60, 3);
-                        Piece(0, 26, 18, 64, r.X + fw + 140, r.Y + 60, 3);
-                        Piece(0, fh - 46, 26, 46, r.X + fw + 50, r.Y + 160, 3);
-                        // interior patch x2, bottom strip x2
-                        Piece(patch.X, patch.Y, patch.Width, patch.Height, r.X + fw + 230, r.Y + 60, 2);
-                        Piece(26, fh - 46, 64, 46, r.X + fw + 230, r.Y + 200, 2);
+                        // current NineSlice cuts: TL corner, left strip tile,
+                        // BL corner, top strip tile, bottom strip tile, patch
+                        Piece(0, 0, 32, 32, r.X + 350, r.Y + 60, 3);
+                        Piece(0, fh - 46, 32, 46, r.X + 350, r.Y + 170, 3);
+                        Piece(32, 0, 128, 18, r.X + 470, r.Y + 60, 2);
+                        Piece(32, fh - 46, 128, 46, r.X + 470, r.Y + 110, 2);
+                        Piece(0, 32, 18, 128, r.X + 350, r.Y + 330, 2);
+                        Piece(patch.X, patch.Y, patch.Width, patch.Height, r.X + 450, r.Y + 330, 1);
                     };
                     AddLabel(canvas2, $"region {fw}x{fh} · GetOffSet({off.X},{off.Y}) · GetSize({size.Width}x{size.Height}) · lime=region(0,0)", 20, 20, System.Drawing.Color.Silver);
-                    AddLabel(canvas2, "TL 0,0,26,26 x3", fw + 50, 45, System.Drawing.Color.Silver);
-                    AddLabel(canvas2, "strip 0,26,18,64 x3", fw + 140, 45, System.Drawing.Color.Silver);
-                    AddLabel(canvas2, "BL 0,fh-46,26,46 x3", fw + 50, 145, System.Drawing.Color.Silver);
-                    AddLabel(canvas2, $"patch {patch.X},{patch.Y},64,64 x2", fw + 230, 45, System.Drawing.Color.Silver);
-                    AddLabel(canvas2, "bottom 26,fh-46,64,46 x2", fw + 230, 185, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "TL 0,0,32,32 x3", 350, 45, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "BL 0,fh-46,32,46 x3", 350, 155, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "topstrip 32,0,128,18 x2", 470, 45, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "bottomstrip 32,fh-46,128,46 x2", 470, 250, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, "leftstrip 0,32,18,128 x2", 350, 315, System.Drawing.Color.Silver);
+                    AddLabel(canvas2, $"patch {patch.X},{patch.Y},128,128 x1", 450, 315, System.Drawing.Color.Silver);
                     return canvas2;
                 }
                 case "tex950":
