@@ -1535,6 +1535,29 @@ renderScales(); renderAll();
                     }
                     break;
                 }
+                case "tex950":
+                case "tex960":
+                case "tex961":
+                case "tex820":
+                {
+                    // raw source frame renders for 9-slice measurement
+                    int idx = int.Parse(kind.Substring(3));
+                    var lib = idx == 820 ? Libraries.Title : Libraries.Prguse;
+                    canvas.Dispose();
+                    canvas = null;
+                    if (!lib.TryGetAtlasFrameRegion(idx, out var tex, out var fr, out var scale))
+                    {
+                        error = $"frame {idx} not in atlas";
+                        return null;
+                    }
+                    var w = (int)(fr.Width / scale);
+                    var h = (int)(fr.Height / scale);
+                    var canvas2 = new ComponentCanvas(w + 40, h + 40);
+                    int idxCopy = idx;
+                    var libCopy = lib;
+                    canvas2.Painter = r => libCopy.Draw(idxCopy, new System.Drawing.Point(r.X + 20, r.Y + 20), System.Drawing.Color.White, true, 1F);
+                    return canvas2;
+                }
                 case "icons":
                 {
                     var types = new[] { "Weapon", "Armour", "Helmet", "Necklace", "Bracelet", "Ring",
