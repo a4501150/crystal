@@ -101,9 +101,8 @@ namespace Client.MirScenes.Dialogs
 
         public BigMapDialog()
         {
-            // code-drawn ornate container — replaces the Title#820 texture frame
-            // (which baked the NPC list border, search box and vignette)
-            Size = new Size(760, 500);
+            Index = 820;
+            Library = Libraries.Title;
             Sort = true;
             Location = Center;
             NotControl = false;
@@ -252,7 +251,7 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 AutoSize = false,
                 Size = new Size(699, 20),
-                Location = new Point(19, 24),
+                Location = new Point(19, 6),
                 Font = new Font(Settings.FontName, 9F, FontStyle.Bold),
                 DrawFormat = TextFormatFlags.HorizontalCenter
             };
@@ -260,7 +259,7 @@ namespace Client.MirScenes.Dialogs
             WorldMap = new WorldMapImage()
             {
                 Parent = this,
-                Location = new Point(18, 18)
+                Location = new Point(10, 0)
             };
 
             WorldOverview = new WorldOverviewPanel()
@@ -273,7 +272,7 @@ namespace Client.MirScenes.Dialogs
             {
                 HoverIndex = 361,
                 Index = 360,
-                Location = new Point(Size.Width - 27, 24),
+                Location = new Point(Size.Width - 25, 3),
                 Library = Libraries.Prguse2,
                 Parent = this,
                 PressedIndex = 362,
@@ -304,22 +303,6 @@ namespace Client.MirScenes.Dialogs
             // WORLD MAP always opens our chunked world overview; the legacy
             // server-side Enabled flag was removed with it.
             WorldMap.MakeButtons(setup.Icons);
-        }
-
-        protected internal override void DrawControl()
-        {
-            // shared code-drawn container — ornate frame + footer band hosting
-            // the WORLD MAP / LOCATION buttons and the search box
-            int x = DisplayLocation.X;
-            int y = DisplayLocation.Y;
-            OrnateFrame.Draw(x, y, Size.Width, Size.Height, 44);
-
-            // NPC list column on the right
-            DXManager.FillRect(new Rectangle(x + 570, y + 44, 184, 404), Color.FromArgb(255, 16, 12, 0));
-            DXManager.StrokeRect(new Rectangle(x + 570, y + 44, 184, 404), Color.FromArgb(255, 96, 78, 44), 1);
-
-            // inner border around the map viewport
-            DXManager.StrokeRect(new Rectangle(x + 16, y + 16, 548, 434), Color.FromArgb(255, 96, 78, 44), 1);
         }
 
         public void Toggle()
@@ -651,7 +634,7 @@ namespace Client.MirScenes.Dialogs
         public BigMapViewPort()
         {
             NotControl = false;
-            Size = new Size(544, 430);
+            Size = new Size(568, 380);
 
             SelectedNPCIcon = new MirImageControl
             {
@@ -754,10 +737,10 @@ namespace Client.MirScenes.Dialogs
             MouseMove += UpdateBigMapCoordinates;
 
             Size = Libraries.MiniMap.GetSize(index);
-            Rectangle viewRect = new Rectangle(18, 18, Math.Min(544, Size.Width), Math.Min(430, Size.Height));
+            Rectangle viewRect = new Rectangle(0, 0, Math.Min(568, Size.Width), Math.Min(380, Size.Height));
 
-            viewRect.X = 18 + (544 - viewRect.Width) / 2;
-            viewRect.Y = 18 + (430 - viewRect.Height) / 2;
+            viewRect.X = 14 + (568 - viewRect.Width) / 2;
+            viewRect.Y = 52 + (380 - viewRect.Height) / 2;
 
             Location = viewRect.Location;
             Size = viewRect.Size;

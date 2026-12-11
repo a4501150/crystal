@@ -1061,20 +1061,6 @@ namespace Client.Debug
 
         static byte[] RenderUiToPng(string name, int scale, out string error)
         {
-            // bigmap warms a C.RequestMapInfo round-trip on the first pass;
-            // render once to trigger it, then again once the reply has landed
-            // so the preview shows the actual map image
-            if (name.Equals("bigmap", StringComparison.OrdinalIgnoreCase))
-            {
-                var warm = RenderUiToPngCore(name, scale, out _);
-                System.Threading.Thread.Sleep(400);
-                return RenderUiToPngCore(name, scale, out error) ?? warm;
-            }
-            return RenderUiToPngCore(name, scale, out error);
-        }
-
-        static byte[] RenderUiToPngCore(string name, int scale, out string error)
-        {
             error = null;
             var done = new System.Threading.ManualResetEventSlim(false);
             byte[] png = null;
