@@ -198,17 +198,17 @@ Find the client window by owner PID via `CGWindowList`.
     Title GOTO-family buttons, Prguse glyphs, label styles, item icons) rendered on
     synthetic `component-*` canvases.
 
-- `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`),
-  ALL code-drawn (no texture sampling — the old big-map frame texture #820
-  baked an NPC list, search box and vignette that caused tonal/resolution
-  seams): `OrnateFrame.Draw(x,y,w,h,footerHeight)` (band + gold border line +
-  inner frame line + dark interior + carved corner ornaments + optional
-  footer band for buttons; Edge=18) and `PillButton` (gold pill). The ornate
-  container family is migrated off texture frames: QuestList/QuestDetail/
-  QuestDiary (Prguse 950/960/961) and BigMapDialog (#820) all draw
-  OrnateFrame in DrawControl overrides — new panels should do the same.
-  Header text of framed panels must start at y+20 (`OrnateFrame.HeaderInset`)
-  so it sits in the dark interior, not on the band.
+- `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`):
+  `OrnateFrame.Draw(x,y,w,h,footerHeight,cornerLibrary,cornerIndex,cornerSize)`
+  — 9-slice hybrid container: code-drawn stretchable middle (edge profile
+  matched to the texture frames: 2px outer dark, 2-7 gold, 7-15 band,
+  15-17 inner line, interior from 18; optional footer band for buttons) with
+  the four carved corner pieces pasted from the source atlas frame, so any
+  panel size reads as the authentic baked frame. Sources: quest family
+  Prguse 950/960/961, big map Title 820. QuestList/QuestDetail/QuestDiary
+  and BigMapDialog draw it in DrawControl overrides — new panels should too.
+  `PillButton` (gold pill). Header text of framed panels must start at
+  y+20 (`OrnateFrame.HeaderInset`) so it sits in the dark interior.
   - `POST /click?id=&link=`, `/text?id=` (UTF-8 body), `/chat`, `/focus`,
     `/move` (`save=1`), `/walk`, `/logout`, `/target?name=`,
     `/language?lang=English|Chinese`, `/lock?id=&tab=&toggle=1&clear=1`,
