@@ -198,13 +198,28 @@ Find the client window by owner PID via `CGWindowList`.
     Title GOTO-family buttons, Prguse glyphs, label styles, item icons) rendered on
     synthetic `component-*` canvases.
 
-- `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`),
-  ALL code-drawn (no texture sampling — the big-map frame texture #820 bakes
-  an NPC list, search box and vignette that caused tonal/resolution seams):
-  `OrnateFrame.Draw(x,y,w,h)` (band + gold border line + inner frame line +
-  dark interior; Edge=18) and `PillButton` (gold pill). Header text of framed
-  panels must start at y+20 (`OrnateFrame.HeaderInset`) so it sits in the dark
+- `Client.KNI/Ui/` — reusable styled components (namespace `Client.MirUi`).
+  `OrnateFrame.Draw(x,y,w,h)` is fully code-drawn (band + gold border line +
+  inner frame line + dark interior; Edge=18) — use where no atlas source
+  exists. `PillButton` is a gold pill. Header text of framed panels must
+  start at y+20 (`OrnateFrame.HeaderInset`) so it sits in the dark
   interior, not on the band.
+  `NineSlice.Draw(x,y,w,h,FrameSource)` is the texture-quoted alternative
+  (user-approved direction): assembles a resizable panel live from an
+  EXISTING atlas frame — authentic corner pieces (right side mirrors the
+  left; source frames bake scroll arrows/close buttons into their right
+  edge), 18px border-profile strips (never sample wider: interior marks
+  touching the inner line leak into the tiling), mirror-tiled interior
+  patch from a measured clean region, and TL/TR corner slivers punched
+  with the tiled interior to hide vignette-toned steps. Prguse frames
+  950/960/961 are 316x466 logical with the art filling the whole region
+  (`GetOffSet`=0) — measured FrameSources live in DebugServer.SliceSource.
+  Review samples: `/ui` component-slice950/960/961 (raw vs same-size),
+  component-slicesize (free sizes), component-sliceparts (piece debug).
+  The approved pattern for buttons is the same quoting principle:
+  `MirButton { Library=Libraries.Title, Index/HoverIndex/PressedIndex }`
+  (e.g. 827/828/829 WORLD MAP — label text is baked into the art, code
+  never draws it).
   - `POST /click?id=&link=`, `/text?id=` (UTF-8 body), `/chat`, `/focus`,
     `/move` (`save=1`), `/walk`, `/logout`, `/target?name=`,
     `/language?lang=English|Chinese`, `/lock?id=&tab=&toggle=1&clear=1`,
