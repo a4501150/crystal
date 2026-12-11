@@ -1469,15 +1469,16 @@ renderScales(); renderAll();
         }
 
         // measured frame sources for the NineSlice component: interior patch
-        // rects avoid each frame's baked content (grid / vignette / art)
+        // rects are the largest flat material regions (Prguse 950/960/961 are
+        // 316x466; zone separators at y~296 and ~380, grid zone above y~140)
         static Client.MirUi.FrameSource SliceSource(int index)
         {
             switch (index)
             {
-                case 950: return Client.MirUi.FrameSource.Prguse(950, new System.Drawing.Rectangle(40, 160, 64, 64));
-                case 960: return Client.MirUi.FrameSource.Prguse(960, new System.Drawing.Rectangle(40, 60, 64, 64));
-                case 961: return Client.MirUi.FrameSource.Prguse(961, new System.Drawing.Rectangle(40, 220, 64, 64));
-                default: return Client.MirUi.FrameSource.Prguse(index, new System.Drawing.Rectangle(40, 60, 64, 64));
+                case 950: return Client.MirUi.FrameSource.Prguse(950, new System.Drawing.Rectangle(40, 150, 128, 128));
+                case 960: return Client.MirUi.FrameSource.Prguse(960, new System.Drawing.Rectangle(40, 60, 128, 128));
+                case 961: return Client.MirUi.FrameSource.Prguse(961, new System.Drawing.Rectangle(40, 200, 128, 128));
+                default: return Client.MirUi.FrameSource.Prguse(index, new System.Drawing.Rectangle(40, 60, 128, 128));
             }
         }
 

@@ -22,11 +22,13 @@ namespace Client.MirUi
         public int Corner = 32;          // corner piece size — must cover the full ornament
         public int Strip = 18;           // edge strip width = border profile only
         public int BottomMargin = 46;    // bottom band height incl. border
-        public int Tile = 64;            // tiling step for strips / interior
+        public int Tile = 128;           // tiling step for strips / interior (bigger = fewer mirror seams)
 
         /// <summary>Clean material region inside the source frame
         /// (frame-local logical coords), tiled across the interior.
-        /// Must avoid baked content: grids, vignette, decorations.</summary>
+        /// Prefer the LARGEST flat region available (128x128 when possible)
+        /// so the tiled grain reads naturally; must avoid baked content:
+        /// grids, zone separators, decorations.</summary>
         public SdRectangle InteriorPatch;
 
         public static FrameSource Prguse(int index, SdRectangle interiorPatch,
