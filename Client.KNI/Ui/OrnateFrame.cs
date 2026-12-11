@@ -1,21 +1,15 @@
 using System.Drawing;
 using Client.MirGraphics;
-using XnaRectangle = Microsoft.Xna.Framework.Rectangle;
 
 namespace Client.MirUi
 {
     /// <summary>
-    /// Hybrid ornate container — the shared visual language of the framed
-    /// dialogs, drawn as a resizable surface: code-drawn band, gold border,
-    /// inner line and interior provide the stretchable middle, while the
-    /// four carved corner pieces come straight from the original texture
-    /// atlas frame so the corners look exactly like the baked frames.
-    /// Pass <paramref name="cornerLibrary"/>/<paramref name="cornerIndex"/>
-    /// to source the corners (e.g. Libraries.Prguse frame 950 for the quest
-    /// family, Libraries.Title frame 820 for the big map). Edge profile
-    /// mirrors the texture frames: outer 2px dark, 2-7 gold, 7-15 band,
-    /// 15-17 inner line, interior from 18. Header text of hosted panels
-    /// should start at y+HeaderInset so it sits inside the dark interior.
+    /// Fully code-drawn ornate container in the spirit of the big-map dialog
+    /// frame: dark leather band, bright gold border line, inner frame line,
+    /// near-black interior. No texture sampling — resolution-independent and
+    /// free of the source frame's baked UI (NPC list, search box) and vignette.
+    /// Header text of hosted panels should start at y+HeaderInset so it sits
+    /// inside the dark interior.
     /// </summary>
     public static class OrnateFrame
     {
@@ -28,19 +22,18 @@ namespace Client.MirUi
         static readonly Color GoldLineColour = Color.FromArgb(255, 222, 184, 116);
         static readonly Color InnerLineColour = Color.FromArgb(255, 96, 78, 44);
 
-        public static void Draw(int x, int y, int width, int height, int footerHeight = 0,
-            MLibrary cornerLibrary = null, int cornerIndex = 0, int cornerSize = 26)
+        public static void Draw(int x, int y, int width, int height, int footerHeight = 0)
         {
             if (width < Edge * 2 + 4 || height < Edge * 2 + 4) return;
 
             var whole = new Rectangle(x, y, width, height);
             DXManager.FillRect(whole, BandColour);
-            // edge profile matching the texture frames so the pasted corner
-            // pieces blend seamlessly into the code-drawn edges
-            DXManager.StrokeRect(whole, OuterEdgeColour, 2);
-            DXManager.StrokeRect(new Rectangle(x + 2, y + 2, width - 4, height - 4), GoldLineColour, 5);
-            DXManager.StrokeRect(new Rectangle(x + 15, y + 15, width - 30, height - 30), InnerLineColour, 2);
+            DXManager.StrokeRect(whole, OuterEdgeColour, 1);
+            DXManager.StrokeRect(new Rectangle(x + 1, y + 1, width - 2, height - 2), GoldLineColour, 2);
+            DXManager.StrokeRect(new Rectangle(x + 15, y + 15, width - 30, height - 30), InnerLineColour, 1);
             DXManager.FillRect(new Rectangle(x + Edge, y + Edge, width - Edge * 2, height - Edge * 2), InteriorColour);
+
+            DrawCorners(x, y, width, height);
 
             if (footerHeight > 0)
             {
@@ -50,39 +43,51 @@ namespace Client.MirUi
                 DXManager.FillRect(footer, BandColour);
                 DXManager.StrokeRect(footer, InnerLineColour, 1);
                 DXManager.FillRect(new Rectangle(x + 4, y + height - footerHeight - 2, width - 8, 2), GoldLineColour);
+                DrawCorners(x, y, width, height);
             }
-
-            if (cornerLibrary != null)
-                DrawTextureCorners(cornerLibrary, cornerIndex, x, y, width, height, cornerSize);
         }
 
-        // pastes the four corner regions of the source atlas frame onto this
-        // frame's corners — authentic carved corners, any panel size
-        static void DrawTextureCorners(MLibrary library, int index, int x, int y, int width, int height, int cornerSize)
+        // carved corner ornaments echoing the textured frames' curled corners:
+        // a solid gold block, stepped L-arms along both edges and a dark accent
+        static void DrawCorners(int x, int y, int width, int height)
         {
-            if (!library.TryGetAtlasFrameRegion(index, out var texture, out XnaRectangle frame, out float scale))
-                return;
+            const int Arm = 22;   // arm length along each edge
+            const int Block = 7;  // solid corner block
 
-            int cs = (int)(cornerSize * scale);
-            if (cs <= 0 || frame.Width < cs * 2 || frame.Height < cs * 2) return;
-
-            var src = new XnaRectangle[4]
+            for (int cx = 0; cx < 2; cx++)
             {
-                new XnaRectangle(frame.X, frame.Y, cs, cs),                                          // top-left
-                new XnaRectangle(frame.X + frame.Width - cs, frame.Y, cs, cs),                       // top-right
-                new XnaRectangle(frame.X, frame.Y + frame.Height - cs, cs, cs),                      // bottom-left
-                new XnaRectangle(frame.X + frame.Width - cs, frame.Y + frame.Height - cs, cs, cs),   // bottom-right
-            };
-            var dest = new XnaRectangle[4]
-            {
-                new XnaRectangle(x, y, cornerSize, cornerSize),
-                new XnaRectangle(x + width - cornerSize, y, cornerSize, cornerSize),
-                new XnaRectangle(x, y + height - cornerSize, cornerSize, cornerSize),
-                new XnaRectangle(x + width - cornerSize, y + height - cornerSize, cornerSize, cornerSize),
-            };
+                for (int cy = 0; cy < 2; cy++)
+                {
+                    int px = cx == 0 ? x : x + width;  // corner point
+                    int py = cy == 0 ? y : y + height;
+                    int dx = cx == 0 ? 1 : -1;         // step direction into the frame
+                    int dy = cy == 0 ? 1 : -1;
 
-            for (int i = 0; i < 4; i++)
-                DXManager.DrawAtlas(texture, src[i], dest[i], System.Drawing.Color.White);
+                    // solid corner block sitting on the border
+                    DXManager.FillRect(new Rectangle(
+                        dx > 0 ? px : px - Block, dy > 0 ? py : py - Block, Block, Block), GoldLineColour);
+
+                    // stepped arms inside the border, running along both edges
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int off = 4 + i * 4;
+                        int len = Arm - i * 7;
+                        if (len < 6) break;
+                        Color c = i == 0 ? GoldLineColour : InnerLineColour;
+
+                        DXManager.FillRect(new Rectangle(
+                            dx > 0 ? px + off : px - off - len,
+                            dy > 0 ? py + off : py - off - 2, len, 2), c);
+                        DXManager.FillRect(new Rectangle(
+                            dx > 0 ? px + off : px - off - 2,
+                            dy > 0 ? py + off : py - off - len, 2, len), c);
+                    }
+
+                    // dark accent at the block centre
+                    DXManager.FillRect(new Rectangle(
+                        dx > 0 ? px + 2 : px - 5, dy > 0 ? py + 2 : py - 5, 3, 3), OuterEdgeColour);
+                }
+            }
         }
     }
 }

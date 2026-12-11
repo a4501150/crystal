@@ -15,8 +15,6 @@ namespace Client.MirScenes.Dialogs
 {
     public sealed class QuestListDialog : MirImageControl
     {
-        private const int CornerSourceIndex = 950; // Prguse frame the corners come from
-    
         private readonly MirButton _acceptButton, _finishButton;
         private MirLabel _availableQuestLabel;
 
@@ -262,7 +260,7 @@ namespace Client.MirScenes.Dialogs
         {
             // shared code-drawn container: ornate frame + footer band that
             // hosts the ACCEPT/FINISH/CLOSE buttons
-            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46, Libraries.Prguse, CornerSourceIndex);
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
         }
 
         public override void Show()
@@ -468,8 +466,6 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class QuestDetailDialog : MirImageControl
     {
-        private const int CornerSourceIndex = 960; // Prguse frame the corners come from
-    
         private readonly MirButton _shareButton, _pauseButton, _cancelButton;
         private MirLabel _titleLabel;
 
@@ -643,7 +639,7 @@ namespace Client.MirScenes.Dialogs
         {
             // shared code-drawn container: ornate frame + footer band that
             // hosts the SHARE/CANCEL buttons
-            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46, Libraries.Prguse, CornerSourceIndex);
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
         }
 
         public void DisplayQuestDetails(ClientQuestProgress quest)
@@ -662,8 +658,6 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class QuestDiaryDialog : MirImageControl
     {
-        private const int CornerSourceIndex = 961; // Prguse frame the corners come from
-    
         public List<ClientQuestProgress> Quests = new List<ClientQuestProgress>();
         public List<QuestGroupQuestItem> TaskGroups = new List<QuestGroupQuestItem>();
 
@@ -791,7 +785,7 @@ namespace Client.MirScenes.Dialogs
         {
             // shared code-drawn container: ornate frame + footer band that
             // hosts the CLOSE button
-            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46, Libraries.Prguse, CornerSourceIndex);
+            OrnateFrame.Draw(DisplayLocation.X, DisplayLocation.Y, Size.Width, Size.Height, 46);
         }
 
         public override void Show()
